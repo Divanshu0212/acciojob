@@ -1,0 +1,17 @@
+# Keep the build context small and never ship local data or secrets.
+.git
+.github
+.env
+.env.*
+!.env.example
+data/
+researchdocs/
+ps/
+1797841775583-dellivery_pack_v1.1/
+bin/
+tmp/
+eval/reports/
+web/node_modules/
+web/dist/
+**/*.test
+coverage.*

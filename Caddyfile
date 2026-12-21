@@ -1,0 +1,7 @@
+# Auto-HTTPS for $DOMAIN (DuckDNS / sslip.io / nip.io work).
+{$DOMAIN} {
+	reverse_proxy api:8080 {
+		# Stream immediately: required for SSE (/api/ops/stream, chat streams).
+		flush_interval -1
+	}
+}

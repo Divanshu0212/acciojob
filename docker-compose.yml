@@ -1,0 +1,60 @@
+# Dev:  docker compose up -d postgres   (then `go run ./cmd/server`, see `make dev`)
+# All:  docker compose up -d --build
+# Prod: docker compose --profile prod up -d --build   (adds Caddy with auto-HTTPS for $DOMAIN)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ndr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ndr}
+      POSTGRES_DB: ${POSTGRES_DB:-ndr}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: ndr-rescue:local
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside compose the database host is the service name, not localhost.
+      DATABASE_URL: postgres://${POSTGRES_USER:-ndr}:${POSTGRES_PASSWORD:-ndr}@postgres:5432/${POSTGRES_DB:-ndr}?sslmode=disable
+      HTTP_ADDR: ":8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["prod"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
