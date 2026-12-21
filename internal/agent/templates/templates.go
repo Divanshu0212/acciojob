@@ -54,6 +54,9 @@ const (
 	SlotPassed            ID = "SLOT_PASSED"
 	ReattemptConfirm      ID = "REATTEMPT_CONFIRM"
 	ReattemptDone         ID = "REATTEMPT_DONE"
+	// ReattemptDonePrepaid is REATTEMPT_DONE for an order already switched
+	// to online payment: no "keep cash ready".
+	ReattemptDonePrepaid  ID = "REATTEMPT_DONE_PREPAID"
 	AskAddress            ID = "ASK_ADDRESS"
 	AskPincode            ID = "ASK_PINCODE"
 	PincodeInvalidFormat  ID = "PINCODE_INVALID_FORMAT"
@@ -94,7 +97,7 @@ var AllIDs = []ID{
 	OpenerNotReachable, OpenerFutureDelivery, OpenerAddressPincode, OpenerAddressHouse,
 	OpenerAddressLandmark, OpenerAddressGeneric, OpenerCODNotReady, OpenerRefused, OpenerNotOrdered,
 	LangHint, AskDateSlot, AskDate, AskSlot, DateSunday, DateOutOfWindow, SlotUnsupported, SlotPassed,
-	ReattemptConfirm, ReattemptDone, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
+	ReattemptConfirm, ReattemptDone, ReattemptDonePrepaid, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
 	AskLandmark, CityChangeCheck, AddressConfirm, AddressDone, PrepaidOffer, PrepaidConfirm, PrepaidDone,
 	CashLaterAskSlot, WantOrReturn, RTOConfirm, RTODone, NoPromiseOffer, Redirect, CloseAbuse, OptoutAck,
 	Reminder, HandoffHuman, HandedToOps, PendingTMS, PendingTMSDone, ClosedFollowup, ClarifyYesNo,

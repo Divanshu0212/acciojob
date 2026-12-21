@@ -71,6 +71,8 @@ REATTEMPT_CONFIRM:
 
 REATTEMPT_DONE: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.Date}}, in the {{.Slot}}. Please keep {{.CODAmount}} ready for the courier."
 
+REATTEMPT_DONE_PREPAID: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.Date}}, in the {{.Slot}}. It is set to online payment, so there is nothing to pay at the door. If you haven't paid yet, please use the payment link we sent."
+
 ASK_ADDRESS: "Please send your full address: house/flat number, street or area, a nearby landmark and the 6-digit pincode."
 
 ASK_PINCODE: "Thanks. What is the 6-digit pincode for this address?"

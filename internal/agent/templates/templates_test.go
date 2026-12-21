@@ -81,7 +81,7 @@ func eachRendered(t *testing.T, v Vars, fn func(t *testing.T, id ID, lang, tone 
 
 func TestEveryIDInEveryLanguage(t *testing.T) {
 	c := Default()
-	assert.Len(t, AllIDs, 52)
+	assert.Len(t, AllIDs, 53)
 	for _, lang := range Languages {
 		for _, id := range AllIDs {
 			assert.True(t, c.Has(id, lang), "%s missing %s", lang, id)
@@ -113,7 +113,7 @@ func TestRenderAllFixture(t *testing.T) {
 		assert.NotRegexp(t, `\b\d{1,2}\s*(?:am|pm)\b`, strings.ToLower(r.Text), where)
 	})
 	t.Logf("rendered %d messages", n)
-	assert.GreaterOrEqual(t, n, 52*4)
+	assert.GreaterOrEqual(t, n, 53*4)
 }
 
 func TestRenderSparseVars(t *testing.T) {

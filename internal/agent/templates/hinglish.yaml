@@ -68,6 +68,8 @@ REATTEMPT_CONFIRM:
 
 REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
 
+REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Order online payment par hai, isliye delivery ke samay kuch dena nahi hoga. Agar payment abhi baaki hai, to bheje gaye link se pay kar dein."
+
 ASK_ADDRESS: "Kripya poora address bhejein: house/flat number, gali ya area, paas ka koi landmark aur 6-digit pincode."
 
 ASK_PINCODE: "Shukriya. Is address ka 6-digit pincode kya hai?"
