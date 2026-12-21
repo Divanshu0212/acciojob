@@ -2,10 +2,12 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
+	"github.com/Divanshu0212/acciojob/internal/safety"
 )
 
 // LLM modes (config.LLMMode*).
@@ -32,9 +34,16 @@ type FallbackInput struct {
 	RulesNote      string
 	History        []Turn
 	Text           string
+	// Vault restores placeholders (<ADDR_NUM_1>) in extracted address
+	// fields; never sent anywhere. The engine also unmasks after Extract.
+	Vault *safety.Vault `json:"-"`
 }
 
 // ReplyInput asks for a short steer-back reply (off-topic turns only).
+// Language is the customer's language as detected, including "tanglish":
+// templates fall back to English for Tanglish, but the LLM reply prompt
+// says "tanglish means Tamil in Roman letters", so free replies are written
+// in Romanized Tamil.
 type ReplyInput struct {
 	ConversationID string
 	ReasonCode     string
@@ -72,6 +81,16 @@ type Usage struct {
 	OutputTokens int64
 	CostINR      float64
 	Latency      time.Duration
+	// Raw is the model's structured output as JSON (masked, placeholders
+	// intact) for the Decision Trace; optional.
+	Raw json.RawMessage
+}
+
+// selfRecording is implemented by fallbacks whose calls are already
+// persisted to llm_calls (LLMFallback, via store.LLMCallSink); for any other
+// Fallback the engine writes the cost-meter row itself.
+type selfRecording interface {
+	RecordsCalls() bool
 }
 
 // Fallback is the LLM layer as the engine sees it (the orchestrator adapts

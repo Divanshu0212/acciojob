@@ -40,6 +40,9 @@ type turn struct {
 	inbound    *store.Message
 	out        []store.Message // stored outbound (sent or draft) this turn
 	trace      *TraceStep
+	// disagree is set by maybeLLM when rules and LLM name different
+	// dates/slots: the turn asks with chips instead of acting.
+	disagree *disagreement
 }
 
 // TraceStep is the Decision Trace for one customer turn (api-contract).
@@ -67,7 +70,11 @@ type TraceRules struct {
 	Confident bool              `json:"confident"`
 }
 
-// TraceLLM is the LLM fallback call, if any.
+// TraceLLM is the LLM extraction for the turn, if one was attempted
+// (api-contract TraceStep.llm: provider, model, json, confidence,
+// latency_ms, cost_inr; the rest are additive). JSON is the model's masked
+// structured output; Used says whether the policy acted on it (false when
+// confident rules won, the LLM was unsure, it disagreed, or it failed).
 type TraceLLM struct {
 	Provider   string         `json:"provider"`
 	Model      string         `json:"model"`
@@ -75,8 +82,10 @@ type TraceLLM struct {
 	Confidence float64        `json:"confidence"`
 	LatencyMS  int64          `json:"latency_ms"`
 	CostINR    float64        `json:"cost_inr"`
-	Error      string         `json:"error,omitempty"`
 	Used       bool           `json:"used"`
+	Mode       string         `json:"mode,omitempty"`    // LLM_MODE at the time
+	Error      string         `json:"error,omitempty"`   // masked; the rules result was used
+	Skipped    string         `json:"skipped,omitempty"` // why no call was made (turn budget)
 }
 
 // TraceCheck is one validator result.
@@ -110,7 +119,7 @@ func (t *turn) client() (TMSClient, error) {
 		}
 		t.apiKey = k
 	}
-	return t.e.cfg.Clients(t.apiKey), nil
+	return t.e.client(t.apiKey, t.conv.TenantID), nil
 }
 
 func (t *turn) check(name string, ok bool, detail string) {
@@ -230,8 +239,12 @@ func (t *turn) pipeline(text string) {
 		return
 	}
 
-	// 4./5. LLM fallback when the rules are unsure
+	// 4./5. LLM fallback when the rules are unsure (LLM_MODE)
 	in = t.maybeLLM(text, in)
+	if t.disagree != nil {
+		t.clarifyDisagreement()
+		return
+	}
 	if in.Flags.Ghost {
 		if !t.conv.HasFlag(store.FlagGhostAttempt) {
 			t.event(store.ActorCustomer, "ghost.disputed", map[string]any{"night_attempt": nightAttempt(t.ndr.AttemptedAt)}, "")
@@ -475,11 +488,10 @@ func (t *turn) history(n int) []Turn {
 		if m.Direction == store.DirectionIn {
 			role = "customer"
 		}
-		txt := m.MaskedText
-		if txt == "" {
-			txt = t.vault.Mask(m.Text)
-		}
-		out = append(out, Turn{Role: role, Text: txt})
+		// Re-mask with this turn's vault (not the stored masked_text): the
+		// placeholders in the prompt must be ones this vault issued, so the
+		// LLM's <ADDR_NUM_1> unmasks to the right value.
+		out = append(out, Turn{Role: role, Text: t.vault.Mask(m.Text)})
 	}
 	if len(out) > n {
 		out = out[len(out)-n:]

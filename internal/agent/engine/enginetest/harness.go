@@ -23,6 +23,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/channels"
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/logging"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
@@ -48,6 +49,12 @@ type Options struct {
 	Fallback                    engine.Fallback
 	LLMMode                     string
 	ReminderDelay, HandoffDelay time.Duration
+
+	// LLM, when set (and Fallback is nil), is wired like production:
+	// engine.NewLLMFallback(llm.Wrap(LLM, {Sink: store.LLMCallSink + Canary})).
+	LLM llm.Provider
+	// LLM budget knobs (engine.Config); zero = engine defaults.
+	LLMTimeout, LLMTMSReserve, LLMMinBudget time.Duration
 }
 
 // Harness is a wired engine with an HTTP server for the eval hooks.
@@ -70,6 +77,8 @@ type Harness struct {
 	Tenant    tms.Tenant
 	Logs      *SyncBuffer
 	Log       *slog.Logger
+	// LLMRecorder is the Recorder around Options.LLM (nil without one).
+	LLMRecorder *llm.Recorder
 }
 
 // SyncBuffer is a goroutine-safe log sink.
@@ -101,6 +110,10 @@ func New(t testing.TB, o Options) *Harness {
 	}
 	if o.TurnDeadline == 0 {
 		o.TurnDeadline = 10 * time.Second
+		if o.Fallback != nil || o.LLM != nil {
+			// room for the LLM: min(6s, deadline - 8s TMS reserve) >= 2s
+			o.TurnDeadline = 16 * time.Second
+		}
 	}
 	if o.ReminderDelay == 0 {
 		o.ReminderDelay = 60 * time.Second
@@ -152,9 +165,17 @@ func New(t testing.TB, o Options) *Harness {
 	broker := channels.NewBroker(4096)
 	gw := channels.NewGateway(st, broker, fc, engine.KillFunc(st, br), log)
 	sched := engine.NewMemoryScheduler()
+	fb := o.Fallback
+	var rec *llm.Recorder
+	if fb == nil && o.LLM != nil {
+		gc := llm.GuardConfig{Timeout: o.LLMTimeout}
+		rec = llm.Wrap(o.LLM, llm.Options{Sink: multiSink{store.NewLLMCallSink(pool, log), Canary}, RPM: -1, Guard: gc}, 0)
+		fb = engine.NewLLMFallback(rec, engine.LLMFallbackOptions{Mode: o.LLMMode})
+	}
 	eng, err := engine.New(engine.Config{
-		Store: st, Clients: func(k string) engine.TMSClient { return reg.Get(k) }, Ledger: ledger, Gateway: gw,
-		Broker: broker, Brands: br, Tenants: ten, Clock: fc, Logger: log, Fallback: o.Fallback, LLMMode: o.LLMMode,
+		Store: st, Registry: reg, Ledger: ledger, Gateway: gw,
+		Broker: broker, Brands: br, Tenants: ten, Clock: fc, Logger: log, Fallback: fb, LLMMode: o.LLMMode,
+		LLMTimeout: o.LLMTimeout, LLMTMSReserve: o.LLMTMSReserve, LLMMinBudget: o.LLMMinBudget,
 		Scheduler: sched, Secret: Secret, TurnDeadline: o.TurnDeadline, ReminderDelay: o.ReminderDelay,
 		HandoffDelay: o.HandoffDelay,
 	})
@@ -166,7 +187,67 @@ func New(t testing.TB, o Options) *Harness {
 
 	return &Harness{T: t, Pool: pool, Store: st, Clock: fc, Fake: fake, TMS: srv, Registry: reg, Ledger: ledger,
 		Broker: broker, Gateway: gw, Engine: eng, Tenants: ten, Brands: br, Scheduler: sched, HTTP: hs,
-		Tenant: fake.NewTenant("harness"), Logs: logs, Log: log}
+		Tenant: fake.NewTenant("harness"), Logs: logs, Log: log, LLMRecorder: rec}
+}
+
+type multiSink []llm.CallSink
+
+func (m multiSink) Record(ctx context.Context, r llm.CallRecord) {
+	for _, s := range m {
+		s.Record(ctx, r)
+	}
+}
+
+// Canary collects every LLM prompt and response recorded by any harness in
+// the test binary, and the PII seeded into harness NDRs (names, phones), so
+// a TestMain can assert no seeded PII ever reached a provider (§5.5).
+var Canary = &canary{pii: map[string]bool{}}
+
+type canary struct {
+	mu      sync.Mutex
+	pii     map[string]bool
+	records []llm.CallRecord
+}
+
+// AddPII registers values that must never appear in an LLM payload.
+func (c *canary) AddPII(vals ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, v := range vals {
+		if v = strings.TrimSpace(v); len(v) >= 4 {
+			c.pii[v] = true
+		}
+	}
+}
+
+// Record implements llm.CallSink.
+func (c *canary) Record(_ context.Context, r llm.CallRecord) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.records = append(c.records, r)
+}
+
+// Count is the number of recorded LLM calls.
+func (c *canary) Count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.records)
+}
+
+// Leaks lists every recorded prompt/response containing seeded PII
+// (values are not echoed, only which kind and which call).
+func (c *canary) Leaks() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, r := range c.records {
+		for v := range c.pii {
+			if strings.Contains(r.MaskedPrompt, v) || strings.Contains(r.ResponseJSON, v) {
+				out = append(out, fmt.Sprintf("call #%d (%s, conversation %s) contains a seeded PII value of length %d", r.Seq, r.Kind, r.ConversationID, len(v)))
+			}
+		}
+	}
+	return out
 }
 
 func must(t testing.TB, err error) {
@@ -193,6 +274,7 @@ func (h *Harness) NewNDR(reason, language string) tms.NDR {
 	c := h.Registry.Get(h.Tenant.APIKey)
 	n, err := c.CreateSandboxNDR(context.Background(), tms.P2, tms.SandboxNDRReq{ReasonCode: reason, Language: language, CustomerName: CustomerName})
 	must(h.T, err)
+	Canary.AddPII(append(strings.Fields(n.Customer.Name), n.Customer.Phone, n.Address.Line1)...)
 	return n
 }
 

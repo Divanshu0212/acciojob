@@ -49,6 +49,16 @@ var _ TMSClient = (*tms.Client)(nil)
 // ClientFunc returns the TMS client for an API key.
 type ClientFunc func(apiKey string) TMSClient
 
+// client returns the TMS client for a tenant's key: Registry.GetForTenant
+// when a Registry is wired (tms_calls rows then carry tenant_id + key_fp),
+// else Clients.
+func (e *Engine) client(apiKey, tenantID string) TMSClient {
+	if e.cfg.Registry != nil {
+		return e.cfg.Registry.GetForTenant(apiKey, tenantID)
+	}
+	return e.cfg.Clients(apiKey)
+}
+
 // Ledger is the subset of *writeback.Ledger the engine uses.
 type Ledger interface {
 	Execute(ctx context.Context, in writeback.Intent, opts writeback.ExecOpts) (writeback.Result, error)
@@ -67,21 +77,33 @@ var (
 	ErrBadAction      = errors.New("engine: unknown or invalid ops action")
 )
 
-// Config wires the engine. Store, Clients, Ledger, Gateway, Brands and
-// Tenants are required.
+// Config wires the engine. Store, Registry (or Clients), Ledger, Gateway,
+// Brands and Tenants are required.
 type Config struct {
-	Store     *store.Store
-	Clients   ClientFunc
-	Ledger    Ledger
-	Gateway   *channels.Gateway
-	Broker    *channels.Broker
-	Brands    *brands.Service
-	Tenants   *tenants.Service
-	Clock     clock.Clock
-	Logger    *slog.Logger
-	Fallback  Fallback  // nil → NoopFallback
-	LLMMode   string    // off | fallback | always
-	Scheduler Scheduler // nil → NoopScheduler
+	Store *store.Store
+	// Registry hands out per-key TMS clients stamped with our tenant id
+	// (Registry.GetForTenant). Preferred over Clients, which is kept for
+	// tests and callers without a registry.
+	Registry *tms.Registry
+	Clients  ClientFunc
+	Ledger   Ledger
+	Gateway  *channels.Gateway
+	Broker   *channels.Broker
+	Brands   *brands.Service
+	Tenants  *tenants.Service
+	Clock    clock.Clock
+	Logger   *slog.Logger
+	// Fallback is the LLM layer (NewLLMFallback(llm.New(...), ...)); nil →
+	// NoopFallback (rules only).
+	Fallback Fallback
+	// LLMMode is LLM_MODE: off (never call) | fallback (call when the rules
+	// are not confident) | always (call every customer turn; confident
+	// rules still win, both readings are traced).
+	LLMMode string
+	// LLM budget per call: min(LLMTimeout, turn time left − LLMTMSReserve);
+	// skipped below LLMMinBudget. Defaults 6s / 8s / 2s.
+	LLMTimeout, LLMTMSReserve, LLMMinBudget time.Duration
+	Scheduler                               Scheduler // nil → NoopScheduler
 	// Secret keys phone hashes (APP_SECRET).
 	Secret string
 	// TurnDeadline bounds TMS work in one synchronous turn (25s).
@@ -114,8 +136,9 @@ type Engine struct {
 
 // New builds an engine.
 func New(cfg Config) (*Engine, error) {
-	if cfg.Store == nil || cfg.Clients == nil || cfg.Ledger == nil || cfg.Gateway == nil || cfg.Brands == nil || cfg.Tenants == nil {
-		return nil, errors.New("engine: Store, Clients, Ledger, Gateway, Brands and Tenants are required")
+	if cfg.Store == nil || (cfg.Clients == nil && cfg.Registry == nil) || cfg.Ledger == nil || cfg.Gateway == nil ||
+		cfg.Brands == nil || cfg.Tenants == nil {
+		return nil, errors.New("engine: Store, Registry (or Clients), Ledger, Gateway, Brands and Tenants are required")
 	}
 	if cfg.Clock == nil {
 		cfg.Clock = clock.Real{}
@@ -128,6 +151,15 @@ func New(cfg Config) (*Engine, error) {
 	}
 	if cfg.LLMMode == "" {
 		cfg.LLMMode = LLMModeFallback
+	}
+	if cfg.LLMTimeout <= 0 {
+		cfg.LLMTimeout = DefaultLLMTimeout
+	}
+	if cfg.LLMTMSReserve <= 0 {
+		cfg.LLMTMSReserve = DefaultLLMTMSReserve
+	}
+	if cfg.LLMMinBudget <= 0 {
+		cfg.LLMMinBudget = DefaultLLMMinBudget
 	}
 	if cfg.Scheduler == nil {
 		cfg.Scheduler = NoopScheduler{}
@@ -205,7 +237,7 @@ func (e *Engine) Start(ctx context.Context, in StartInput) (StartResult, error) 
 	if err != nil {
 		return StartResult{}, err
 	}
-	client := e.cfg.Clients(ten.APIKey)
+	client := e.client(ten.APIKey, ten.ID)
 	tctx, tcancel := context.WithTimeout(ctx, e.cfg.TurnDeadline)
 	defer tcancel()
 	n, err := client.GetNDRByAWB(tctx, tms.P0, in.AWB)

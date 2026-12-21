@@ -234,7 +234,11 @@ func (t *turn) doneReply(p Proposal, res writeback.Result) {
 	lang := t.lang()
 	switch p.Action {
 	case ActionReattempt:
-		t.say(reply{id: templates.ReattemptDone, vars: templates.Vars{Date: p.DateTime(), Slot: p.Slot}})
+		id := templates.ReattemptDone // "keep ₹X cash ready"
+		if t.prepaid() {
+			id = templates.ReattemptDonePrepaid
+		}
+		t.say(reply{id: id, vars: templates.Vars{Date: p.DateTime(), Slot: p.Slot}})
 	case ActionAddressUpdate:
 		// No automatic re-attempt write (§17 #2): the courier retries on its
 		// next run; a day the customer picks becomes a reattempt write.
@@ -264,6 +268,12 @@ func (t *turn) doneReply(p Proposal, res writeback.Result) {
 	case ActionRTO:
 		t.say(reply{id: templates.RTODone})
 	}
+}
+
+// prepaid reports whether the order was switched to online payment in this
+// conversation (a landed prepaid write): later messages must not ask for cash.
+func (t *turn) prepaid() bool {
+	return contains(t.slots.Written, ActionPrepaid)
 }
 
 func decodeOutcome(raw json.RawMessage) Outcome {

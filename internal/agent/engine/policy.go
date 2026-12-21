@@ -75,6 +75,10 @@ func (t *turn) route(in nlu.Result) {
 		t.say(reply{id: templates.GhostAck, vars: templates.Vars{Options: days}, chips: cs})
 		t.collect(nlu.ExpectDateSlot, DecisionAsk)
 	case top == nlu.IntentCashLater && !hasDate:
+		if t.prepaid() { // already on online payment: no "keep cash ready"
+			t.askDateSlot()
+			return
+		}
 		days, cs := dayChips(t.e.rules, t.now, t.lang(), "")
 		t.say(reply{id: templates.CashLaterAskSlot, vars: templates.Vars{Options: days}, chips: cs})
 		t.collect(nlu.ExpectDateSlot, DecisionAsk)

@@ -5,14 +5,24 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Divanshu0212/acciojob/internal/agent/datewin"
 	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
+	"github.com/Divanshu0212/acciojob/internal/agent/templates"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
+)
+
+// LLM budget defaults (Config.LLMTimeout / LLMTMSReserve / LLMMinBudget).
+const (
+	DefaultLLMTimeout    = 6 * time.Second // one LLM call, at most
+	DefaultLLMTMSReserve = 8 * time.Second // kept free for TMS work in the turn
+	DefaultLLMMinBudget  = 2 * time.Second // below this the LLM is skipped
 )
 
 func datewinValidate(t *turn, d time.Time, slot string) *datewin.Problem {
@@ -22,106 +32,306 @@ func datewinValidate(t *turn, d time.Time, slot string) *datewin.Problem {
 	return datewin.Validate(d, slot, t.now, t.e.rules)
 }
 
-// needsLLM: the rules are unsure in a way the LLM can help with. A partial
-// but clear answer ("kal") is not unsure: the policy asks for the rest.
+// needsLLM (LLM_MODE=fallback): the rules are not confident. That covers
+// unknown / off-topic heuristics, conflicting intents, several dates or
+// slots in one message, and partial answers whose missing part may just be
+// misspelt ("tmrw evng": date found, slot not). A partial answer the LLM
+// cannot improve costs one call; the policy still asks for the rest.
 func needsLLM(in nlu.Result) bool {
-	if in.Confident {
+	return !in.Confident
+}
+
+// llmEnabled: LLM_MODE is not off and a real fallback is wired.
+func (t *turn) llmEnabled() bool {
+	if t.e.cfg.LLMMode == LLMModeOff {
 		return false
 	}
-	switch in.Top() {
-	case nlu.IntentUnknown, nlu.IntentOffTopic:
-		return true
+	_, noop := t.e.llm.(NoopFallback)
+	return !noop
+}
+
+// llmBudget is how long one LLM call may take in this turn:
+// min(LLMTimeout, time left before the turn deadline − LLMTMSReserve).
+// ok=false (skip the LLM) when less than LLMMinBudget would remain.
+func (t *turn) llmBudget() (time.Duration, bool) {
+	b := time.Until(t.deadline) - t.e.cfg.LLMTMSReserve
+	if b > t.e.cfg.LLMTimeout {
+		b = t.e.cfg.LLMTimeout
 	}
-	for _, r := range in.Reasons {
-		if strings.Contains(r, "conflicting intents") || strings.Contains(r, "prompt injection alongside") {
-			return true
-		}
+	return b, b >= t.e.cfg.LLMMinBudget
+}
+
+// llmCtx carries the inbound message id to store.LLMCallSink.
+func (t *turn) llmCtx() context.Context {
+	if t.inbound == nil {
+		return t.ctx
 	}
-	return false
+	return store.WithLLMCallMeta(t.ctx, store.LLMCallMeta{MessageID: t.inbound.ID})
+}
+
+// disagreement is a date/slot conflict between a non-confident rules read
+// and a confident LLM read: the turn asks (chips), never guesses (§5.3).
+type disagreement struct {
+	date, slot bool
+	agreedDay  time.Time // a day both sides named (or only one named), when only the slot conflicts
 }
 
 // maybeLLM runs the LLM extractor (masked text only) when LLM_MODE permits
-// and the rules are unsure, and returns the result the policy should use.
-// Rules and LLM disagreeing on a date or slot is resolved by asking, never
-// by guessing.
+// and returns the result the policy should use:
+//
+//   - off: never called.
+//   - fallback: called when the rules are not confident.
+//   - always: called on every customer turn that reaches the policy; a
+//     confident rules result still wins (both are in the Decision Trace
+//     for A/B), otherwise as in fallback.
+//
+// An LLM result is used only when it is confident (>= 0.7, known intent)
+// and does not contradict an unambiguous rules date or slot. A
+// contradiction sets t.disagree: the pipeline asks a clarifying question
+// with chips and writes nothing. Errors, timeouts and a too-small turn
+// budget all mean "rules result".
 func (t *turn) maybeLLM(text string, in nlu.Result) nlu.Result {
-	mode := t.e.cfg.LLMMode
-	if mode == LLMModeOff {
+	t.disagree = nil
+	if !t.llmEnabled() {
 		return in
 	}
-	if _, noop := t.e.llm.(NoopFallback); noop {
+	if t.e.cfg.LLMMode != LLMModeAlways && !needsLLM(in) {
 		return in
 	}
-	if mode != LLMModeAlways && !needsLLM(in) {
+	budget, ok := t.llmBudget()
+	if !ok {
+		t.trace.LLM = &TraceLLM{Mode: t.e.cfg.LLMMode,
+			Skipped: fmt.Sprintf("turn budget: %dms left for the LLM (min %dms)", max(budget.Milliseconds(), 0), t.e.cfg.LLMMinBudget.Milliseconds())}
 		return in
 	}
 	masked := t.vault.Mask(text)
-	ctx, cancel := context.WithTimeout(t.ctx, minDur(t.e.cfg.TurnDeadline/3, 8*time.Second))
+	ctx, cancel := context.WithTimeout(t.llmCtx(), budget)
 	defer cancel()
-	ti := t.today()
 	fin := FallbackInput{
 		ConversationID: t.conv.ID, ReasonCode: t.conv.ReasonCode, Expected: nlu.Expected(t.conv.Expected),
-		LanguageHint: nlu.LangCode(t.lang()), Today: ti.Format("Monday 2006-01-02"),
-		RulesNote: strings.Join(lastN(in.Reasons, 4), "; "), History: t.history(6), Text: masked,
+		LanguageHint: nlu.LangCode(t.lang()), Today: t.today().Format("Monday 2006-01-02"),
+		RulesNote: t.vault.Mask(strings.Join(lastN(in.Reasons, 4), "; ")), History: t.history(6), Text: masked,
+		Vault: t.vault,
 	}
 	start := time.Now()
 	res, usage, err := t.e.llm.Extract(ctx, fin)
 	if usage.Latency == 0 {
 		usage.Latency = time.Since(start)
 	}
-	tl := &TraceLLM{Provider: usage.Provider, Model: usage.Model, LatencyMS: usage.Latency.Milliseconds(), CostINR: usage.CostINR}
+	tl := &TraceLLM{Provider: orStr(usage.Provider, "unknown"), Model: orStr(usage.Model, "unknown"), JSON: map[string]any{},
+		LatencyMS: usage.Latency.Milliseconds(), CostINR: usage.CostINR, Mode: t.e.cfg.LLMMode}
 	t.trace.LLM = tl
 	t.recordLLMCall("extract", usage, promptHash(masked), err)
 	if err != nil {
 		tl.Error = safety.LogMasker()(err.Error())
+		t.check("llm", false, "llm unavailable: rules result used")
 		return in
 	}
-	// Placeholders come back verbatim: restore them in code.
+	// Placeholders come back verbatim: restore them in code (idempotent if
+	// the fallback already did).
 	if res.Address != nil {
 		a := *res.Address
-		a.Line1, a.Landmark = t.vault.Unmask(a.Line1), t.vault.Unmask(a.Landmark)
+		a.Line1, a.Landmark, a.CityMention = t.vault.Unmask(a.Line1), t.vault.Unmask(a.Landmark), t.vault.Unmask(a.CityMention)
 		if a.Pincode != "" {
 			a.PincodeValidFormat = nlu.ValidFormat(a.Pincode)
 		}
 		res.Address = &a
 	}
-	b, _ := json.Marshal(maskResult(t.vault, res))
-	_ = json.Unmarshal(b, &tl.JSON)
-	if res.Confident {
-		tl.Confidence = 1
+	if res.YesNo == "" {
+		res.YesNo = nlu.NoAnswer
 	}
+	tl.Confidence = llmConfidence(res)
+	raw := []byte(usage.Raw)
+	if len(raw) == 0 {
+		raw, _ = json.Marshal(maskResult(t.vault, res))
+	}
+	_ = json.Unmarshal(raw, &tl.JSON)
 	if t.inbound != nil {
-		_ = store.InsertNLUResult(t.ctx, t.e.st.Pool, t.inbound.ID, "llm", b, tl.Confidence, usage.Latency)
+		if err := store.InsertNLUResult(t.ctx, t.e.st.Pool, t.inbound.ID, "llm", raw, tl.Confidence, usage.Latency); err != nil {
+			t.e.log.Warn("nlu_results insert", "err", err)
+		}
 	}
-	if in.Confident || res.Top() == nlu.IntentUnknown || !res.Confident {
-		return in // rules win when sure; an unsure LLM changes nothing
+	return t.combine(in, res, tl)
+}
+
+// llmConfidence is the model's confidence as the trace shows it.
+func llmConfidence(r nlu.Result) float64 {
+	if len(r.Intents) > 0 && r.Intents[0].Score > 0 {
+		return r.Intents[0].Score
 	}
-	// Disagreement on date/slot: ask instead of guessing.
-	if in.Date != nil && res.Date != nil && !sameDate(in.Date, res.Date) ||
-		in.Slot != nil && res.Slot != nil && *in.Slot != *res.Slot {
-		t.check("rules_vs_llm", false, "date/slot disagreement: clarify")
-		res.Date, res.Slot = nil, nil
-		res.Intents = []nlu.Intent{{Name: nlu.IntentUnknown}}
-		return res
+	if r.Confident {
+		return 1
 	}
-	if res.Text == "" {
-		res.Text = in.Text
+	return r.Language.Confidence
+}
+
+func hasReason(in nlu.Result, sub string) bool {
+	for _, r := range in.Reasons {
+		if strings.Contains(r, sub) {
+			return true
+		}
 	}
+	return false
+}
+
+// combine decides between the rules and the LLM reading.
+func (t *turn) combine(in, res nlu.Result, tl *TraceLLM) nlu.Result {
+	// A rules date/slot counts against the LLM only when the rules saw just
+	// one ("kal nahi parso" names two days: that is what the LLM is for).
+	rulesDateOK := in.Date != nil && !hasReason(in, "several dates")
+	rulesSlotOK := in.Slot != nil && !hasReason(in, "several slots")
+	dateDis := rulesDateOK && res.Date != nil && !t.sameDay(in.Date, res.Date)
+	slotDis := rulesSlotOK && res.Slot != nil && *in.Slot != *res.Slot
+	llmSure := res.Confident && res.Top() != nlu.IntentUnknown
+
+	if in.Confident {
+		if dateDis || slotDis {
+			t.check("rules_vs_llm", false, "date/slot differ; rules confident, rules used")
+		}
+		return in // rules win when sure
+	}
+	if !llmSure {
+		t.check("llm_confidence", false, fmt.Sprintf("llm %.2f below %.2f or intent unknown: rules result used", tl.Confidence, llm.ConfidentThreshold))
+		return in
+	}
+	if dateDis || slotDis {
+		d := &disagreement{date: dateDis, slot: slotDis}
+		if !dateDis {
+			switch {
+			case in.Date != nil:
+				d.agreedDay, _ = t.resolveDate(in.Date)
+			case res.Date != nil:
+				d.agreedDay, _ = t.resolveDate(res.Date)
+			}
+		}
+		what := []string{}
+		if dateDis {
+			what = append(what, "date")
+		}
+		if slotDis {
+			what = append(what, "slot")
+		}
+		t.check("rules_vs_llm", false, strings.Join(what, "+")+" disagreement: clarify with chips, no guess")
+		t.disagree = d
+		return in
+	}
+	// Use the LLM reading; keep what only the rules saw (unambiguously).
+	if res.Date == nil && rulesDateOK {
+		res.Date = in.Date
+	}
+	if res.Slot == nil && rulesSlotOK {
+		res.Slot = in.Slot
+	}
+	if res.Address == nil && in.Address != nil {
+		res.Address = in.Address
+		res.PincodeCandidates = in.PincodeCandidates
+	}
+	res.Text = in.Text
 	if res.Language.Code == "" {
 		res.Language = in.Language
 	}
 	res.Flags.Stop = in.Flags.Stop // STOP is decided by rules alone
+	res.Flags.PromptInjection = in.Flags.PromptInjection
+	res.Flags.Ghost = res.Flags.Ghost || in.Flags.Ghost
+	t.followLLMLanguage(in, res)
 	tl.Used = true
+	t.check("llm", true, fmt.Sprintf("llm reading used (intent %s, confidence %.2f)", res.Top(), tl.Confidence))
 	return res
 }
 
+// followLLMLanguage lets a used LLM reading settle the language of Latin
+// script text, where the rules guess between English, Hinglish and
+// Tanglish from a lexicon ("cricket match la yaaru jeichaanga" has no
+// lexicon word). Script-detected languages (Devanagari, Tamil) stay.
+func (t *turn) followLLMLanguage(in, res nlu.Result) {
+	if in.Language.Script != nlu.ScriptLatin && in.Language.Code != nlu.LangUnknown {
+		return
+	}
+	l := string(res.Language.Code)
+	switch res.Language.Code {
+	case nlu.LangEnglish, nlu.LangHinglish, nlu.LangTanglish:
+	default:
+		return
+	}
+	if l == t.conv.Language || res.Language.Confidence < llm.ConfidentThreshold {
+		return
+	}
+	t.event(store.ActorSystem, "language.changed", map[string]any{"from": t.conv.Language, "to": l, "source": "llm"}, "")
+	t.conv.Language, t.conv.Script = l, scriptOf(l)
+	t.conv.LanguageLocked = true
+	if t.trace != nil {
+		t.trace.Language = l
+	}
+}
+
+// sameDay compares two relative dates by the IST day they resolve to.
+func (t *turn) sameDay(a, b *nlu.DateExpr) bool {
+	da, okA := t.resolveDate(a)
+	db, okB := t.resolveDate(b)
+	if okA && okB {
+		return da.Equal(db)
+	}
+	return sameDate(a, b)
+}
+
+// clarifyDisagreement asks for the conflicting field(s) with chips. Nothing
+// is proposed or written; two failed clarifications hand off (§5.3).
+func (t *turn) clarifyDisagreement() {
+	d := t.disagree
+	t.conv.Clarifications++
+	if t.conv.Clarifications >= maxClarifications {
+		t.handoff("low_confidence", templates.HandoffHuman)
+		return
+	}
+	if t.conv.State == store.StatePendingTMS {
+		t.say(reply{id: templates.PendingTMS})
+		t.trace.Decision = DecisionNone
+		return
+	}
+	if t.slots.Proposal != nil && !t.slots.AwaitingApproval {
+		t.slots.clearProposal()
+	}
+	lang := t.lang()
+	t.slots.Slot = ""
+	if !d.date && !d.agreedDay.IsZero() && datewin.Validate(d.agreedDay, "", t.now, t.e.rules) == nil {
+		t.slots.Date = d.agreedDay.Format("2006-01-02")
+		t.say(reply{id: templates.AskSlot, vars: templates.Vars{Date: d.agreedDay},
+			chips: slotChips(lang, t.e.rules.SlotsAvailable(d.agreedDay, t.now))})
+	} else {
+		t.slots.Date = ""
+		days, cs := dayChips(t.e.rules, t.now, lang, "")
+		cs = append(cs, slotChips(lang, datewin.Slots)...)
+		t.say(reply{id: templates.AskDateSlot, vars: templates.Vars{Options: days}, chips: cs})
+	}
+	if t.conv.State == store.StateResolved {
+		// An amendment: stay resolved until the customer names a clear day.
+		t.conv.Expected = string(nlu.ExpectDateSlot)
+		t.trace.Decision = DecisionAsk
+		return
+	}
+	t.collect(nlu.ExpectDateSlot, DecisionAsk)
+}
+
+// replyLanguage is the language the LLM writes free replies in: the
+// customer's, including Tanglish (templates fall back to English for
+// Tanglish, but the reply prompt asks for Romanized Tamil).
+func (t *turn) replyLanguage() nlu.LangCode {
+	if l := replyLang(t.conv.Language); l != "" {
+		return nlu.LangCode(l)
+	}
+	return nlu.LangEnglish
+}
+
 // llmRedirect phrases a steer-back with the LLM; "" means use the template.
-// The text is length-capped here and promise-guarded by the gateway.
+// The text is length-capped and promise-guarded here, and again by the
+// gateway (a blocked send falls back to NO_PROMISE_OFFER).
 func (t *turn) llmRedirect(in nlu.Result) string {
-	if t.e.cfg.LLMMode == LLMModeOff {
+	if !t.llmEnabled() {
 		return ""
 	}
-	if _, noop := t.e.llm.(NoopFallback); noop {
+	budget, ok := t.llmBudget()
+	if !ok {
+		t.check("llm_reply", false, "skipped: turn budget")
 		return ""
 	}
 	steer := ""
@@ -130,29 +340,40 @@ func (t *turn) llmRedirect(in nlu.Result) string {
 			steer = t.vault.Mask(out.Text)
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.ctx, minDur(t.e.cfg.TurnDeadline/3, 8*time.Second))
+	ctx, cancel := context.WithTimeout(t.llmCtx(), budget)
 	defer cancel()
 	masked := t.vault.Mask(in.Text)
+	start := time.Now()
 	txt, usage, err := t.e.llm.Reply(ctx, ReplyInput{
-		ConversationID: t.conv.ID, ReasonCode: t.conv.ReasonCode, Language: nlu.LangCode(t.lang()), Steer: steer,
+		ConversationID: t.conv.ID, ReasonCode: t.conv.ReasonCode, Language: t.replyLanguage(), Steer: steer,
 		BrandName: t.ndr.Brand, History: t.history(6), Text: masked,
 	})
+	if usage.Latency == 0 {
+		usage.Latency = time.Since(start)
+	}
 	t.recordLLMCall("phrase", usage, promptHash(masked), err)
 	if err != nil {
+		t.check("llm_reply", false, "template used: "+safety.LogMasker()(err.Error()))
 		return ""
 	}
 	txt = strings.TrimSpace(t.vault.Unmask(txt))
-	if txt == "" || utf8.RuneCountInString(txt) > 300 || strings.Contains(txt, "http") {
+	if txt == "" || utf8.RuneCountInString(txt) > 300 || strings.Contains(strings.ToLower(txt), "http") {
+		t.check("llm_reply", false, "template used: empty, too long or a link")
 		return ""
 	}
-	if v := safety.Check(txt, t.lang()); v.Blocked {
+	if v := safety.Check(txt, string(t.replyLanguage())); v.Blocked {
 		t.check("promise_guard", false, "llm redirect blocked: "+strings.Join(v.Hits, ","))
 		return ""
 	}
 	return txt
 }
 
+// recordLLMCall writes the cost-meter row for fallbacks that do not persist
+// their own calls (LLMFallback's provider sink does).
 func (t *turn) recordLLMCall(purpose string, u Usage, hash string, err error) {
+	if sr, ok := t.e.llm.(selfRecording); ok && sr.RecordsCalls() {
+		return
+	}
 	c := store.LLMCall{
 		ConversationID: t.conv.ID, Provider: orStr(u.Provider, "unknown"), Model: orStr(u.Model, "unknown"), Purpose: purpose,
 		InputTokens: u.InputTokens, CachedTokens: u.CachedTokens, OutputTokens: u.OutputTokens, CostINR: u.CostINR,
@@ -174,6 +395,7 @@ func maskResult(v *safety.Vault, r nlu.Result) nlu.Result {
 	if r.Address != nil {
 		a := *r.Address
 		a.Line1 = v.Mask(a.Line1)
+		a.Landmark = v.Mask(a.Landmark)
 		r.Address = &a
 	}
 	return r
@@ -199,13 +421,6 @@ func lastN(xs []string, n int) []string {
 		return xs[len(xs)-n:]
 	}
 	return xs
-}
-
-func minDur(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func orStr(s, def string) string {

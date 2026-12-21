@@ -311,11 +311,13 @@ func (e *Engine) HandoffSummary(ctx context.Context, convID string) (Summary, er
 		return Summary{}, err
 	}
 	hist := t.history(10)
-	if e.cfg.LLMMode != LLMModeOff {
-		if _, noop := e.llm.(NoopFallback); !noop {
-			s, u, err := e.llm.Summarize(ctx, SummaryInput{ConversationID: convID, ReasonCode: t.conv.ReasonCode,
-				Language: nlu.LangCode(t.lang()), State: t.conv.State + ", expecting " + t.conv.Expected,
+	if t.llmEnabled() {
+		if budget, ok := t.llmBudget(); ok {
+			sctx, cancel := context.WithTimeout(ctx, budget)
+			s, u, err := e.llm.Summarize(sctx, SummaryInput{ConversationID: convID, ReasonCode: t.conv.ReasonCode,
+				Language: t.replyLanguage(), State: t.conv.State + ", expecting " + t.conv.Expected,
 				Blocker: strings.Join(t.conv.Flags, ","), History: hist})
+			cancel()
 			t.recordLLMCall("summary", u, "", err)
 			if err == nil {
 				s.Reason, s.CustomerSaid, s.Blocked = t.vault.Unmask(s.Reason), t.vault.Unmask(s.CustomerSaid), t.vault.Unmask(s.Blocked)
