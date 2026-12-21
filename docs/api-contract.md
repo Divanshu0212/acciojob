@@ -166,6 +166,16 @@ interface BrandConfig {
 | `metrics.tick` | `Kpis` (every 10s) |
 | `resilience.tick` | resilience payload (every 5s) |
 
+## Resolved details (agreed with the frontend build)
+
+1. `GET /api/ops/conversations`: `outcome=rescued` is an alias for `reattempt | address_update | prepaid`; `state=` accepts a comma-separated list.
+2. `Write.status` includes `AWAITING_APPROVAL` for brands in `approve_writes` mode; the console's Approve button keys off it.
+3. Chat `POST …/messages` returns only the agent's replies. The customer's own message is echoed over the chat SSE stream as `message` with `direction: "in"`; the client swaps it for its optimistic bubble (matching text) and dedupes by `id`.
+4. Both SSE streams send `id:` lines; on reconnect the client passes `?last_event_id=` (and the browser sends `Last-Event-ID`). The server replays missed events from a short in-memory buffer when it can, else the client refetches.
+5. `GET /api/ops/privacy/{id}`: `llm_calls[].raw_prompt` is optional (lead only); without it the page shows raw customer messages next to the masked prompt.
+6. TMS timeline event names observed on the sandbox: `DELIVERY_FAILED`, `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `RTO_CONFIRMED`. Address updates and opt-outs are checked from shipment state, not timeline events.
+7. Browser speech: `hi-IN` for Hindi, `ta-IN` for Tamil, `en-IN` for English, Hinglish and Tanglish.
+
 ## Eval hooks (fixed by the brief, only when `EVAL_HOOKS=true`)
 
 | Method | Path | Body | Response |
