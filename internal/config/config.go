@@ -69,6 +69,57 @@ type Config struct {
 	AppSecret string `env:"APP_SECRET,required,notEmpty"`
 	// CHAOS: default state of the chaos proxy: off | on.
 	Chaos string `env:"CHAOS" envDefault:"off"`
+
+	// OPS_USERS: console users, "user:role:password,..." with role ops|lead.
+	// Empty = nobody can log in to the console.
+	OpsUsers string `env:"OPS_USERS"`
+	// MSG_COST_INR: modelled cost of one outbound customer message (Meta
+	// utility template incl. GST), for the cost meter.
+	MsgCostINR float64 `env:"MSG_COST_INR" envDefault:"0.136"`
+	// RTO_COST_INR: cost of one RTO, for "RTO cost avoided" (rescued × this).
+	RTOCostINR float64 `env:"RTO_COST_INR" envDefault:"175"`
+
+	// Jobs: ingestion + webhook settings (jobs.go).
+	JobsConfig
+}
+
+// OpsUser is one console user from OPS_USERS. Password is a secret.
+type OpsUser struct {
+	Username string
+	Role     string // ops | lead
+	Password string
+}
+
+// ParseOpsUsers parses "user:role:password,...". The password is everything
+// after the second colon (it may itself contain colons). Usernames are
+// case-insensitive and stored lower-case. Errors never include passwords.
+func ParseOpsUsers(raw string) ([]OpsUser, error) {
+	var out []OpsUser
+	seen := map[string]bool{}
+	for i, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		fields := strings.SplitN(part, ":", 3)
+		if len(fields) != 3 {
+			return nil, fmt.Errorf("OPS_USERS entry %d: want user:role:password", i+1)
+		}
+		u := OpsUser{Username: strings.ToLower(strings.TrimSpace(fields[0])), Role: strings.TrimSpace(fields[1]), Password: fields[2]}
+		switch {
+		case u.Username == "":
+			return nil, fmt.Errorf("OPS_USERS entry %d: empty username", i+1)
+		case u.Role != "ops" && u.Role != "lead":
+			return nil, fmt.Errorf("OPS_USERS entry %d (%s): role must be ops or lead", i+1, u.Username)
+		case u.Password == "":
+			return nil, fmt.Errorf("OPS_USERS entry %d (%s): empty password", i+1, u.Username)
+		case seen[u.Username]:
+			return nil, fmt.Errorf("OPS_USERS entry %d: duplicate user %s", i+1, u.Username)
+		}
+		seen[u.Username] = true
+		out = append(out, u)
+	}
+	return out, nil
 }
 
 // Load reads the environment and validates the result.
@@ -163,6 +214,16 @@ func (c *Config) Validate() error {
 	default:
 		add("CHAOS must be off|on, got %q", c.Chaos)
 	}
+	if _, err := ParseOpsUsers(c.OpsUsers); err != nil {
+		add("%v", err)
+	}
+	if c.MsgCostINR < 0 || c.MsgCostINR > 100 {
+		add("MSG_COST_INR must be between 0 and 100, got %v", c.MsgCostINR)
+	}
+	if c.RTOCostINR < 0 || c.RTOCostINR > 100000 {
+		add("RTO_COST_INR must be between 0 and 100000, got %v", c.RTOCostINR)
+	}
+	errs = append(errs, c.validateJobs()...)
 	if len(errs) > 0 {
 		return fmt.Errorf("config: %w", errors.Join(errs...))
 	}
@@ -185,6 +246,9 @@ func (c *Config) Warnings() []string {
 	}
 	if c.EvalHooks {
 		w = append(w, "EVAL_HOOKS=true: /api/eval/* is exposed")
+	}
+	if strings.TrimSpace(c.OpsUsers) == "" {
+		w = append(w, "OPS_USERS is empty: nobody can log in to the ops console")
 	}
 	return w
 }

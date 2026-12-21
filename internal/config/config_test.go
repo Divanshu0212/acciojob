@@ -110,3 +110,29 @@ func TestContactWindowContains(t *testing.T) {
 	assert.True(t, night.Contains(at(5, 59)))
 	assert.False(t, night.Contains(at(12, 0)))
 }
+
+func TestParseOpsUsers(t *testing.T) {
+	us, err := ParseOpsUsers(" Ritu:lead:p:a:ss , fatima:ops:x ,")
+	require.NoError(t, err)
+	require.Len(t, us, 2)
+	assert.Equal(t, OpsUser{Username: "ritu", Role: "lead", Password: "p:a:ss"}, us[0])
+	assert.Equal(t, "ops", us[1].Role)
+
+	for _, bad := range []string{"ritu:admin:x", "ritu:lead", "ritu:lead:", ":ops:x", "a:ops:x,A:lead:y"} {
+		_, err := ParseOpsUsers(bad)
+		assert.Error(t, err, bad)
+		if err != nil {
+			assert.NotContains(t, err.Error(), "x:", "error must not echo passwords")
+		}
+	}
+	e := baseEnv()
+	e["OPS_USERS"] = "ritu:boss:secretpw"
+	_, err = LoadFrom(e)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "secretpw")
+
+	cfg, err := LoadFrom(baseEnv())
+	require.NoError(t, err)
+	assert.InDelta(t, 0.136, cfg.MsgCostINR, 1e-9)
+	assert.InDelta(t, 175, cfg.RTOCostINR, 1e-9)
+}
