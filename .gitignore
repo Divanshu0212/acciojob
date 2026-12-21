@@ -28,3 +28,6 @@ eval/reports/*.json
 .idea/
 .vscode/
 .DS_Store
+
+# rapid property-test failure replays
+**/testdata/rapid/
