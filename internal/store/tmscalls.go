@@ -85,7 +85,20 @@ func NewCallRecorder(db DBTX, keyFP, tenantID string, cfg CallRecorderConfig) *C
 }
 
 // OnCall implements tms.Observer.
-func (r *CallRecorder) OnCall(rec tms.CallRecord) { r.enqueue(rec, r.defaultFP, r.defaultTenant) }
+// OnCall prefers the key fingerprint and tenant stamped by the client, so a
+// single Registry-wide observer attributes calls per key; it falls back to
+// the recorder defaults when the client did not set them.
+func (r *CallRecorder) OnCall(rec tms.CallRecord) {
+	fp, tid := r.defaultFP, r.defaultTenant
+	if rec.KeyFP != "" {
+		fp = rec.KeyFP
+	}
+	if rec.TenantID != "" {
+		t := rec.TenantID
+		tid = &t
+	}
+	r.enqueue(rec, fp, tid)
+}
 
 // ForKey returns an observer that stamps keyFP and tenantID ("" = NULL).
 func (r *CallRecorder) ForKey(keyFP, tenantID string) tms.Observer {
