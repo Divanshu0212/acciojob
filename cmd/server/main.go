@@ -1,5 +1,5 @@
-// Command server runs the NDR Rescue service: HTTP API + embedded SPA (and,
-// later, River workers) in one process.
+// Command server runs the NDR Rescue service: HTTP API + embedded SPA +
+// River workers in one process.
 //
 // Usage:
 //
@@ -25,11 +25,17 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/agent/engine"
 	"github.com/Divanshu0212/acciojob/internal/brands"
 	"github.com/Divanshu0212/acciojob/internal/channels"
+	"github.com/Divanshu0212/acciojob/internal/chaos"
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/config"
 	"github.com/Divanshu0212/acciojob/internal/db"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
+	"github.com/Divanshu0212/acciojob/internal/ingest"
+	"github.com/Divanshu0212/acciojob/internal/insights"
+	"github.com/Divanshu0212/acciojob/internal/jobs"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/logging"
+	"github.com/Divanshu0212/acciojob/internal/metrics"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tenants"
@@ -81,13 +87,33 @@ func run() error {
 	shutdownCtx, beginShutdown := context.WithCancel(context.Background())
 	defer beginShutdown()
 
-	// Feature wiring: store, TMS registry, ledger, gateway, engine, eval hooks.
-	app, err := wire(ctx, cfg, pool, log)
+	// Feature wiring: store, TMS registry (behind the chaos transport),
+	// ledger, gateway, engine, console + chat + eval modules.
+	app, err := wire(ctx, cfg, pool, log, shutdownCtx)
 	if err != nil {
 		return err
 	}
 	defer app.close()
-	go app.background(shutdownCtx)
+	go app.realtime.Run(shutdownCtx)
+
+	// Background jobs (River): reminders/handoffs, reconciliation, NDR
+	// polling + dispatch, webhook registration.
+	hook := ""
+	if app.ingestor != nil && cfg.PublicBaseURL != "" {
+		hook = httpapi.WebhookURL(cfg.PublicBaseURL, cfg.WebhookSecret)
+	}
+	runner, err := jobs.Start(ctx, jobs.Deps{Pool: pool, Engine: app.engine, Ledger: app.ledger, Scheduler: app.sched,
+		Ingestor: app.ingestor, WebhookURL: hook, PollEvery: cfg.IngestPollInterval, Logger: log})
+	if err != nil {
+		return fmt.Errorf("start jobs: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := runner.Stop(sctx); err != nil {
+			log.Warn("stop jobs", "err", err)
+		}
+	}()
 
 	deps := httpapi.Deps{
 		Logger:   log,
@@ -96,6 +122,9 @@ func run() error {
 		Shutdown: shutdownCtx,
 		Modules: []httpapi.Module{
 			&httpapi.EvalModule{Enabled: cfg.EvalHooks, Engine: app.engine, Store: app.store, Logger: log},
+			app.ops,
+			app.chat,
+			httpapi.NewWebhookModule(app.ingestor, cfg.WebhookSecret, log),
 		},
 	}
 
@@ -150,10 +179,16 @@ type app struct {
 	engine   *engine.Engine
 	brands   *brands.Service
 	tenants  *tenants.Service
+	chaos    *chaos.Controller
+	realtime *httpapi.Realtime
+	ops      *httpapi.OpsModule
+	chat     *httpapi.ChatModule
+	sched    *jobs.Scheduler
+	ingestor *ingest.Ingestor
 	log      *slog.Logger
 }
 
-func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) (*app, error) {
+func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, shutdown context.Context) (*app, error) {
 	clk := clock.Real{}
 	st := store.New(pool)
 	tenantSvc, err := tenants.New(st, cfg.AppSecret, clk)
@@ -170,60 +205,90 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		log.Info("brand configs seeded", "count", n)
 	}
 	recorder := store.NewCallRecorder(pool, "", "", store.CallRecorderConfig{Logger: log})
-	registry := tms.NewRegistry(cfg.TMSBaseURL, tms.WithRPM(cfg.TMSRPM), tms.WithObserver(recorder))
+	// Every TMS request goes through the chaos transport (off unless enabled
+	// from the console or CHAOS=on), so the live demo injects faults
+	// against the real sandbox.
+	chaosT := chaos.New(http.DefaultTransport.(*http.Transport).Clone())
+	chaosCtl := &chaos.Controller{T: chaosT, St: st}
+	if cs, err := chaosCtl.Load(ctx, cfg.Chaos == "on"); err != nil {
+		return nil, fmt.Errorf("load chaos settings: %w", err)
+	} else if cs.Enabled {
+		log.Warn("chaos transport enabled", "p500", cs.P500, "p_lost_response", cs.PLostResponse, "p429", cs.P429, "latency_ms", cs.LatencyMS)
+	}
+	registry := tms.NewRegistry(cfg.TMSBaseURL, tms.WithRPM(cfg.TMSRPM), tms.WithObserver(recorder),
+		tms.WithHTTPClient(&http.Client{Transport: chaosT}))
 	ledger := writeback.New(st, writeback.RegistryClients(registry), writeback.Config{
 		Clock: clk, Logger: log, DefaultDeadline: cfg.TurnDeadline, KeyResolver: tenantSvc.APIKey,
 	})
 	broker := channels.NewBroker(0)
 	gateway := channels.NewGateway(st, broker, clk, engine.KillFunc(st, brandSvc), log)
+	// LLM fallback: masked text only; every call (incl. the masked prompt the
+	// Privacy page shows) is recorded in llm_calls by the sink.
+	sink := store.NewLLMCallSink(pool, log)
+	provider := llm.New(*cfg, llm.Options{Sink: sink})
+	fb := engine.NewLLMFallback(provider, engine.LLMFallbackOptions{Mode: cfg.LLMMode})
+	sched := jobs.NewScheduler(clk, log)
 	eng, err := engine.New(engine.Config{
-		Store:   st,
-		Clients: func(apiKey string) engine.TMSClient { return registry.Get(apiKey) },
-		Ledger:  ledger, Gateway: gateway, Broker: broker, Brands: brandSvc, Tenants: tenantSvc,
+		Store:    st,
+		Registry: registry, Fallback: fb, Scheduler: sched,
+		Ledger: ledger, Gateway: gateway, Broker: broker, Brands: brandSvc, Tenants: tenantSvc,
 		Clock: clk, Logger: log, LLMMode: cfg.LLMMode, Secret: cfg.AppSecret,
 		TurnDeadline: cfg.TurnDeadline, ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay,
 		ContactWindow: cfg.ContactWindow,
-		// Fallback: wired to internal/llm by the orchestrator; nil = rules only.
 	})
 	if err != nil {
 		return nil, err
 	}
+
+	// NDR ingestion (poll + webhook) for our own tenant, when enabled.
+	var ing *ingest.Ingestor
+	if cfg.IngestEnabled && cfg.TMSAPIKey != "" {
+		ing, err = ingest.New(ingest.Config{Store: st, Registry: registry, Tenants: tenantSvc, APIKey: cfg.TMSAPIKey,
+			Secret: cfg.AppSecret, Window: cfg.ContactWindow, Start: ingest.EngineStarter(eng),
+			AutoStart: cfg.IngestAutostart, StartsPerMin: cfg.IngestStartsPerMin, Logger: log})
+		if err != nil {
+			return nil, fmt.Errorf("ingest: %w", err)
+		}
+	}
+
+	// Ops console + customer chat + SSE.
+	users, err := config.ParseOpsUsers(cfg.OpsUsers)
+	if err != nil {
+		return nil, err
+	}
+	rt := httpapi.NewRealtime(broker, shutdown, log)
+	metricsSvc := &metrics.Service{St: st, MsgCostINR: cfg.MsgCostINR, RTOCostINR: cfg.RTOCostINR}
+	resilience := &metrics.ResilienceSource{St: st, Stats: registry.Stats,
+		Chaos: func() store.ChaosSettings { return chaosT.Get().Settings() }}
+	rt.Kpis = func(ctx context.Context) (any, error) { return metricsSvc.Kpis(ctx) }
+	rt.Resilience = func(ctx context.Context) (any, error) { return resilience.Get(ctx) }
+	calls := &httpapi.CallRegistry{}
+	ops := &httpapi.OpsModule{
+		Auth: httpapi.NewAuth(users, cfg.AppSecret, 0, nil), Engine: eng, Store: st, Brands: brandSvc, Realtime: rt,
+		Metrics: metricsSvc, Resilience: resilience, Insights: &insights.Service{St: st, RTOCost: cfg.RTOCostINR},
+		Chaos: chaosCtl, Calls: calls, Secret: cfg.AppSecret, PublicBaseURL: cfg.PublicBaseURL, EvalHooks: cfg.EvalHooks,
+		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cfg.LLMModel},
+		ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay, Clock: clk, Logger: log,
+		Shipments: func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
+			key, err := tenantSvc.APIKey(ctx, tenantID)
+			if err != nil {
+				return tms.Shipment{}, err
+			}
+			return registry.GetForTenant(key, tenantID).GetShipment(ctx, tms.P2, awb)
+		},
+	}
+	chat := &httpapi.ChatModule{Engine: eng, Store: st, Secret: cfg.AppSecret, Realtime: rt, Calls: calls, Logger: log}
+	if ing != nil {
+		ops.Queue = ing
+	}
 	return &app{store: st, registry: registry, recorder: recorder, ledger: ledger, broker: broker, engine: eng,
-		brands: brandSvc, tenants: tenantSvc, log: log}, nil
+		brands: brandSvc, tenants: tenantSvc, chaos: chaosCtl, realtime: rt, ops: ops, chat: chat, sched: sched,
+		ingestor: ing, log: log}, nil
 }
 
 func (a *app) close() {
 	a.registry.Close()
 	a.recorder.Close()
-}
-
-// background drives timers and reconciliation until the jobs worker
-// (River) replaces it: DueSweep every 30s, ReconcilePending every 60s.
-func (a *app) background(ctx context.Context) {
-	sweep := time.NewTicker(30 * time.Second)
-	reconcile := time.NewTicker(60 * time.Second)
-	defer sweep.Stop()
-	defer reconcile.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case now := <-sweep.C:
-			if n, err := a.engine.DueSweep(ctx, now); err != nil {
-				a.log.Warn("due sweep", "timers", n, "err", err)
-			}
-		case <-reconcile.C:
-			done, err := a.ledger.ReconcilePending(ctx, 50)
-			if err != nil {
-				a.log.Warn("reconcile pending", "err", err)
-			}
-			if len(done) > 0 {
-				if err := a.engine.HandleReconciled(ctx, done); err != nil {
-					a.log.Warn("handle reconciled", "err", err)
-				}
-			}
-		}
-	}
 }
 
 // healthcheck probes the local /healthz; used by the distroless image, which
