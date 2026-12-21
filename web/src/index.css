@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/* Design tokens (shadcn-style). Dark values follow prefers-color-scheme. */
+@theme {
+  --font-sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-background: #f7f8fa;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #5b6779;
+  --color-border: #e2e8f0;
+  --color-input: #cbd5e1;
+  --color-ring: #0f766e;
+  --color-primary: #0f766e;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #e2e8f0;
+  --color-secondary-foreground: #0f172a;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-accent: #eef2f6;
+  --color-accent-foreground: #0f172a;
+
+  /* WhatsApp-like chat palette */
+  --color-wa-header: #075e54;
+  --color-wa-header-fg: #ffffff;
+  --color-wa-wall: #efeae2;
+  --color-wa-out: #d9fdd3;
+  --color-wa-in: #ffffff;
+  --color-wa-text: #111b21;
+  --color-wa-meta: #667781;
+  --color-wa-tick: #53bdeb;
+  --color-wa-chip: #ffffff;
+  --color-wa-chip-fg: #027eb5;
+  --color-wa-composer: #f0f2f5;
+  --color-wa-green: #00a884;
+
+  /* chart series (validated reference palette: blue, orange, aqua) */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #1baf7a;
+  --color-chart-grid: #e5e7eb;
+  --color-chart-axis: #6b7280;
+
+  --animate-flash: flash 2.4s ease-out;
+  --animate-typing: typing 1.2s infinite ease-in-out;
+  --animate-ring: ring 1.4s infinite;
+}
+
+@keyframes flash {
+  0% { background-color: color-mix(in oklab, var(--color-primary) 22%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+@keyframes ring {
+  0% { box-shadow: 0 0 0 0 rgb(0 168 132 / 0.6); }
+  70% { box-shadow: 0 0 0 22px rgb(0 168 132 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(0 168 132 / 0); }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #0b1220;
+    --color-foreground: #e5e9f0;
+    --color-card: #111a2b;
+    --color-card-foreground: #e5e9f0;
+    --color-muted: #18233a;
+    --color-muted-foreground: #9aa6b8;
+    --color-border: #24314a;
+    --color-input: #33415c;
+    --color-ring: #2dd4bf;
+    --color-primary: #14b8a6;
+    --color-primary-foreground: #04201d;
+    --color-secondary: #1e2a42;
+    --color-secondary-foreground: #e5e9f0;
+    --color-accent: #1a2540;
+    --color-accent-foreground: #e5e9f0;
+
+    --color-chart-1: #3987e5;
+    --color-chart-2: #d95926;
+    --color-chart-3: #199e70;
+    --color-chart-grid: #263249;
+    --color-chart-axis: #9aa6b8;
+
+    --color-wa-header: #202c33;
+    --color-wa-wall: #0b141a;
+    --color-wa-out: #005c4b;
+    --color-wa-in: #202c33;
+    --color-wa-text: #e9edef;
+    --color-wa-meta: #8696a0;
+    --color-wa-chip: #202c33;
+    --color-wa-chip-fg: #53bdeb;
+    --color-wa-composer: #1f2c34;
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-background text-foreground antialiased;
+  font-family: var(--font-sans);
+}
+:lang(hi) { font-family: "Noto Sans Devanagari", "Noto Sans", "Nirmala UI", "Mangal", sans-serif; }
+:lang(ta) { font-family: "Noto Sans Tamil", "Noto Sans", "Nirmala UI", "Latha", sans-serif; }
+
+*:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+.chat-wallpaper {
+  background-color: var(--color-wa-wall);
+  background-image:
+    radial-gradient(circle at 20px 20px, rgb(0 0 0 / 0.035) 2px, transparent 2.5px),
+    radial-gradient(circle at 60px 50px, rgb(0 0 0 / 0.03) 3px, transparent 3.5px),
+    radial-gradient(circle at 40px 80px, rgb(0 0 0 / 0.025) 1.5px, transparent 2px);
+  background-size: 80px 100px;
+}
+@media (prefers-color-scheme: dark) {
+  .chat-wallpaper {
+    background-image:
+      radial-gradient(circle at 20px 20px, rgb(255 255 255 / 0.03) 2px, transparent 2.5px),
+      radial-gradient(circle at 60px 50px, rgb(255 255 255 / 0.025) 3px, transparent 3.5px);
+  }
+}
