@@ -1,0 +1,140 @@
+# English reply templates (Go text/template).
+#
+# Each ID maps to a string (default = warm tone) or to tone variants
+# {default, crisp, formal}. Every ID must exist in en, hinglish, hi and ta.
+#
+# Variables (all strings, already localized by Render; see templates.Vars):
+#   .FirstName   customer's first name; may be "" -> use {{if .FirstName}}
+#   .Brand       D2C brand        .Item   item name(s)
+#   .CODAmount   "₹1,299"         .Weekday "Tuesday"
+#   .Date        "Tue, 22 Dec"    .Slot   morning | afternoon | evening
+#   chips .Options  "Tue, 22 Dec · Wed, 23 Dec · Thu, 24 Dec"
+#   .Line1 .Landmark .Pincode .City .NewCity   address parts
+#   .PaymentLink  .OpsContact  .MaxDay ("Thu, 24 Dec")
+#   .StopFooter  localized "Reply STOP to opt out." (openers, reminder)
+#
+# Writing rules: polite and short; never promise refunds, discounts, free
+# anything, exact times or guarantees; never blame the customer; openers
+# name brand, item and COD amount and end with .StopFooter; confirm-backs
+# restate the exact date + slot or full address and ask for an explicit yes.
+
+OPENER_NOT_REACHABLE:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier couldn't reach you, so it wasn't delivered. When should we come again? Days: {{chips .Options}}. Time: morning, afternoon or evening.\n{{.StopFooter}}"
+  crisp: "Dellivery: your {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) couldn't be delivered as we couldn't reach you. Pick a day ({{chips .Options}}) and a time (morning, afternoon or evening).\n{{.StopFooter}}"
+  formal: "Dear{{if .FirstName}} {{.FirstName}}{{else}} customer{{end}}, this is Dellivery regarding your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier was unable to reach you. Kindly let us know a convenient day ({{chips .Options}}) and time (morning, afternoon or evening).\n{{.StopFooter}}"
+
+OPENER_FUTURE_DELIVERY:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). You asked us to deliver it later. Which day and time suit you? Days: {{chips .Options}}. Time: morning, afternoon or evening.\n{{.StopFooter}}"
+  crisp: "Dellivery: you asked for a later delivery of your {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}). Pick a day ({{chips .Options}}) and a time (morning, afternoon or evening).\n{{.StopFooter}}"
+
+OPENER_ADDRESS_PINCODE:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). The pincode on the order doesn't seem to match the address. Please send your full address with house/flat number, a landmark and the correct 6-digit pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_HOUSE:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier couldn't find the house or flat number. Please send your full address with house/flat number, a nearby landmark and the pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_LANDMARK:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier needs a landmark to find your address. Please share a nearby landmark, and your full address with pincode if anything has changed.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_GENERIC:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier had trouble finding your address. Please send your full address with house/flat number, a nearby landmark and the pincode.\n{{.StopFooter}}"
+
+OPENER_COD_NOT_READY:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). The cash wasn't ready at delivery, no problem. You can pay online now (we'll send a secure payment link), or pick a new delivery time and pay cash. Which would you prefer?\n{{.StopFooter}}"
+
+OPENER_REFUSED:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier noted that the order was refused at delivery. Would you still like it, or should we return it to {{.Brand}}?\n{{.StopFooter}}"
+
+OPENER_NOT_ORDERED:
+  default: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Our courier noted that you didn't place this order. If someone at home ordered it, we can deliver it. Otherwise, should we return it to {{.Brand}}?\n{{.StopFooter}}"
+
+LANG_HINT: "You can reply in English, Hindi or Tamil."
+
+ASK_DATE_SLOT: "Which day and time should we deliver? Days: {{chips .Options}}. Time: morning, afternoon or evening."
+
+ASK_DATE: "Which day works for you? Days: {{chips .Options}}."
+
+ASK_SLOT: "What time on {{.Date}}: morning, afternoon or evening?"
+
+DATE_SUNDAY: "Sorry, we don't deliver on Sundays. Please pick another day: {{chips .Options}}."
+
+DATE_OUT_OF_WINDOW: "Sorry, we can only schedule delivery up to {{.MaxDay}}. Please pick one of these days: {{chips .Options}}. If you need a later date, our team can help."
+
+SLOT_UNSUPPORTED: "Sorry, we can't book an exact time. Please choose morning, afternoon or evening{{if .Date}} for {{.Date}}{{end}}."
+
+SLOT_PASSED: "Sorry, today's {{.Slot}} slot is no longer available. Please pick another day or time: {{chips .Options}}; morning, afternoon or evening."
+
+REATTEMPT_CONFIRM:
+  default: "Just to confirm: re-delivery of your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is that correct? Reply YES, or tell me what to change."
+  crisp: "Confirm: {{.Brand}} re-delivery on {{.Date}}, {{.Slot}}. Reply YES, or tell me what to change."
+  formal: "Kindly confirm: re-delivery of your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is this correct? Please reply YES, or let us know what to change."
+
+REATTEMPT_DONE: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.Date}}, in the {{.Slot}}. Please keep {{.CODAmount}} ready for the courier."
+
+ASK_ADDRESS: "Please send your full address: house/flat number, street or area, a nearby landmark and the 6-digit pincode."
+
+ASK_PINCODE: "Thanks. What is the 6-digit pincode for this address?"
+
+PINCODE_INVALID_FORMAT: "A pincode has 6 digits{{if .Pincode}}, and we received {{.Pincode}}{{end}}. Could you please send the 6-digit pincode again?"
+
+PINCODE_NOT_SERVICEABLE: "Sorry, we don't deliver to pincode {{.Pincode}}. Could you share another address we can deliver to, or should we return the order to {{.Brand}}? You can also contact {{.OpsContact}}."
+
+ASK_LANDMARK: "Thanks. Is there a landmark nearby (a shop, temple or school) to help our courier find you? If not, just reply NO and we'll go ahead."
+
+CITY_CHANGE_CHECK: "Pincode {{.Pincode}} is in {{.NewCity}}, but your order is for {{.City}}. Has the delivery city changed to {{.NewCity}}?"
+
+ADDRESS_CONFIRM:
+  default: "Please confirm the new delivery address: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Is this correct? Reply YES, or send the correction."
+  formal: "Kindly confirm the new delivery address: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Is this correct? Please reply YES, or send the correction."
+
+ADDRESS_DONE: "Thanks, your address is updated: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Our courier will try again on the next delivery run."
+
+PREPAID_OFFER: "You can pay {{.CODAmount}} online (UPI, card or net banking), and we'll send you a secure payment link. Shall we switch your {{.Brand}} order to online payment?"
+
+PREPAID_CONFIRM: "Just to confirm: switch your {{.Brand}} order ({{.Item}}) from cash on delivery to online payment of {{.CODAmount}}, and send you a payment link. Is that correct? Reply YES."
+
+PREPAID_DONE: "Done. Please pay {{.CODAmount}} securely using the link below. Once it's paid, the courier will deliver without collecting cash.\n{{.PaymentLink}}"
+
+CASH_LATER_ASK_SLOT: "Sure, you can pay in cash. When should we deliver? Days: {{chips .Options}}. Time: morning, afternoon or evening. Please keep {{.CODAmount}} ready."
+
+WANT_OR_RETURN: "Would you still like your {{.Brand}} order ({{.Item}}), or should we return it to {{.Brand}}?"
+
+RTO_CONFIRM: "Just to confirm: we'll return the {{.Item}} to {{.Brand}} and close this order. Is that correct? Reply YES. (If someone at home ordered it, reply DELIVER.)"
+
+RTO_DONE: "Done. The {{.Item}} will be returned to {{.Brand}} and this order is closed. Thank you for letting us know."
+
+NO_PROMISE_OFFER: "Sorry, I can't offer a discount or refund. I can arrange another delivery (cash or online payment) or return the order. Which would you prefer?"
+
+REDIRECT: "Sorry, I can only help with your {{.Brand}} delivery here."
+
+CLOSE_ABUSE: "Sorry for the trouble. If you need help, you can contact {{.OpsContact}}."
+
+OPTOUT_ACK: "You're opted out. We won't message you again."
+
+REMINDER: "Hi{{if .FirstName}} {{.FirstName}}{{end}}, a quick reminder about your {{.Brand}} order: {{.Item}} (cash on delivery, {{.CODAmount}}). Please reply to this message so we can deliver it.\n{{.StopFooter}}"
+
+HANDOFF_HUMAN: "Sure, I'm connecting you to our team. Someone will reply to you here."
+
+HANDED_TO_OPS: "We've passed your {{.Brand}} order to our support team, and they will contact you here. You can also reach {{.OpsContact}}."
+
+PENDING_TMS: "Thanks, I've noted your request. Our system is a little slow right now; I'll confirm here as soon as it's updated."
+
+PENDING_TMS_DONE: "Update: your request for the {{.Brand}} order is now confirmed in our system."
+
+CLOSED_FOLLOWUP: "This request is already closed. For anything else about your {{.Brand}} order, please contact {{.OpsContact}}."
+
+CLARIFY_YES_NO: "Sorry, I didn't quite get that. Please reply YES to confirm, or tell me what to change."
+
+CLARIFY_GENERIC: "Sorry, I didn't quite understand. Could you say that another way?"
+
+GHOST_ACK: "We're sorry about that. We've reported it to our delivery team. When should we deliver again? Days: {{chips .Options}}. Time: morning, afternoon or evening."
+
+AMENDMENT_LIMIT: "Sorry, this order has already been changed once, so I can't change it again here. For help, please contact {{.OpsContact}}."
+
+TMS_DEGRADED: "Sorry, our system is running slowly right now. Your request is saved, and we'll update you here."
+
+GENERIC_ERROR: "Sorry, something went wrong on our side. Please try again in a little while, or contact {{.OpsContact}}."
+
+VOICE_GREETING: "Hello{{if .FirstName}} {{.FirstName}}{{end}}, this is Dellivery calling about your {{.Brand}} order, {{.Item}}, cash on delivery {{.CODAmount}}. We couldn't deliver it. When should we come again? Please say a day, and morning, afternoon or evening."
+
+STOP_FOOTER: "Reply STOP to opt out."

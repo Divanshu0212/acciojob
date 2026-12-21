@@ -1,0 +1,135 @@
+# Hinglish reply templates: natural Roman-script Hindi as customers type it
+# on WhatsApp (not formal transliteration). Go text/template.
+#
+# Each ID maps to a string (default = warm tone) or to tone variants
+# {default, crisp, formal}. Every ID must exist in en, hinglish, hi and ta.
+#
+# Variables (all strings, already localized by Render; see templates.Vars):
+#   .FirstName   customer's first name; may be "" -> use {{if .FirstName}}
+#   .Brand       D2C brand        .Item   item name(s)
+#   .CODAmount   "₹1,299"         .Weekday "Mangalvar"
+#   .Date        "Mangalvar, 22 Dec"   .Slot  subah | dopahar | shaam
+#   chips .Options  "Mangalvar, 22 Dec · Budhvar, 23 Dec · ..."
+#   .Line1 .Landmark .Pincode .City .NewCity   address parts
+#   .PaymentLink  .OpsContact  .MaxDay ("Guruvar, 24 Dec")
+#   .StopFooter  localized STOP line (openers, reminder)
+#
+# Writing rules: "aap" register, gender-neutral "hum" for the agent; no
+# refund / discount / chhoot / free / muft / pakka delivery / exact time;
+# never blame the customer. STOP and DELIVER stay Latin keywords.
+
+OPENER_NOT_REACHABLE:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapka {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) deliver nahi ho paaya, courier ka aapse contact nahi ho paaya. Hum dobara kab aayein? Din: {{chips .Options}}. Time: subah, dopahar ya shaam.\n{{.StopFooter}}"
+  crisp: "Dellivery: aapka {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) deliver nahi ho paaya. Din chunein ({{chips .Options}}) aur time (subah, dopahar ya shaam).\n{{.StopFooter}}"
+
+OPENER_FUTURE_DELIVERY:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapne apne {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ki delivery baad mein karne ko kaha tha. Kaunsa din aur time theek rahega? Din: {{chips .Options}}. Time: subah, dopahar ya shaam.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_PINCODE:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke address ka pincode match nahi ho raha. Kripya poora address bhejein: house/flat number, landmark aur sahi 6-digit pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_HOUSE:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke address mein house/flat number nahi mila. Kripya poora address bhejein: house/flat number, paas ka koi landmark aur pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_LANDMARK:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke liye courier ko aapka address dhoondhne mein ek landmark chahiye. Kripya paas ka koi landmark batayein, aur address mein kuch badla ho toh pincode ke saath poora address bhejein.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_GENERIC:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke liye courier ko aapka address dhoondhne mein dikkat hui. Kripya poora address bhejein: house/flat number, paas ka koi landmark aur pincode.\n{{.StopFooter}}"
+
+OPENER_COD_NOT_READY:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ki delivery ke time cash ready nahi tha, koi baat nahi. Aap abhi online pay kar sakte hain (hum secure payment link bhejenge), ya cash ke saath naya delivery time chun sakte hain. Aap kya chahenge?\n{{.StopFooter}}"
+
+OPENER_REFUSED:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: courier ke hisaab se aapka {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) delivery ke time liya nahi gaya. Kya aapko yeh order abhi bhi chahiye, ya hum ise {{.Brand}} ko wapas bhej dein?\n{{.StopFooter}}"
+
+OPENER_NOT_ORDERED:
+  default: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se message: courier ke hisaab se yeh {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) aapne nahi kiya tha. Agar ghar mein kisi aur ne mangwaya ho toh hum deliver kar dete hain, warna kya ise {{.Brand}} ko wapas bhej dein?\n{{.StopFooter}}"
+
+LANG_HINT: "Aap Hinglish mein bhi reply kar sakte hain."
+
+ASK_DATE_SLOT: "Delivery kis din aur kis time karein? Din: {{chips .Options}}. Time: subah, dopahar ya shaam."
+
+ASK_DATE: "Kaunsa din theek rahega? Din: {{chips .Options}}."
+
+ASK_SLOT: "{{.Date}} ko kis time: subah, dopahar ya shaam?"
+
+DATE_SUNDAY: "Maaf kijiye, Sunday ko delivery nahi hoti. Kripya koi aur din chunein: {{chips .Options}}."
+
+DATE_OUT_OF_WINDOW: "Maaf kijiye, delivery sirf {{.MaxDay}} tak schedule ho sakti hai. Kripya inmein se koi din chunein: {{chips .Options}}. Baad ki date chahiye toh hamari team madad kar sakti hai."
+
+SLOT_UNSUPPORTED: "Maaf kijiye, hum exact time book nahi kar sakte. Kripya subah, dopahar ya shaam mein se chunein{{if .Date}} ({{.Date}}){{end}}."
+
+SLOT_PASSED: "Maaf kijiye, aaj ka {{.Slot}} ka slot nikal chuka hai. Kripya koi aur din ya time chunein: {{chips .Options}}; subah, dopahar ya shaam."
+
+REATTEMPT_CONFIRM:
+  default: "Confirm kar dein: aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein. Sahi hai? Haan likhein, ya batayein kya badalna hai."
+  crisp: "Confirm: {{.Brand}} delivery {{.Date}}, {{.Slot}}. Haan likhein ya batayein kya badalna hai."
+
+REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
+
+ASK_ADDRESS: "Kripya poora address bhejein: house/flat number, gali ya area, paas ka koi landmark aur 6-digit pincode."
+
+ASK_PINCODE: "Shukriya. Is address ka 6-digit pincode kya hai?"
+
+PINCODE_INVALID_FORMAT: "Pincode 6 digit ka hota hai{{if .Pincode}}, humein {{.Pincode}} mila{{end}}. Kripya 6-digit pincode dobara bhejein."
+
+PINCODE_NOT_SERVICEABLE: "Maaf kijiye, pincode {{.Pincode}} par hum delivery nahi karte. Kya aap koi aur address de sakte hain, ya order {{.Brand}} ko wapas bhej dein? Aap {{.OpsContact}} se bhi baat kar sakte hain."
+
+ASK_LANDMARK: "Shukriya. Kya paas mein koi landmark hai (dukaan, mandir ya school)? Isse courier ko aasani hogi. Na ho toh 'nahi' likh dein, hum aage badhenge."
+
+CITY_CHANGE_CHECK: "Pincode {{.Pincode}} {{.NewCity}} ka hai, lekin order {{.City}} ka hai. Kya delivery ka city badal kar {{.NewCity}} ho gaya hai?"
+
+ADDRESS_CONFIRM: "Naya address confirm kar dein: {{.Line1}}{{if .Landmark}}, {{.Landmark}} ke paas{{end}}, {{.City}} - {{.Pincode}}. Sahi hai? Haan likhein, ya sahi address bhejein."
+
+ADDRESS_DONE: "Shukriya, aapka address update ho gaya: {{.Line1}}{{if .Landmark}}, {{.Landmark}} ke paas{{end}}, {{.City}} - {{.Pincode}}. Courier agle delivery round mein dobara aayega."
+
+PREPAID_OFFER: "Aap {{.CODAmount}} online pay kar sakte hain (UPI, card ya net banking), hum secure payment link bhej denge. Kya aapke {{.Brand}} order ko online payment par switch kar dein?"
+
+PREPAID_CONFIRM: "Confirm kar dein: aapke {{.Brand}} order ({{.Item}}) ka payment COD se badal kar online ({{.CODAmount}}) karein aur payment link bhejein? Sahi hai toh Haan likhein."
+
+PREPAID_DONE: "Ho gaya! Kripya neeche diye link se {{.CODAmount}} secure tarike se pay karein. Payment ke baad courier bina cash liye delivery karega.\n{{.PaymentLink}}"
+
+CASH_LATER_ASK_SLOT: "Theek hai, aap cash mein pay kar sakte hain. Delivery kab karein? Din: {{chips .Options}}. Time: subah, dopahar ya shaam. Kripya {{.CODAmount}} ready rakhein."
+
+WANT_OR_RETURN: "Kya aapko apna {{.Brand}} order ({{.Item}}) chahiye, ya hum ise {{.Brand}} ko wapas bhej dein?"
+
+RTO_CONFIRM: "Confirm kar dein: hum {{.Item}} {{.Brand}} ko wapas bhej denge aur yeh order band kar denge. Sahi hai? Haan likhein. (Agar ghar mein kisi ne order kiya tha, toh DELIVER likhein.)"
+
+RTO_DONE: "Ho gaya. {{.Item}} {{.Brand}} ko wapas bhej diya jaayega aur yeh order band ho gaya hai. Batane ke liye shukriya."
+
+NO_PROMISE_OFFER: "Maaf kijiye, hum discount ya refund ka vaada nahi kar sakte. Hum dobara delivery kar sakte hain (cash ya online payment) ya order wapas bhej sakte hain. Aap kya chahenge?"
+
+REDIRECT: "Maaf kijiye, hum yahan sirf aapke {{.Brand}} order ki delivery mein madad kar sakte hain."
+
+CLOSE_ABUSE: "Pareshani ke liye maaf kijiye. Madad chahiye toh aap {{.OpsContact}} se baat kar sakte hain."
+
+OPTOUT_ACK: "Aapko opt out kar diya gaya hai. Hum aapko dobara message nahi karenge."
+
+REMINDER: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke baare mein yaad dila rahe hain. Kripya is message ka jawab dein taaki hum delivery kar sakein.\n{{.StopFooter}}"
+
+HANDOFF_HUMAN: "Zaroor, hum aapko hamari team se jod rahe hain. Team ka koi member yahin jawab dega."
+
+HANDED_TO_OPS: "Aapka {{.Brand}} order hamari support team ko de diya gaya hai, woh yahin aapse baat karenge. Aap {{.OpsContact}} se bhi baat kar sakte hain."
+
+PENDING_TMS: "Shukriya, aapki request note kar li hai. Abhi hamara system thoda slow hai; update hote hi hum yahin confirm karenge."
+
+PENDING_TMS_DONE: "Update: aapke {{.Brand}} order ki request hamare system mein confirm ho gayi hai."
+
+CLOSED_FOLLOWUP: "Yeh request pehle hi band ho chuki hai. {{.Brand}} order ke baare mein kuch aur ho toh {{.OpsContact}} se baat karein."
+
+CLARIFY_YES_NO: "Maaf kijiye, samajh nahi aaya. Confirm karne ke liye Haan likhein, ya batayein kya badalna hai."
+
+CLARIFY_GENERIC: "Maaf kijiye, hum samajh nahi paaye. Kya aap thoda aur bata sakte hain?"
+
+GHOST_ACK: "Iske liye maafi chahte hain. Humne yeh baat apni delivery team tak pahuncha di hai. Dobara delivery kab karein? Din: {{chips .Options}}. Time: subah, dopahar ya shaam."
+
+AMENDMENT_LIMIT: "Maaf kijiye, yeh order pehle hi ek baar badla ja chuka hai, isliye yahan dobara badlav nahi ho sakta. Madad ke liye {{.OpsContact}} se baat karein."
+
+TMS_DEGRADED: "Maaf kijiye, abhi hamara system slow chal raha hai. Aapki request save kar li hai, update yahin denge."
+
+GENERIC_ERROR: "Maaf kijiye, hamari taraf se kuch gadbad ho gayi. Thodi der baad dobara try karein, ya {{.OpsContact}} se baat karein."
+
+VOICE_GREETING: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, Dellivery se call hai, aapke {{.Brand}} order {{.Item}} ke baare mein, COD {{.CODAmount}}. Delivery nahi ho paayi. Hum dobara kab aayein? Koi din bataiye, aur subah, dopahar ya shaam."
+
+STOP_FOOTER: "Messages band karne ke liye STOP likhein."
