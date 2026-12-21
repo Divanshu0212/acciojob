@@ -78,6 +78,10 @@ Base: `https://d2fx6o52qv8n2b.cloudfront.net` · Auth `Authorization: Bearer <ke
 | Unknown AWB / no auth | `404 NOT_FOUND` / `401 UNAUTHORIZED` | Never retry these |
 | `POST /v1/sandbox/ndr {reason_code,language,customer_name}` | 201, new NDR with `preferred_language` set. **`courier_remark` did not match the reason** (ADDRESS_ISSUE + "Phone switched off") | Graders likely create hidden cases this way. **Drive the flow from `reason_code`; treat `courier_remark` as a hint only** |
 | Rate-limit headers | None on success (only `Retry-After` on 429) | Our limiter must be proactive (token bucket), not reactive |
+| **Idempotency cache scope** (probe run 2) | Keyed by **(API key, Idempotency-Key) only**, not by path or AWB: reusing a key on another AWB returns the *first* AWB's cached body | Keys embed AWB + action + payload hash, and verification checks `WriteResult.awb` too |
+| Write response shape | No `brand`, `cod_amount` or `timeline` (unlike `GET /shipments`) | Reconciliation must use `GET /v1/shipments/{awb}` |
+| `GET /v1/ndr?awb=<unknown>` | `200` with empty `data` (not 404); `status` only present on `?awb=` lookups | Treat empty data as not found |
+| Go `http.Transport` | Silently re-sends a POST with an `Idempotency-Key` when a reused connection drops | Client disables this; every resend is a counted, observed attempt |
 
 > **Note field trick:** reattempt accepts a free-text `note`, which appears verbatim in the timeline `detail` (`"2026-12-22 morning: <note>"`). RTO accepts `reason`. We put `ndr-agent:<intent_id>` in both, so read-back reconciliation can match **our exact write**, not just "some reattempt exists".
 
