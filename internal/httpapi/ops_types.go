@@ -1,0 +1,176 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/Divanshu0212/acciojob/internal/store"
+)
+
+// Wire types of docs/api-contract.md (mirrored by web/src/api/types.ts).
+
+// APIMessage is the contract's Message. Status is an extension: "draft"
+// for an agent draft awaiting a human (autonomy draft_only), omitted for
+// sent/received messages; drafts never reach the customer chat.
+type APIMessage struct {
+	ID         string       `json:"id"`
+	Direction  string       `json:"direction"`
+	Sender     string       `json:"sender"` // agent | customer | ops | system
+	SenderName string       `json:"sender_name,omitempty"`
+	Text       string       `json:"text"`
+	Language   string       `json:"language,omitempty"`
+	Channel    string       `json:"channel"`
+	TemplateID string       `json:"template_id,omitempty"`
+	Chips      []store.Chip `json:"chips,omitempty"`
+	Card       *store.Card  `json:"card,omitempty"`
+	CreatedAt  time.Time    `json:"created_at"`
+	Status     string       `json:"status,omitempty"`
+}
+
+// APIMessageFrom converts a stored message ("ops:<user>" → sender "ops").
+func APIMessageFrom(m store.Message) APIMessage {
+	out := APIMessage{ID: m.ID, Direction: m.Direction, Sender: m.Sender, SenderName: m.SenderName, Text: m.Text,
+		Language: m.Language, Channel: m.Channel, TemplateID: m.TemplateID, Chips: m.Chips, Card: m.Card,
+		CreatedAt: m.CreatedAt.UTC()}
+	if u, ok := strings.CutPrefix(m.Sender, "ops:"); ok {
+		out.Sender = "ops"
+		if out.SenderName == "" {
+			out.SenderName = u
+		}
+	}
+	if m.Status == store.MessageDraft {
+		out.Status = store.MessageDraft
+	}
+	return out
+}
+
+// APIMessages converts a list; drafts are dropped when includeDrafts is false.
+func APIMessages(ms []store.Message, includeDrafts bool) []APIMessage {
+	out := make([]APIMessage, 0, len(ms))
+	for _, m := range ms {
+		if !includeDrafts && m.Status == store.MessageDraft {
+			continue
+		}
+		out = append(out, APIMessageFrom(m))
+	}
+	return out
+}
+
+// ConversationSummary is the contract's ConversationSummary.
+type ConversationSummary struct {
+	ID                 string          `json:"id"`
+	AWB                string          `json:"awb"`
+	Brand              string          `json:"brand"`
+	ReasonCode         string          `json:"reason_code"`
+	CourierRemark      string          `json:"courier_remark"`
+	Language           string          `json:"language"`
+	State              string          `json:"state"`
+	Owner              string          `json:"owner"`
+	Outcome            json.RawMessage `json:"outcome"`
+	CODAmount          int64           `json:"cod_amount"`
+	AttemptNo          int             `json:"attempt_no"`
+	Priority           float64         `json:"priority"`
+	Flags              []string        `json:"flags"`
+	AttemptedAt        time.Time       `json:"attempted_at"`
+	OpenedAt           *time.Time      `json:"opened_at"`
+	LastMessageAt      *time.Time      `json:"last_message_at"`
+	LastMessagePreview *string         `json:"last_message_preview"`
+	SLADueAt           *time.Time      `json:"sla_due_at"`
+	ResolvedAt         *time.Time      `json:"resolved_at"`
+	ChatURL            string          `json:"chat_url"`
+}
+
+// ConversationDetailConv is the detail view's conversation block.
+type ConversationDetailConv struct {
+	ConversationSummary
+	CustomerName string `json:"customer_name"`
+	PhoneMasked  string `json:"phone_masked"`
+	Address      string `json:"address"`
+	Items        string `json:"items"`
+}
+
+// APIWrite is the contract's Write.
+type APIWrite struct {
+	ID             string          `json:"id"`
+	Action         string          `json:"action"`
+	IdempotencyKey string          `json:"idempotency_key"`
+	Status         string          `json:"status"`
+	Attempts       int             `json:"attempts"`
+	LastError      string          `json:"last_error,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	Payload        json.RawMessage `json:"payload"`
+}
+
+// WriteStatusAwaitingApproval is the pseudo status of a write a customer
+// confirmed while the brand is in approve_writes mode (resolved detail #2).
+const WriteStatusAwaitingApproval = "AWAITING_APPROVAL"
+
+// APIWriteFrom converts a ledger row.
+func APIWriteFrom(w store.TMSWrite) APIWrite {
+	p := json.RawMessage(w.PayloadJSON)
+	if len(p) == 0 {
+		p = json.RawMessage("{}")
+	}
+	return APIWrite{ID: w.ID, Action: w.Action, IdempotencyKey: w.IdempotencyKey, Status: w.Status, Attempts: w.Attempts,
+		LastError: w.LastError, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC(), Payload: p}
+}
+
+// TMSTimelineEntry is one entry of the TMS's own shipment timeline.
+type TMSTimelineEntry struct {
+	At     time.Time `json:"at"`
+	Event  string    `json:"event"`
+	Detail string    `json:"detail"`
+}
+
+// Handoff is the handoff card.
+type Handoff struct {
+	Summary        string `json:"summary"`
+	SuggestedReply string `json:"suggested_reply"`
+}
+
+// ConversationDetail is GET /api/ops/conversations/{id}.
+type ConversationDetail struct {
+	Conversation ConversationDetailConv `json:"conversation"`
+	Messages     []APIMessage           `json:"messages"`
+	Timeline     []any                  `json:"timeline"`
+	TMSTimeline  []TMSTimelineEntry     `json:"tms_timeline"`
+	// TMSTimelineStale (extension) is set when the TMS could not be read
+	// and the timeline is from cache (or empty).
+	TMSTimelineStale bool              `json:"tms_timeline_stale,omitempty"`
+	Writes           []APIWrite        `json:"writes"`
+	Trace            []json.RawMessage `json:"trace"`
+	Handoff          *Handoff          `json:"handoff"`
+}
+
+// CallEvent is the chat stream's `call` event.
+type CallEvent struct {
+	CallID   string `json:"call_id"`
+	Language string `json:"language"`
+	Greeting string `json:"greeting"`
+}
+
+// MaskPhone keeps the first two and last two digits of the national
+// number: 9876543201 → 98XXXXXX01. Short or empty input → "XXXXXXXXXX"/"".
+func MaskPhone(phone string) string {
+	var d []byte
+	for i := 0; i < len(phone); i++ {
+		if phone[i] >= '0' && phone[i] <= '9' {
+			d = append(d, phone[i])
+		}
+	}
+	if len(d) == 0 {
+		return ""
+	}
+	if len(d) > 10 {
+		d = d[len(d)-10:]
+	}
+	if len(d) < 6 {
+		return strings.Repeat("X", len(d))
+	}
+	return string(d[:2]) + strings.Repeat("X", len(d)-4) + string(d[len(d)-2:])
+}
+
+func round2(x float64) float64 { return math.Round(x*100) / 100 }
