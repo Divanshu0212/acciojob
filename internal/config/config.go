@@ -1,0 +1,287 @@
+// Package config loads process configuration from environment variables
+// (see docs/PLANNING.md §13). Load validates everything up front so the
+// server fails fast at startup instead of at the first request.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/caarlos0/env/v11"
+)
+
+// LLM modes.
+const (
+	LLMModeOff      = "off"      // rules-only; the LLM is never called
+	LLMModeFallback = "fallback" // LLM only when rules are not confident
+	LLMModeAlways   = "always"   // LLM on every turn (A/B comparisons)
+)
+
+// LLM providers.
+const (
+	LLMProviderAnthropic = "anthropic"
+	LLMProviderGemini    = "gemini"
+	LLMProviderGroq      = "groq"
+)
+
+// Config is the full runtime configuration. Field docs name the env var.
+type Config struct {
+	// DATABASE_URL: pgx DSN, e.g. postgres://ndr:ndr@localhost:5432/ndr?sslmode=disable
+	DatabaseURL string `env:"DATABASE_URL,required,notEmpty"`
+	// HTTP_ADDR: listen address.
+	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
+	// PUBLIC_BASE_URL: externally reachable base URL (webhook registration, chat links).
+	PublicBaseURL string `env:"PUBLIC_BASE_URL"`
+	// LOG_LEVEL: debug | info | warn | error.
+	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
+
+	// EVAL_HOOKS: enables /api/eval/* (404 otherwise).
+	EvalHooks bool `env:"EVAL_HOOKS" envDefault:"false"`
+	// TURN_DEADLINE: budget for one synchronous customer turn (TMS + LLM work).
+	TurnDeadline time.Duration `env:"TURN_DEADLINE" envDefault:"25s"`
+
+	// TMS_BASE_URL, TMS_API_KEY (own tenant, background poller/console), TMS_RPM (limiter).
+	TMSBaseURL string `env:"TMS_BASE_URL" envDefault:"https://d2fx6o52qv8n2b.cloudfront.net"`
+	TMSAPIKey  string `env:"TMS_API_KEY"`
+	TMSRPM     int    `env:"TMS_RPM" envDefault:"24"`
+
+	// LLM_PROVIDER: anthropic | gemini | groq | "" (none => rules-only).
+	LLMProvider string `env:"LLM_PROVIDER"`
+	// LLM_MODEL: provider-specific model id, e.g. claude-haiku-5-5.
+	LLMModel string `env:"LLM_MODEL"`
+	// LLM_MODE: off | fallback | always.
+	LLMMode         string `env:"LLM_MODE" envDefault:"fallback"`
+	AnthropicAPIKey string `env:"ANTHROPIC_API_KEY"`
+	GeminiAPIKey    string `env:"GEMINI_API_KEY"`
+	GroqAPIKey      string `env:"GROQ_API_KEY"`
+
+	// REMINDER_DELAY / HANDOFF_DELAY: no-reply reminder and handoff timers.
+	ReminderDelay time.Duration `env:"REMINDER_DELAY" envDefault:"2h"`
+	HandoffDelay  time.Duration `env:"HANDOFF_DELAY" envDefault:"4h"`
+	// CONTACT_WINDOW: "HH:MM-HH:MM" in IST; outbound messages only inside it.
+	ContactWindow ContactWindow `env:"CONTACT_WINDOW" envDefault:"08:00-21:00"`
+
+	// APP_SECRET: cookie signing + TMS key encryption. At least 32 chars.
+	AppSecret string `env:"APP_SECRET,required,notEmpty"`
+	// CHAOS: default state of the chaos proxy: off | on.
+	Chaos string `env:"CHAOS" envDefault:"off"`
+}
+
+// Load reads the environment and validates the result.
+func Load() (*Config, error) {
+	return LoadFrom(nil)
+}
+
+// LoadFrom is Load with an explicit environment (nil means the process env).
+// Tests use it to avoid mutating global state.
+func LoadFrom(environ map[string]string) (*Config, error) {
+	var cfg Config
+	opts := env.Options{}
+	if environ != nil {
+		opts.Environment = environ
+	}
+	if err := env.ParseWithOptions(&cfg, opts); err != nil {
+		return nil, fmt.Errorf("config: %w", describeEnvError(err))
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+// Validate checks cross-field and range constraints. Errors never include
+// secret values.
+func (c *Config) Validate() error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+
+	switch strings.ToLower(c.LogLevel) {
+	case "debug", "info", "warn", "warning", "error":
+	default:
+		add("LOG_LEVEL must be debug|info|warn|error, got %q", c.LogLevel)
+	}
+	if c.HTTPAddr == "" {
+		add("HTTP_ADDR must not be empty")
+	}
+	if c.TurnDeadline < time.Second || c.TurnDeadline > 5*time.Minute {
+		add("TURN_DEADLINE must be between 1s and 5m, got %s", c.TurnDeadline)
+	}
+	if err := validateURL(c.TMSBaseURL, true); err != nil {
+		add("TMS_BASE_URL: %v", err)
+	}
+	if c.PublicBaseURL != "" {
+		if err := validateURL(c.PublicBaseURL, false); err != nil {
+			add("PUBLIC_BASE_URL: %v", err)
+		}
+	}
+	if c.TMSRPM < 1 || c.TMSRPM > 30 {
+		add("TMS_RPM must be between 1 and 30 (sandbox limit is 30/min/key), got %d", c.TMSRPM)
+	}
+	switch c.LLMMode {
+	case LLMModeOff, LLMModeFallback, LLMModeAlways:
+	default:
+		add("LLM_MODE must be off|fallback|always, got %q", c.LLMMode)
+	}
+	switch c.LLMProvider {
+	case "":
+	case LLMProviderAnthropic:
+		if c.AnthropicAPIKey == "" {
+			add("LLM_PROVIDER=anthropic requires ANTHROPIC_API_KEY")
+		}
+	case LLMProviderGemini:
+		if c.GeminiAPIKey == "" {
+			add("LLM_PROVIDER=gemini requires GEMINI_API_KEY")
+		}
+	case LLMProviderGroq:
+		if c.GroqAPIKey == "" {
+			add("LLM_PROVIDER=groq requires GROQ_API_KEY")
+		}
+	default:
+		add("LLM_PROVIDER must be anthropic|gemini|groq or empty, got %q", c.LLMProvider)
+	}
+	if c.LLMProvider != "" && c.LLMModel == "" {
+		add("LLM_MODEL is required when LLM_PROVIDER is set")
+	}
+	if c.ReminderDelay <= 0 {
+		add("REMINDER_DELAY must be positive")
+	}
+	if c.HandoffDelay <= 0 {
+		add("HANDOFF_DELAY must be positive")
+	}
+	if c.ReminderDelay > 0 && c.HandoffDelay > 0 && c.HandoffDelay <= c.ReminderDelay {
+		add("HANDOFF_DELAY (%s) must be greater than REMINDER_DELAY (%s)", c.HandoffDelay, c.ReminderDelay)
+	}
+	if len(c.AppSecret) < 32 {
+		add("APP_SECRET must be at least 32 characters")
+	}
+	switch c.Chaos {
+	case "off", "on":
+	default:
+		add("CHAOS must be off|on, got %q", c.Chaos)
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("config: %w", errors.Join(errs...))
+	}
+	return nil
+}
+
+// LLMEnabled reports whether any LLM calls may be made.
+func (c *Config) LLMEnabled() bool {
+	return c.LLMMode != LLMModeOff && c.LLMProvider != ""
+}
+
+// Warnings returns non-fatal configuration notes worth logging at startup.
+func (c *Config) Warnings() []string {
+	var w []string
+	if c.LLMMode != LLMModeOff && c.LLMProvider == "" {
+		w = append(w, "LLM_MODE="+c.LLMMode+" but LLM_PROVIDER is empty: running rules-only")
+	}
+	if c.TMSAPIKey == "" {
+		w = append(w, "TMS_API_KEY is empty: background polling disabled (eval hooks still work with per-request keys)")
+	}
+	if c.EvalHooks {
+		w = append(w, "EVAL_HOOKS=true: /api/eval/* is exposed")
+	}
+	return w
+}
+
+// describeEnvError rewrites env parse errors to name the variable
+// (TURN_DEADLINE) rather than the Go field (TurnDeadline).
+func describeEnvError(err error) error {
+	var agg env.AggregateError
+	if !errors.As(err, &agg) {
+		return err
+	}
+	out := make([]error, 0, len(agg.Errors))
+	for _, e := range agg.Errors {
+		var pe env.ParseError
+		if errors.As(e, &pe) {
+			if f, ok := reflect.TypeFor[Config]().FieldByName(pe.Name); ok {
+				key, _, _ := strings.Cut(f.Tag.Get("env"), ",")
+				out = append(out, fmt.Errorf("%s: %w", key, pe.Err))
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return errors.Join(out...)
+}
+
+func validateURL(raw string, required bool) error {
+	if raw == "" {
+		if required {
+			return errors.New("must not be empty")
+		}
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("scheme must be http or https, got %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return errors.New("missing host")
+	}
+	return nil
+}
+
+// ContactWindow is a daily time-of-day window, e.g. 08:00-21:00. A window
+// whose end is before its start wraps past midnight.
+type ContactWindow struct {
+	Start time.Duration // offset from midnight
+	End   time.Duration // offset from midnight
+}
+
+// UnmarshalText parses "HH:MM-HH:MM".
+func (w *ContactWindow) UnmarshalText(b []byte) error {
+	startS, endS, ok := strings.Cut(strings.TrimSpace(string(b)), "-")
+	if !ok {
+		return fmt.Errorf("contact window %q: want HH:MM-HH:MM", b)
+	}
+	start, err := parseClock(startS)
+	if err != nil {
+		return fmt.Errorf("contact window start: %w", err)
+	}
+	end, err := parseClock(endS)
+	if err != nil {
+		return fmt.Errorf("contact window end: %w", err)
+	}
+	if start == end {
+		return fmt.Errorf("contact window %q: start equals end", b)
+	}
+	w.Start, w.End = start, end
+	return nil
+}
+
+// String renders the window back as "HH:MM-HH:MM".
+func (w ContactWindow) String() string {
+	f := func(d time.Duration) string {
+		return fmt.Sprintf("%02d:%02d", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return f(w.Start) + "-" + f(w.End)
+}
+
+// Contains reports whether t's wall-clock time (in t's own location; convert
+// to clock.IST first) falls inside the window. Start is inclusive, end exclusive.
+func (w ContactWindow) Contains(t time.Time) bool {
+	tod := time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute +
+		time.Duration(t.Second())*time.Second
+	if w.Start < w.End {
+		return tod >= w.Start && tod < w.End
+	}
+	return tod >= w.Start || tod < w.End
+}
+
+func parseClock(s string) (time.Duration, error) {
+	t, err := time.Parse("15:04", strings.TrimSpace(s))
+	if err != nil {
+		return 0, fmt.Errorf("%q: want HH:MM", s)
+	}
+	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute, nil
+}
