@@ -1,0 +1,30 @@
+# local research and raw pilot pack (contains customer names/phones: never commit)
+/researchdocs/
+/ps/
+/1797841775583-dellivery_pack_v1.1/
+/data/pilot/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# go
+/bin/
+/tmp/
+*.test
+*.out
+coverage.*
+
+# web
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# eval outputs
+eval/reports/*.json
+
+# editors / os
+.idea/
+.vscode/
+.DS_Store
