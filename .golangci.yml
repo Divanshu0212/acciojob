@@ -1,0 +1,46 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - gosec
+    - misspell
+    - bodyclose
+    - unconvert
+  settings:
+    gosec:
+      excludes:
+        - G104 # unhandled errors: errcheck covers this with better exclusions
+        - G304 # file path from variable: we read embedded/config paths by design
+        - G115 # integer overflow on conversions: too noisy for bounded values
+    # misspell: no locale set, so British/Indian ("prioritised") and US spellings both pass.
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck, bodyclose]
+    paths:
+      - web/node_modules
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Divanshu0212/acciojob
