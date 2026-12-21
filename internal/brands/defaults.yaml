@@ -1,0 +1,55 @@
+# Brand configs (docs/PLANNING.md §5.9, docs/api-contract.md BrandConfig).
+# Loaded into brand_configs at startup when a brand is absent; the console
+# edits the database copy. Unknown keys are rejected.
+#
+# reminder_delay_s / handoff_delay_s: 0 = use the global REMINDER_DELAY /
+# HANDOFF_DELAY (or the console override). quiet_hours empty = use
+# CONTACT_WINDOW. escalate_if_cod_above: null = never escalate refusals.
+
+default:
+  tone: warm
+  languages: [en, hinglish, hi, ta]
+  allowed_actions: [reattempt, address_update, prepaid, rto]
+  autonomy: auto
+  reminder_delay_s: 0
+  handoff_delay_s: 0
+  quiet_hours: {start: "21:00", end: "08:00"}
+  max_amendments: 1
+  escalate_if_cod_above: null
+  ops_contact: "the Dellivery support desk"
+  forbidden_phrases: ["guaranteed", "free"]
+  agent_enabled: true
+
+brands:
+  The Souled Store:
+    tone: warm
+    ops_contact: "The Souled Store support desk"
+  Bombay Shaving Co:
+    tone: crisp
+    ops_contact: "Bombay Shaving Co support desk"
+  boAt:
+    tone: crisp
+    ops_contact: "boAt support desk"
+    escalate_if_cod_above: 5000
+  Lenskart Lite:
+    tone: formal
+    ops_contact: "Lenskart Lite support desk"
+  Sugar Cosmetics:
+    tone: warm
+    ops_contact: "Sugar Cosmetics support desk"
+  Snitch:
+    tone: crisp
+    ops_contact: "Snitch support desk"
+  Wakefit:
+    tone: formal
+    ops_contact: "Wakefit support desk"
+    escalate_if_cod_above: 5000
+  Bewakoof:
+    tone: warm
+    ops_contact: "Bewakoof support desk"
+  Plum:
+    tone: warm
+    ops_contact: "Plum support desk"
+  Mamaearth:
+    tone: warm
+    ops_contact: "Mamaearth support desk"
