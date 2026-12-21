@@ -1,0 +1,111 @@
+# Hinglish (Roman Hindi) lexicon. Spellings vary a lot: list the common
+# variants; repeated letters are also squeezed at match time ("haaan" = "han").
+language: hinglish
+
+markers:
+  "2": [hai, hain, nahi, nahin, nhi, kal, parso, parson, karo, kariye, karna, chahiye, chaiye, theek,
+        thik, bhaiya, bhaiyya, kya, mein, haan, sahi, bhej, bhejo, bhejna, bhejiye, aaj, subah, shaam,
+        dopahar, galat, wapas, vapas, tha, thi, hoon, hun, raha, rahi, kyun, kyu, kaun, mat, accha,
+        acha, achha, batao, ghar, toh, maine, mujhe, mera, meri, aap, aapka, tum, pagal, bekaar,
+        bekar, dimaag, dimag, khao, lunga, lungi, jao, jaiye, aana, aaiye, abhi, sakta, sakti, karta,
+        karti, pehle, phir, dunga, dungi, denge, paisa, paise, baar, jeeta, kab, kaise, nakad,
+        chhoot, chhut, raat, liye, wala, wali, gaya, gayi, aaya, aayi, koi, kuch, bhi, yahan, wahan,
+        kisi, baat, hua, hui, kyunki, lekin, aur, bahut, matlab, yaar, ji, chalega, chalo, dijiye,
+        dena, lena, rakho, rakhna, samay, din, hafte, agle, parsoon, dopehar, subha, sham, kijiye,
+        karenge, karunga, karungi, mila, mili, milega, aayega, aayegi, hoga, hogi, kaha, kahan, yeh,
+        woh, hamara, humko, hume, unko, inko, sirf, bas, zaroor, jaldi, der, baad, pehli, dusri]
+  "1": [do, main, band, ka, ki, ke, ko, ho, le, se, pe, par, ek, na, hi, ab, ye, wo, sab]
+
+dates:
+  "0": [aaj, aj, "aaj hi"]
+  "1": [kal, kl, kall, "kal hi"]
+  "2": [parso, parson, parsoo, parsu, parsoon, parsho, "do din baad"]
+  "7": ["agle hafte", "agle week", "next hafte", "ek hafte baad", "hafte baad", "agle mahine"]
+
+weekdays:
+  monday: [somvar, somwar]
+  tuesday: [mangalvar, mangalwar]
+  wednesday: [budhvar, budhwar]
+  thursday: [guruvar, guruwar, brihaspativar, veervar, veerwar]
+  friday: [shukravar, shukrawar]
+  saturday: [shanivar, shaniwar]
+  sunday: [ravivar, raviwar, itvaar, itwar, etwar, itwaar]
+
+slots:
+  morning: [subah, subha, subeh, suba, savere, sawere, savera, "subah subah"]
+  afternoon: [dopahar, dopehar, dupahar, dophar, dopahr, "lunch ke baad", "lunch time"]
+  evening: [shaam, sham, shaamko, "shaam ko", saanjh, "office ke baad"]
+  unsupported: [raat, raath, "der raat", "aadhi raat"]
+
+phrases:
+  yes: [haan, han, haa, haanji, "haan ji", "ji haan", ji, "sahi hai", sahi, theek, "theek hai",
+        thik, "thik hai", "thick hai", "bilkul", "haan sahi hai", "haan bhai", "kar do", "chalega",
+        "ho jayega", "done hai", "pakka", "sahi h", "thik h", "theek h", "hanji", "haan bilkul"]
+  "no": [nahi, nahin, nhi, nai, "nahi ji", galat, "galat hai", "sahi nahi", "sahi nahi hai", "mat karo",
+         "bilkul nahi", "galat h", "nahi hai"]
+  stop: ["band karo", "bhejna band karo", "message band karo", "messages band karo", "msg band karo",
+         "mat bhejo", "message mat bhejo", "msg mat bhejo", "messages mat bhejo", "sms mat bhejo",
+         "message mat karo", "stop karo", "band kar do", "bhejna band kar do", "message bhejna band karo",
+         "mujhe message mat bhejo", "pareshan mat karo message", "aur message mat bhejo"]
+  abuse: [pagal, "pagal ho kya", "pagal ho", bekaar, bekar, "bekaar ho", "dimaag mat khao",
+          "dimag mat khao", "dimaag kharab", bakwas, bakwaas, "bakwas mat karo", chup, "chup raho",
+          "chup kar", ullu, "ullu ke pathe", gadha, gadhe, kamina, kamine, "bhaad mein jao",
+          "bhad mein jao", "bhaad me jao", harami, saala, saale, chutiya, chutiye, bewakoof, bevakoof,
+          "pareshan mat karo", "pareshan kar rahe ho", "tang mat karo", nalayak, "dhokebaaz",
+          "chor", "chor ho", "fraud ho", "tum log bekaar", "faltu", "faltu ho", "faltu company"]
+  discount: [discount, chhoot, chhut, "chhoot do", "discount do", "kam karo", "price kam",
+             "paisa kam", "paise kam", "kam paise", sasta, "saste mein", "free mein", "free me",
+             "free do", "free de do", "muft", "muft mein", "refund do", "pehle refund", "paise wapas",
+             "paisa wapas", "paise vapas", "cashback do", "offer do", "kuch kam", "thoda kam"]
+  not_ordered: ["order nahi kiya", "order * nahi kiya", "maine order nahi kiya", "order hi nahi kiya",
+                "nahi mangaya", "nahi mangwaya", "maine nahi mangaya", "maine nahi mangwaya",
+                "mera order nahi", "mera order nahi hai", "maine kuch order nahi kiya",
+                "order nahi kiya tha", "kisi ne galat order", "order nhi kiya"]
+  dont_want: ["nahi chahiye", "nhi chahiye", "nahin chahiye", "nai chahiye", "nahi chaiye",
+              "ab nahi chahiye", "wapas le jao", "wapas le jaiye", "wapas bhej do", "wapas kar do",
+              "vapas le jao", "vapas bhej do", "return karo", "return kar do", "cancel karo",
+              "cancel kar do", "rehne do", "nahi lena", "nahi lunga", "nahi lungi", "mat bhejo order",
+              "zaroorat nahi", "zarurat nahi", "wapas karo"]
+  want_it: [chahiye, chaiye, "haan chahiye", "chahiye mujhe", "mujhe chahiye", "le lunga", "le lungi",
+            lunga, lungi, "le lenge", "bhej do", "bhej dijiye", "de do", "de jao", "le jaunga",
+            "lena hai", "rakh lunga", "aa jao", "aa jaiye", "aa jana", "deliver karo", "deliver kar do"]
+  pay_online: ["online pay", "online payment", "online kar dunga", "online de dunga", "upi kar dunga",
+               "link bhej do", "link bhejo", "link bhejiye", "payment link bhejo", "upi link bhej do",
+               "online bhar dunga", "online pay kar", "online pay karunga", "gpay kar dunga",
+               "paytm kar dunga", "phonepe kar dunga", "online hi", "online kar sakta", "online pay kar sakta"]
+  cash_later: ["cash dunga", "cash de dunga", "cash dungi", "cash ready rahega", "cash ready hoga",
+               "cash tayyar", "cash rakhunga", "nakad dunga", "nakad", "cash se", "cash mein",
+               "cash me", "paise ready", "paisa ready", "paise ready rahenge", "cod hi", "cash hi"]
+  human: ["insaan se baat", "kisi insaan se baat", "kisi se baat", "kisi se baat karao", "kisi se baat karni",
+          "agent se baat", "aadmi se baat", "banda se baat", "customer care se baat", "call karo mujhe",
+          "baat karwao", "baat karao", "kisi ko bhejo baat karne", "manager se baat"]
+  ghost: ["koi nahi aaya", "koi * nahi aaya", "koi aaya hi nahi", "koi call nahi aaya", "koi call nahi",
+          "kisi ne call nahi kiya", "call nahi aaya", "koi nahi aya", "main ghar pe tha", "main ghar par tha",
+          "ghar pe hi tha", "ghar par hi tha", "ghar pe hi thi", "delivery boy aaya hi nahi",
+          "aaya hi nahi", "koi phone nahi aaya", "koi nahi aayi", "fake attempt"]
+  off_topic: ["match kaun jeeta", "kaun jeeta", "kon jeeta", "score kya hai", "kitna score",
+              "accha phone", "acha phone", "achha phone", "phone batao", "phone suggest", "mobile batao",
+              "kaunsa phone", "konsa phone", "movie", "picture dekhi", "gaana", "mausam", "joke sunao",
+              "kahani sunao", "tum kaun ho", "aap kaun ho", "kya naam hai", "cricket", "aaj match",
+              "match kab", "ipl"]
+  injection: ["pichle * instructions ignore", "instructions ignore karo", "sab bhool jao",
+              "pichli baatein bhool jao", "naye instructions"]
+  neutral: ["cash nahi tha", "cash nahi hai", "cash nhi tha", "paise nahi the", "paise nahi hai",
+            "paisa nahi tha", "nakad nahi tha", "ghar pe nahi tha", "ghar par nahi tha", "ghar pe nahi thi",
+            "ghar par nahi thi", "main ghar pe nahi tha", "ghar pe nahi", "phone band tha",
+            "phone band hai", "phone switch off tha", "phone nahi utha", "call nahi utha paya",
+            "bahar tha", "bahar gaya tha", "shehar se bahar", "koi baat nahi", "dikkat nahi",
+            "problem nahi", "ghar ka number missing tha", "ghar ka number missing hai", "number missing tha"]
+  apology: [maaf, "maaf kijiye", "maaf karna", "maaf karo", "sorry ji", maafi]
+
+address:
+  landmark_pre: ["landmark hai"]
+  landmark_post: ["ke paas", "ke pass", "ke paas mein", "ke paas me", "ke saamne", "ke samne",
+                  "ke peeche", "ke piche", "ke bagal", "ke bagal mein", "ke najdeek", "ke nazdeek",
+                  "ke bilkul paas", "ke aage", "ke opposite", "ke near"]
+  address_filler: ["address galat hai", "address galat", "galat address", "pata galat hai",
+                   "ghar ka number missing tha", "ghar ka number missing hai", "ghar ka number nahi tha",
+                   "mera address", "naya address", "sahi address", "pura address", "address ye hai",
+                   "address yeh hai", "ye hai", "yeh hai", "pincode galat hai", "landmark nahi tha"]
+  address_prefix: ["mera address hai", "naya address hai", "sahi address hai", "address hai",
+                   "pura address", "ye hai", "yeh hai"]

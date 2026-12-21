@@ -1,0 +1,68 @@
+# Tanglish (Romanized Tamil) lexicon: best-effort. Spellings vary wildly;
+# repeated letters are squeezed at match time ("naalai" == "nalai").
+language: tanglish
+
+markers:
+  "2": [naalai, nalaiku, naalaiku, naalaikku, inniki, innaiku, innaikku, indru, illa, illai, venum,
+        vendum, vendam, venda, seri, aama, aamam, vaanga, anuppunga, anuppa, anupunga, kaalai,
+        kaalaila, maalai, madhiyam, mathiyam, saayangaalam, sayangalam, enna, epdi, eppadi, panna,
+        pannunga, pannala, romba, nandri, sollunga, irukku, iruken, irunthen, thambi, vandhu,
+        varala, varalai, yaarum, naalanniki, naalannaiku, ponga, poda, venaam, kudunga, thaanga,
+        pannuven, panren, enakku, unga, ungal, naan, neenga, illaye, vaangikiren, kodutha]
+  "1": [sari, amma, anna]
+
+dates:
+  "0": [inniki, innaiku, innaikku, indru, inniku, "inniki ve"]
+  "1": [naalai, nalai, naalaiku, naalaikku, nalaiku, naaliku]
+  "2": [naalanniki, naalannaiku, naalannaikku, "naalai marunaal", "nalai marunal", "naalai maru naal",
+        "naalai marunaal"]
+  "7": ["adutha vaaram", "adutha week", "next vaaram"]
+
+weekdays:
+  monday: [thingal, thingalkizhamai, "thingal kizhamai"]
+  tuesday: [sevvai, sevvaikizhamai, "sevvai kizhamai"]
+  wednesday: [budhan, buthan, "budhan kizhamai"]
+  thursday: [vyazhan, viyazhan, vyaazhan, "viyazhan kizhamai"]
+  friday: [velli, vellikizhamai, "velli kizhamai"]
+  saturday: [sani, sanikizhamai, "sani kizhamai"]
+  sunday: [nyayiru, gnayiru, nyayiru, "nyayiru kizhamai"]
+
+slots:
+  morning: [kaalai, kaalaila, kalaila, "kaalai la", kaalaiyil]
+  afternoon: [madhiyam, mathiyam, madhiyamla, mathiyamla, "madhiyam la"]
+  evening: [maalai, maalaila, saayangaalam, sayangalam, saayangalam, saayanthiram, "maalai la"]
+  unsupported: [iravu, raathiri, rathiri, "night la"]
+
+phrases:
+  yes: [aama, aamam, aamaa, seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
+        "aamam seri", "sari thaan"]
+  "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
+  stop: ["message anuppa vendam", "message anuppadheenga", "msg anuppa vendam", "anuppa vendam",
+         niruthu, niruthunga, "niruthunga please", "stop pannunga", "message stop pannunga",
+         "inime message anuppa vendam"]
+  abuse: [loosu, muttal, muttaal, "poda", "podi", "waste fellow", "thollai pannadheenga", thollai,
+          "naasama po", madaiyan, kevalam, "arivu illaya", "porambokku"]
+  discount: [thallupadi, "discount kudunga", "free ah", "kaasu thirumba", "panam thirumba", ilavasam,
+             "offer kudunga", "vilai korainga"]
+  not_ordered: ["order pannala", "order panna illa", "naan order pannala", "order pannalai",
+                "order podala", "naan order podala"]
+  dont_want: [vendam, venda, "enakku vendam", "thiruppi anuppunga", "thirupi anupunga",
+              "return pannunga", "cancel pannunga", "ini vendam", "thevai illa"]
+  want_it: [venum, vendum, "enakku venum", "aama venum", "vaangikiren", "vaanga", "kondu vaanga",
+            "deliver pannunga", "anuppunga", "anupunga"]
+  pay_online: ["online la pay", "online pay pannren", "online pay panren", "link anuppunga",
+               "upi link anuppunga", "gpay pannren", "online la kattren"]
+  cash_later: ["cash tharen", "cash kudukkiren", "cash ready", "kaasu tharen", "panam tharen"]
+  human: ["aal kitta pesanum", "yaaravadhu kitta pesanum", "manushan kitta pesanum", "customer care kitta"]
+  ghost: ["yaarum varala", "yaarum varalai", "yaarum call pannala", "yaarum varavillai",
+          "naan veetla dhaan irundhen", "veetla dhaan irundhen", "veetla irunthen"]
+  off_topic: ["yaar jeyichaa", "yaar jeichaanga", "match score", "nalla phone", "endha phone",
+              "padam", "cinema"]
+  neutral: ["kaasu illa", "panam illa", "cash illa", "veetla illa", "veetla illai", "phone edukkala",
+            "oorla illa", "paravaillai", "paravaala", "prachanai illa"]
+  apology: [mannikkavum, "mannichidunga", "sorry pa", "sorry ma"]
+
+address:
+  landmark_post: [pakkathula, pakkathil, "pakkam", arugil, arugila, kitta, ethirla, "ethire", pinnadi]
+  pincode_cue: ["pin code", pincode]
+  address_filler: ["address thappu", "address thappa irukku", "thappana address", "correct address"]

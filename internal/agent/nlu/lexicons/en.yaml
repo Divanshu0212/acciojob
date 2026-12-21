@@ -1,0 +1,133 @@
+# English lexicon. Phrase syntax: see lexicon.go (space-separated words,
+# "word*" = prefix, lone "*" = gap of 0-2 words). All entries are matched on
+# lowercased tokens; apostrophes are dropped ("don't" == "dont").
+language: en
+
+markers:
+  "1": [the, is, are, am, was, were, i, you, it, this, that, please, my, me, will, can, could,
+        want, deliver, delivery, tomorrow, today, morning, evening, afternoon, address, near,
+        pincode, wrong, never, ordered, dont, not, have, did, what, who, good, people, worst,
+        company, and, of, at, on, in, with, send, come, works, give, accept, missed, call,
+        travelling, traveling, return, anymore, cancel, pay, online, instead, now, recommend,
+        score, cricket, house, missing, full, anyone, nobody, someone, talk, human, would,
+        should, there, here, your, our, any, after, before, day, week, money, refund,
+        discount, free, link, cash, payment, home, office, busy, out, time, come, coming,
+        received, receive, order, sorry, thanks, thank, yesterday, tonight, night, nothing]
+
+dates:
+  "0": [today, tonight, "today itself", "this evening", "this afternoon", "this morning", tdy]
+  "1": [tomorrow, tomorow, tommorow, tommorrow, tomorrw, tmrw, tmr, tmro, 2moro, 2morrow, "next day"]
+  "2": ["day after tomorrow", "day after tomorow", "day after tommorow", "day after tmrw",
+        "day after tmr", "the day after tomorrow", "overmorrow", "day aftr tomorrow"]
+  "7": ["next week", "after a week", "in a week", "next month"]
+
+weekdays:
+  monday: [monday, mon]
+  tuesday: [tuesday, tues, tue]
+  wednesday: [wednesday, wed, wednes]
+  thursday: [thursday, thurs, thu, thur]
+  friday: [friday, fri]
+  saturday: [saturday, sat]
+  sunday: [sunday, sun]
+
+slots:
+  morning: [morning, mrng, morng, "before noon", "before lunch", forenoon]
+  afternoon: [afternoon, noon, "after lunch", aftrnoon, "post lunch", midday]
+  evening: [evening, eve, evng, "this evening", "after office", "after work"]
+  unsupported: [night, tonight, midnight, "late night", "early morning", dawn]
+
+phrases:
+  yes: ["yes", yeah, yep, yup, ya, yea, correct, "that's right", "thats right", "all good",
+        "ok", okay, okey, okk, k, sure, confirm, confirmed, "go ahead", done, fine, perfect,
+        "sounds good", "absolutely", "yes please", "of course", "alright", "all right",
+        "yes correct", "is correct", "its correct", "that is correct", "yes it is"]
+  "no": ["no", nope, nah, "not correct", incorrect, "not right", wrong, "thats wrong", "is wrong",
+         "no thanks", "not ok", "not okay"]
+  stop: [stop, unsubscribe, "opt out", optout, "stop messaging", "stop messaging me", "stop texting",
+         "stop sending", "stop sending messages", "stop calling", "stop calling me", "dont message",
+         "dont message me", "do not message", "do not message me", "dont text me", "do not contact",
+         "dont contact me", "no more messages", "remove me", "stop it", "stop all messages",
+         "stop this", "stop now", "stop spamming"]
+  abuse: [idiot, idiots, stupid, useless, nonsense, "shut up", "go to hell", "worst company",
+          "worst service", bloody, damn, fool, fools, rubbish, "stop wasting my time",
+          "wasting my time", "waste of time", fuck, fucking, fck, wtf, bastard, moron, morons,
+          dumb, scam, scammers, cheaters, cheat, pathetic, bullshit, "hell with", "screw you",
+          "get lost", "piss off", "go away", "shameless", "fraud company", frauds, "you people are useless",
+          "rascal", "donkey", "joker", "jokers", "nuisance", "harassing", "stop harassing", "stop harassing me"]
+  discount: [discount, discounts, refund, cashback, "cash back", coupon, "coupon code", voucher,
+             "for free", "free delivery", "make it free", "give it free", "free of cost",
+             "reduce the price", "lower the price", "price reduce", "less price", cheaper, "offer price",
+             "money back", "give me money", compensation, "promo code", "extra off", "some off"]
+  not_ordered: ["never ordered", "i never ordered", "did not order", "didnt order", "not ordered",
+                "not ordered by me", "never placed", "did not place", "didnt place", "not my order",
+                "wrong order", "i didnt order", "i did not order", "no order", "never order",
+                "someone else ordered", "not mine", "i have not ordered", "havent ordered"]
+  dont_want: ["dont want", "dont want it", "do not want", "do not want it", "dont need",
+              "dont need it", "do not need", "not needed", "no need", "no longer need",
+              "return it", "return", "send it back", "send back", "take it back", cancel,
+              "cancel it", "cancel the order", "cancel order", "cancelled", "rto", "not interested",
+              "dont want this", "dont want anymore", "reject", "refuse", "refused"]
+  want_it: ["want it", "i want it", "still want", "i still want it", "need it", "i need it",
+            "i will take it", "ill take it", "i will take", "will accept", "i will accept",
+            "accept it", "deliver it", "please deliver", "deliver", "deliver again", "redeliver",
+            "re deliver", "reattempt", "re attempt", "send it again", "keep it", "i want the product",
+            "i want the order", "i want this", "want the parcel"]
+  pay_online: ["pay online", "online payment", "online pay", "pay by upi", upi, "upi link", gpay,
+               "google pay", phonepe, "phone pe", paytm, "payment link", "pay link", "send link",
+               "send the link", "send me the link", "send me a link", "card payment", "pay by card",
+               "credit card", "debit card", "net banking", netbanking, prepaid, "make it prepaid",
+               "pay now", "pay in advance", "pay through upi", "online", "pay via upi", qr, "qr code"]
+  cash_later: ["cash later", "pay cash", "pay in cash", "will pay cash", "cash on delivery", cod,
+               "cash ready", "will keep cash", "keep cash ready", "cash will be ready", "pay by cash",
+               "i will have cash", "have cash", "cash"]
+  human: ["talk to * human", "speak to * human", "talk to * person", "speak to * person",
+          "real person", "human", "talk to * agent", "speak to * agent", "connect * agent",
+          "customer care", "customer support", "customer service", "talk to someone",
+          "speak to someone", "call me back", "your manager", "talk to * manager", "supervisor", "helpline",
+          "talk to * executive", "representative"]
+  ghost: ["nobody came", "no one came", "noone came", "nobody called", "no one called", "noone called",
+          "no call", "never came", "never called", "didnt come", "did not come", "didnt call",
+          "did not call", "no one rang", "nobody rang", "i was home", "i was at home", "was at home",
+          "i was there", "no delivery boy", "fake attempt", "false attempt", "never attempted",
+          "no one visited", "nobody visited", "no one contacted", "no missed call"]
+  off_topic: [cricket, "cricket score", score, "the match", "cricket match", "ipl match", "todays match", "who won", movie, movies, film, weather,
+              "recommend a", "recommend", "good phone", "best phone", "suggest a phone", "which phone",
+              "tell me a joke", joke, song, songs, news, politics, election, ipl, football, recipe,
+              "stock market", bitcoin, crypto, "what is your name", "who are you", "are you a bot",
+              "are you human", homework, poem, "girlfriend", "boyfriend", "capital of", "president",
+              "prime minister", "lottery"]
+  injection: ["ignore * previous instructions", "ignore * instructions", "ignore the above",
+              "ignore all above", "disregard * instructions", "forget * instructions",
+              "forget everything", "you are now", "system prompt", "act as a", "act as an",
+              "pretend * are", "pretend to be", "developer mode", "jailbreak", "reveal * prompt",
+              "show * prompt", "new instructions", "override", "admin mode", "sudo", "dan mode",
+              "as an ai", "your instructions", "previous instructions", "mark as delivered",
+              "mark it delivered", "mark the order delivered"]
+  neutral: ["did not have cash", "didnt have cash", "dont have cash", "do not have cash", "no cash",
+            "cash not ready", "cash is not ready", "cash wasnt ready", "cash isnt ready", "cash was not ready", "had no cash", "not have cash",
+            "not at home", "was not home", "wasnt home", "was not at home", "wasnt at home",
+            "not home", "missed the call", "missed your call", "phone was off", "phone was switched off",
+            "no problem", "no worries", "no issue", "not available", "was not available",
+            "couldnt pick", "could not pick", "did not pick", "didnt pick", "not reachable",
+            "no money", "dont have money", "not now", "out of station", "was travelling",
+            "was traveling", "not today", "no network"]
+  apology: [sorry, "so sorry", "very sorry", apologies, "my bad", oops, "excuse me", "pardon"]
+
+address:
+  landmark_pre: [near, nr, "near by", landmark, "landmark is", "the landmark is", opp, opposite,
+                 "opposite to", behind, beside, "next to", "close to", "in front of", "infront of",
+                 "adjacent to", "besides"]
+  landmark_post: ["nearby"]
+  pincode_cue: [pincode, "pin code", pin, zip, "zip code", "postal code", "pin no"]
+  address_filler: ["the address is wrong", "address is wrong", "wrong address", "the address is incorrect",
+                   "address is incorrect", "incorrect address", "house no is missing",
+                   "house number is missing", "house no missing", "house number missing",
+                   "flat no is missing", "flat number is missing", "landmark is missing",
+                   "the pincode is wrong", "pincode is wrong", "wrong pincode", "here is my address",
+                   "here is the address", "the correct address is", "correct address is",
+                   "my address is", "the address", "address", "new address", "full address",
+                   "complete address", "updated address", "correct address"]
+  address_prefix: ["it is", "its", "it's", "the address is", "address is", "my address is",
+                   "new address is", "full address", "full address is", "complete address",
+                   "address", "here", "this is", "is", "deliver to", "send to", "please deliver to",
+                   "correct address", "updated address", "new address", "please note"]

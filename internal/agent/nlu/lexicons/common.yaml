@@ -1,0 +1,59 @@
+# Cross-language word sets and city names.
+language: common
+
+tokens:
+  # Words allowed around an opt-out phrase for the message to still count as
+  # an exact STOP ("stop pls", "please stop all messages now").
+  stop_filler: [please, pls, plz, plss, kindly, now, ji, sir, madam, maam, bhai, bhaiya, abhi, mujhe,
+                me, my, to, all, messages, message, msg, msgs, sms, texts, text, sending, send, here,
+                more, any, karo, kar, do, dijiye, ab, these, this, just, "the", immediately, right,
+                anymore, again, ok, okay, i, said, want, yaar, अब, कृपया, प्लीज, मुझे, जी, भाई, इनि, இனி,
+                தயவுசெய்து, ப்ளீஸ், எனக்கு, sorry, thanks, thank, you, it]
+  # Question words (off-topic heuristic)
+  question: [what, who, when, why, how, which, whats, whos, kya, kaun, kab, kyun, kaise, kaunsa, kitna,
+             kahan, क्या, कौन, कब, क्यों, कैसे, कितना, कहाँ, कहां, என்ன, யார், எப்போது, ஏன், எப்படி, எந்த,
+             enna, yaar, eppo, epdi, eppadi, endha]
+  # Delivery vocabulary: a question that mentions these is not off-topic.
+  delivery: [deliver, delivery, delivered, order, ordered, parcel, package, packet, courier, address,
+             payment, pay, cash, cod, shipment, return, refund, product, item, awb, tracking, track,
+             reattempt, slot, pincode, boy, aayega, aayegi, ayega, aaega, milega, bhejoge, bhejenge,
+             पार्सल, ऑर्डर, डिलीवरी, पता, पैकेट, सामान, आएगा, आएगी, मिलेगा, கூரியர், டெலிவரி, ஆர்டர்,
+             பார்சல், முகவரி, வரும், பொருள், varum, parcel, otp]
+  # Past-tense markers: "kal"/"कल" in such a clause means yesterday; slots in
+  # such a clause describe the failed attempt, not a new request.
+  past: [tha, thi, था, थी, थे, aaya, aya, aayi, aaye, gaya, gayi, gya, आया, आई, आए, गया, गई, was,
+         were, came, called, yesterday, missed, did, didnt, aaya, hua, hui, हुआ, हुई, vanthaanga,
+         vandhaanga, வந்தார்கள், வந்தாங்க, நேற்று, netru, kiya, किया]
+  days_unit: [day, days, din, dino, दिन, दिनों, நாள், நாட்கள், நாட்களில், naal, naatkal]
+  days_pre: [after, in, within]
+  days_post: [baad, later, mein, me, बाद, में, கழித்து, பிறகு, kazhithu, kalichu, apram]
+  # Words that mark a fragment as part of an address (line1 content).
+  address_word: [flat, flats, house, h, plot, sector, sec, lane, ln, cross, nagar, colony, apartment,
+                 apartments, apts, apt, society, soc, block, blk, tower, floor, flr, road, rd, street, st,
+                 layout, extension, extn, enclave, vihar, park, residency, residence, phase, stage, gali,
+                 marg, chowk, mohalla, wing, building, bldg, villa, villas, door, complex, chs, heights,
+                 gardens, garden, avenue, main, salai, theru, veedhi, nagara, puram, palayam, pet, pettai,
+                 quarters, chawl, bazaar, bazar, market, galli, khand, bagh, ganj, pura, puri, abad,
+                 मकान, गली, नगर, सेक्टर, फ्लैट, कॉलोनी, मोहल्ला, प्लॉट, रोड, मार्ग, ब्लॉक, अपार्टमेंट,
+                 தெரு, நகர், வீடு, சாலை, கதவு, பிளாட், அடுக்குமாடி, காலனி, குடியிருப்பு]
+  # Fragments made only of these are dropped from addresses.
+  noise: [is, it, its, hai, h, the, a, an, my, here, please, pls, plz, thanks, thank, you, ji, sir,
+          madam, ok, okay, number, no, correct, sahi, this, that, wala, wali, hain, है, हैं, यह, ये,
+          धन्यवाद, शुक्रिया, dhanyavaad, shukriya, நன்றி, nandri, ஆகும், தான், dhaan, thaan, india,
+          tamil, nadu, maharashtra, karnataka, telangana, rajasthan, bihar, uttar, pradesh, up,
+          tn, mh, state, city, sorry, bhai, bhaiya, மன்னிக்கவும், sorry, new, naya, updated, full]
+  # Pincode cue words (also skipped when cutting the pincode out of a segment).
+  pin_word: [pincode, pin, code, zip, postal, pinno, पिनकोड, पिन, कोड, பின்கோடு, பின், கோடு, அஞ்சல்,
+             குறியீடு]
+
+cities:
+  Hyderabad: [hyderabad, hyd, secunderabad, हैदराबाद, ஹைதராபாத், hydrabad]
+  Delhi: [delhi, "new delhi", dilli, दिल्ली, "नई दिल्ली", டெல்லி, ndls]
+  Bengaluru: [bengaluru, bangalore, blr, banglore, बेंगलुरु, बैंगलोर, பெங்களூரு, பெங்களூர்]
+  Pune: [pune, poona, पुणे, புனே]
+  Lucknow: [lucknow, lko, लखनऊ, லக்னோ]
+  Patna: [patna, पटना, பாட்னா]
+  Mumbai: [mumbai, bombay, मुंबई, மும்பை, "navi mumbai"]
+  Chennai: [chennai, madras, चेन्नई, சென்னை]
+  Coimbatore: [coimbatore, kovai, cbe, कोयंबटूर, கோயம்புத்தூர், கோவை]
+  Jaipur: [jaipur, जयपुर, ஜெய்ப்பூர்]
