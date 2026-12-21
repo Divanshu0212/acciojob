@@ -46,6 +46,17 @@ func (r *Registry) Get(apiKey string) *Client {
 	return c
 }
 
+// GetForTenant is Get plus Client.SetTenantID(tenantID) (when non-empty), so
+// every CallRecord from that key carries the tenant for a single
+// Registry-wide observer.
+func (r *Registry) GetForTenant(apiKey, tenantID string) *Client {
+	c := r.Get(apiKey)
+	if tenantID != "" && c.TenantID() != tenantID {
+		c.SetTenantID(tenantID)
+	}
+	return c
+}
+
 // Stats returns every client's stats keyed by key fingerprint.
 func (r *Registry) Stats() map[string]ClientStats {
 	r.mu.Lock()

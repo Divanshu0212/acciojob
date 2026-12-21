@@ -536,3 +536,115 @@ func TestLostThen429IsAmbiguousNotRateLimited(t *testing.T) {
 	assert.Equal(t, 1, e.fake.CountEvents(e.awb(0), tms.EventReattemptScheduled))
 	assert.EqualValues(t, 2, e.fake.Chaos().Stats().Requests, "no hidden transport replay")
 }
+
+// Ledger mode (no ambiguous re-send): a lost response to a write that DID
+// apply comes back as ErrAmbiguous after exactly one attempt, even on a TMS
+// that ignores idempotency keys. The default mode would have re-sent and
+// duplicated the write there.
+func TestAmbiguousWriteModeOneAttemptOnLostResponse(t *testing.T) {
+	for _, mode := range []tmsfake.LostMode{tmsfake.LostHijack, tmsfake.Lost504} {
+		t.Run(map[tmsfake.LostMode]string{tmsfake.LostHijack: "hijack", tmsfake.Lost504: "504"}[mode], func(t *testing.T) {
+			e := newEnv(t, tmsfake.Config{IgnoreIdempotency: true, Faults: tmsfake.Faults{LostMode: mode}})
+			awb := e.awb(0)
+			e.fake.Chaos().Enqueue(tmsfake.FaultLost)
+			ctx := tms.WithAmbiguousWriteRetry(context.Background(), false)
+			_, err := e.client.Reattempt(ctx, tms.P1, awb, goodReattempt("ndr-agent:i1"), "k-strict")
+			var amb *tms.AmbiguousError
+			require.ErrorAs(t, err, &amb)
+			assert.Equal(t, 1, amb.Attempts)
+			assert.EqualValues(t, 1, e.fake.Chaos().Stats().Requests, "no client-side re-send")
+			assert.Equal(t, 1, e.fake.CountEvents(awb, tms.EventReattemptScheduled))
+			assert.EqualValues(t, 1, e.client.Stats().Ambiguous)
+		})
+	}
+}
+
+func TestAmbiguousWriteModeClassification(t *testing.T) {
+	strict := tms.WithAmbiguousWriteRetry(context.Background(), false)
+
+	t.Run("500 is ambiguous, not re-sent", func(t *testing.T) {
+		e := newEnv(t, tmsfake.Config{IgnoreIdempotency: true})
+		e.fake.Chaos().Enqueue(tmsfake.Fault500)
+		_, err := e.client.Reattempt(strict, tms.P1, e.awb(0), goodReattempt("x"), "k-500")
+		assert.ErrorIs(t, err, tms.ErrAmbiguous)
+		assert.EqualValues(t, 1, e.fake.Chaos().Stats().Requests)
+	})
+	t.Run("429 is retried", func(t *testing.T) {
+		e := newEnv(t, tmsfake.Config{IgnoreIdempotency: true, Faults: tmsfake.Faults{RetryAfter: time.Millisecond}})
+		e.fake.Chaos().Enqueue(tmsfake.Fault429, tmsfake.Fault429)
+		res, err := e.client.Reattempt(strict, tms.P1, e.awb(0), goodReattempt("x"), "k-429")
+		require.NoError(t, err)
+		assert.Equal(t, tms.StatusReattemptScheduled, res.Status)
+		assert.EqualValues(t, 3, e.fake.Chaos().Stats().Requests)
+		assert.Equal(t, 1, e.fake.CountEvents(e.awb(0), tms.EventReattemptScheduled))
+	})
+	t.Run("connection refused is retried and not ambiguous", func(t *testing.T) {
+		dead := httptest.NewServer(http.NotFoundHandler())
+		url := dead.URL
+		dead.Close()
+		var n atomic.Int32
+		c := tms.New(url, "k", tms.WithRetryPolicy(fastPolicy), tms.WithRPM(60000), tms.WithBurst(100),
+			tms.WithBreaker(tms.BreakerSettings{ConsecutiveFailures: 100}),
+			tms.WithObserver(tms.ObserverFunc(func(tms.CallRecord) { n.Add(1) })))
+		defer c.Close()
+		_, err := c.Reattempt(strict, tms.P1, "AWB", goodReattempt("x"), "k-dial")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, tms.ErrAmbiguous, "never sent: provably not applied")
+		assert.ErrorIs(t, err, tms.ErrTransient)
+		assert.EqualValues(t, fastPolicy.MaxAttempts, n.Load())
+	})
+	t.Run("default mode re-sends and duplicates on a key-ignoring TMS", func(t *testing.T) {
+		e := newEnv(t, tmsfake.Config{IgnoreIdempotency: true})
+		e.fake.Chaos().Enqueue(tmsfake.FaultLost)
+		_, err := e.client.Reattempt(context.Background(), tms.P1, e.awb(0), goodReattempt("x"), "k-default")
+		require.NoError(t, err)
+		assert.Equal(t, 2, e.fake.CountEvents(e.awb(0), tms.EventReattemptScheduled), "the hazard ledger mode avoids")
+	})
+	t.Run("client option RetryAmbiguousWrites(false)", func(t *testing.T) {
+		e := newEnv(t, tmsfake.Config{IgnoreIdempotency: true}, tms.RetryAmbiguousWrites(false))
+		e.fake.Chaos().Enqueue(tmsfake.FaultLost)
+		_, err := e.client.Reattempt(context.Background(), tms.P1, e.awb(0), goodReattempt("x"), "k-opt")
+		assert.ErrorIs(t, err, tms.ErrAmbiguous)
+		assert.Equal(t, 1, e.fake.CountEvents(e.awb(0), tms.EventReattemptScheduled))
+		// Per-call override back to retrying.
+		e.fake.Chaos().Enqueue(tmsfake.Fault500)
+		_, err = e.client.Reattempt(tms.WithAmbiguousWriteRetry(context.Background(), true), tms.P1, e.awb(1), goodReattempt("x"), "k-opt2")
+		require.NoError(t, err)
+	})
+	t.Run("reads still retry 5xx", func(t *testing.T) {
+		e := newEnv(t, tmsfake.Config{})
+		e.fake.Chaos().Enqueue(tmsfake.Fault500)
+		_, err := e.client.GetShipment(strict, tms.P1, e.awb(0))
+		require.NoError(t, err)
+	})
+}
+
+func TestCallRecordKeyFPAndTenant(t *testing.T) {
+	e := newEnv(t, tmsfake.Config{}, tms.WithTenantID("tenant-1"))
+	_, err := e.client.GetShipment(context.Background(), tms.P1, e.awb(0))
+	require.NoError(t, err)
+	recs := e.calls.all()
+	require.NotEmpty(t, recs)
+	for _, r := range recs {
+		assert.Equal(t, tms.KeyFingerprint(e.tenant.APIKey), r.KeyFP)
+		assert.Len(t, r.KeyFP, 8)
+		assert.NotContains(t, r.KeyFP, e.tenant.APIKey)
+		assert.Equal(t, "tenant-1", r.TenantID)
+	}
+
+	// One Registry-wide observer attributes calls per key.
+	log := &callLog{}
+	reg := tms.NewRegistry(e.srv.URL, tms.WithObserver(log), tms.WithRetryPolicy(fastPolicy), tms.WithRPM(60000))
+	defer reg.Close()
+	other := e.fake.NewTenant("other")
+	_, err = reg.GetForTenant(e.tenant.APIKey, "tA").GetShipment(context.Background(), tms.P1, e.awb(0))
+	require.NoError(t, err)
+	_, err = reg.Get(other.APIKey).GetShipment(context.Background(), tms.P1, e.fake.AWBs(other.APIKey)[0])
+	require.NoError(t, err)
+	recs = log.all()
+	require.Len(t, recs, 2)
+	assert.Equal(t, tms.KeyFingerprint(e.tenant.APIKey), recs[0].KeyFP)
+	assert.Equal(t, "tA", recs[0].TenantID)
+	assert.Equal(t, tms.KeyFingerprint(other.APIKey), recs[1].KeyFP)
+	assert.Empty(t, recs[1].TenantID)
+}

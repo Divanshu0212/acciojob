@@ -55,6 +55,11 @@ type Config struct {
 	// IdempotencyScopePath scopes the idempotency cache by path as well.
 	// Default false = what the sandbox actually does.
 	IdempotencyScopePath bool
+	// IgnoreIdempotency makes the fake ignore Idempotency-Key entirely:
+	// every write applies again and no response is cached. Models a TMS
+	// that "sometimes loses the response to a write that succeeded" and does
+	// not honour keys for it. Changeable at runtime with SetIgnoreIdempotency.
+	IgnoreIdempotency bool
 	// Faults is the initial chaos configuration.
 	Faults Faults
 }
@@ -185,6 +190,13 @@ func (f *Fake) addNDRLocked(t *tenant, n tms.NDR) *record {
 	t.byAWB[n.AWB] = rec
 	f.awbs[n.AWB] = t
 	return rec
+}
+
+// SetIgnoreIdempotency toggles Config.IgnoreIdempotency at runtime.
+func (f *Fake) SetIgnoreIdempotency(ignore bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cfg.IgnoreIdempotency = ignore
 }
 
 // ---- inspection helpers (tests) ----
@@ -438,6 +450,9 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, t *tenant) {
 		return
 	}
 	key := r.Header.Get("Idempotency-Key")
+	if f.cfg.IgnoreIdempotency {
+		key = ""
+	}
 	cacheKey := key
 	if f.cfg.IdempotencyScopePath {
 		cacheKey = r.URL.Path + "\x00" + key

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ const (
 
 // CallRecord is one HTTP attempt, for the tms_calls log and the Resilience
 // page. It never carries the API key or any request/response body.
+//
+// KeyFP and TenantID are stamped by the client, so one Observer shared by a
+// whole Registry can attribute every call to its key.
 type CallRecord struct {
 	Method         string
 	Path           string // includes the query string
@@ -37,6 +41,11 @@ type CallRecord struct {
 	Attempt        int // 1-based
 	IdempotencyKey string
 	Err            string
+	// KeyFP is KeyFingerprint(apiKey) (first 8 hex of sha256), never the key.
+	KeyFP string
+	// TenantID is our tenants.id for the key, "" if the client was not told
+	// (WithTenantID, Client.SetTenantID, Registry.GetForTenant).
+	TenantID string
 }
 
 // Observer receives every attempt. It must be fast and non-blocking.
@@ -66,6 +75,10 @@ type options struct {
 	breaker    BreakerSettings
 	pincodeTTL time.Duration
 	seed       uint64
+	// retryAmbiguous: re-send a write with the same key after an outcome
+	// that may have applied (default true; see RetryAmbiguousWrites).
+	retryAmbiguous bool
+	tenantID       string
 }
 
 // WithHTTPClient sets the transport (default: a client with no global
@@ -96,6 +109,19 @@ func WithPincodeTTL(d time.Duration) Option { return func(o *options) { o.pincod
 // WithJitterSeed makes backoff jitter deterministic (tests).
 func WithJitterSeed(seed uint64) Option { return func(o *options) { o.seed = seed } }
 
+// RetryAmbiguousWrites sets the client-wide default for shipment writes
+// whose attempt may have applied (5xx, timeout, reset after the request was
+// written). true (the default) re-sends with the same Idempotency-Key, which
+// is safe only if the TMS honours keys for that write; false returns
+// *AmbiguousError on the first such outcome so the caller can read back
+// first. Override per call with WithAmbiguousWriteRetry. See retry.go for
+// the full classification.
+func RetryAmbiguousWrites(retry bool) Option { return func(o *options) { o.retryAmbiguous = retry } }
+
+// WithTenantID stamps tenantID on every CallRecord (our tenants.id, not a
+// secret). Prefer Registry.GetForTenant when clients come from a Registry.
+func WithTenantID(tenantID string) Option { return func(o *options) { o.tenantID = tenantID } }
+
 // ClientStats is a snapshot for the Resilience page.
 type ClientStats struct {
 	KeyFingerprint      string
@@ -123,6 +149,9 @@ type Client struct {
 	breaker  *breaker
 	jitter   *jitterSource
 
+	retryAmbiguous bool
+	tenantID       atomic.Pointer[string]
+
 	pinMu  sync.Mutex
 	pinTTL time.Duration
 	pins   map[string]pinEntry
@@ -139,7 +168,7 @@ type pinEntry struct {
 // when done.
 func New(baseURL, apiKey string, opts ...Option) *Client {
 	o := options{rpm: DefaultRPM, burst: DefaultBurst, clock: clock.Real{}, retry: DefaultRetryPolicy(),
-		observer: nopObserver{}, pincodeTTL: DefaultPincodeTTL, seed: uint64(time.Now().UnixNano())}
+		observer: nopObserver{}, pincodeTTL: DefaultPincodeTTL, seed: uint64(time.Now().UnixNano()), retryAmbiguous: true}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -150,7 +179,7 @@ func New(baseURL, apiKey string, opts ...Option) *Client {
 		o.observer = nopObserver{}
 	}
 	fp := KeyFingerprint(apiKey)
-	return &Client{
+	c := &Client{
 		base:     strings.TrimRight(baseURL, "/"),
 		apiKey:   apiKey,
 		fp:       fp,
@@ -163,7 +192,28 @@ func New(baseURL, apiKey string, opts ...Option) *Client {
 		jitter:   newJitterSource(o.seed),
 		pinTTL:   o.pincodeTTL,
 		pins:     map[string]pinEntry{},
+
+		retryAmbiguous: o.retryAmbiguous,
 	}
+	c.SetTenantID(o.tenantID)
+	return c
+}
+
+// SetTenantID sets the tenant id stamped on later CallRecords ("" clears).
+func (c *Client) SetTenantID(tenantID string) {
+	if tenantID == "" {
+		c.tenantID.Store(nil)
+		return
+	}
+	c.tenantID.Store(&tenantID)
+}
+
+// TenantID returns the tenant id stamped on CallRecords ("" if unknown).
+func (c *Client) TenantID() string {
+	if p := c.tenantID.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 // Close stops the dispatcher; waiting and future calls fail with ErrClosed.
@@ -403,6 +453,11 @@ func (c *Client) do(ctx context.Context, cl call) error {
 		payload = b
 	}
 
+	retryAmbiguous := c.retryAmbiguous
+	if v, ok := ambiguousRetryFrom(ctx); ok {
+		retryAmbiguous = v
+	}
+
 	var (
 		lastErr  error
 		unsure   bool // some attempt may have been applied
@@ -428,7 +483,8 @@ func (c *Client) do(ctx context.Context, cl call) error {
 		c.attempts.Add(1)
 
 		start := time.Now()
-		res, err := c.breaker.execute(func() (*attemptResult, error) { return c.attempt(ctx, cl, payload) })
+		var wrote atomic.Bool // the request was fully written to the connection
+		res, err := c.breaker.execute(func() (*attemptResult, error) { return c.attempt(ctx, cl, payload, &wrote) })
 		latency := time.Since(start)
 		status := 0
 		if res != nil {
@@ -451,12 +507,17 @@ func (c *Client) do(ctx context.Context, cl call) error {
 				oc = classifyStatus(res.status)
 			} else {
 				oc = classifyNetErr(bf.error)
+				if oc == outcomeRetryUnsure && !wrote.Load() {
+					// Failed before the request was fully written: the TMS
+					// cannot have applied an incomplete request.
+					oc = outcomeRetrySafe
+				}
 			}
 			c.record(cl, attempt, status, latency, lastErr)
 		case err != nil: // caller cancelled mid-attempt
 			lastErr = &TransientError{Cause: err}
 			oc = outcomeFatal
-			if cl.write {
+			if cl.write && wrote.Load() {
 				unsure = true // the request may have reached the TMS
 			}
 			c.record(cl, attempt, status, latency, err)
@@ -490,6 +551,9 @@ func (c *Client) do(ctx context.Context, cl call) error {
 
 		if oc == outcomeRetryUnsure && cl.write {
 			unsure = true
+			if !retryAmbiguous {
+				break // let the caller read back before any re-send
+			}
 		}
 		if oc == outcomeFatal || attempt == c.retry.MaxAttempts {
 			break
@@ -512,9 +576,16 @@ func (c *Client) do(ctx context.Context, cl call) error {
 // attempt sends one request. HTTP responses come back as res; 5xx and
 // transport failures are wrapped in breakerFailure so they count towards
 // tripping. If the caller's ctx ended, the bare ctx error is returned.
-func (c *Client) attempt(ctx context.Context, cl call, payload []byte) (*attemptResult, error) {
+func (c *Client) attempt(ctx context.Context, cl call, payload []byte, wrote *atomic.Bool) (*attemptResult, error) {
 	actx, cancel := context.WithTimeout(ctx, c.retry.PerAttemptTimeout)
 	defer cancel()
+	actx = httptrace.WithClientTrace(actx, &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				wrote.Store(true)
+			}
+		},
+	})
 	var body io.Reader
 	if payload != nil {
 		body = bytes.NewReader(payload)
@@ -585,7 +656,7 @@ func scrubURL(err error) error {
 
 func (c *Client) record(cl call, attempt, status int, latency time.Duration, err error) {
 	r := CallRecord{Method: cl.method, Path: cl.path, Lane: cl.lane, Status: status, Latency: latency,
-		Attempt: attempt, IdempotencyKey: cl.idemKey}
+		Attempt: attempt, IdempotencyKey: cl.idemKey, KeyFP: c.fp, TenantID: c.TenantID()}
 	if err != nil {
 		r.Err = err.Error()
 	}

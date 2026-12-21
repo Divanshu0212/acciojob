@@ -139,3 +139,45 @@ func classifyNetErr(err error) outcome {
 	}
 	return outcomeRetryUnsure
 }
+
+// ---- ambiguous-write retry mode ----
+//
+// How one attempt of a shipment WRITE is classified (Idempotency-Key always
+// sent, the same key on every attempt):
+//
+//	outcome                                        applied?  RetryAmbiguousWrites(true)  (false: ledger mode)
+//	2xx, body decodes                              yes       return result               return result
+//	2xx, body does not decode                      yes       retry (cached body)         ErrAmbiguous now
+//	400/401/404/409/422 (other 4xx)                no        return typed error          return typed error
+//	429                                            no        pause lane, retry           pause lane, retry
+//	dial error / DNS / ECONNREFUSED                no        backoff, retry              backoff, retry
+//	any transport error BEFORE the request was     no        backoff, retry              backoff, retry
+//	  fully written (httptrace WroteRequest)
+//	500, 502, 503, 504, any other 5xx              maybe     backoff, retry              ErrAmbiguous now
+//	timeout / reset / EOF AFTER the request was    maybe     backoff, retry              ErrAmbiguous now
+//	  written (incl. lost response)
+//	caller ctx ended after the request was written maybe     ErrAmbiguous                ErrAmbiguous
+//	circuit open / closed client (never sent)      no        ErrCircuitOpen / ErrClosed  same
+//
+// 503 is treated as "maybe" even with Retry-After: a gateway 503 usually
+// means not applied, but an application 503 can follow a partial commit,
+// and the cost of being wrong (a duplicate reattempt on a TMS that does not
+// honour the key) is far higher than one read-back GET.
+//
+// Reads are unaffected: they always retry everything except definitive 4xx.
+
+type ambiguousRetryKey struct{}
+
+// WithAmbiguousWriteRetry overrides, for writes made with the returned ctx,
+// whether the client re-sends after an outcome that may have applied (see
+// the table above and RetryAmbiguousWrites). The write ledger passes false
+// so that it reads the shipment back before any re-send: correct even when
+// the TMS loses the response to a write that succeeded AND ignores the key.
+func WithAmbiguousWriteRetry(ctx context.Context, retry bool) context.Context {
+	return context.WithValue(ctx, ambiguousRetryKey{}, retry)
+}
+
+func ambiguousRetryFrom(ctx context.Context) (retry, ok bool) {
+	retry, ok = ctx.Value(ambiguousRetryKey{}).(bool)
+	return retry, ok
+}
