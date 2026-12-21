@@ -1,0 +1,28 @@
+{
+  "name": "address_ok_no_landmark",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100002/address",
+  "idempotency_key": "probe-1797879181-ao",
+  "request_body": {
+    "city": "Mumbai",
+    "line1": "12 MG Road",
+    "pincode": "400021"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Mumbai",
+      "landmark": null,
+      "line1": "12 MG Road",
+      "pincode": "400021"
+    },
+    "awb": "DLVBF3E100002",
+    "next_attempt": null,
+    "opted_out": false,
+    "payment_link": null,
+    "payment_mode": "COD",
+    "status": "NDR"
+  }
+}

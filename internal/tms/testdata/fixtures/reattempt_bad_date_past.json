@@ -1,0 +1,20 @@
+{
+  "name": "reattempt_bad_date_past",
+  "kind": "error",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100001/reattempt",
+  "idempotency_key": "probe-1797879181-bd2",
+  "request_body": {
+    "date": "2026-12-21",
+    "note": "x",
+    "slot": "morning"
+  },
+  "status": 422,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "BAD_DATE",
+      "message": "date must be between 2026-12-22 and 2026-12-25"
+    }
+  }
+}

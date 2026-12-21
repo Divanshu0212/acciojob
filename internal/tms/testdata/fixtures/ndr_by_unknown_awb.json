@@ -1,0 +1,15 @@
+{
+  "name": "ndr_by_unknown_awb",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?awb=DLVNOPE000000",
+  "status": 200,
+  "attempts": 2,
+  "body": {
+    "data": [],
+    "next_page": null,
+    "page": 1,
+    "per_page": 1,
+    "total": 0
+  }
+}

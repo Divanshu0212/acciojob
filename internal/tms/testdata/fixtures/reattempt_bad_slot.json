@@ -1,0 +1,20 @@
+{
+  "name": "reattempt_bad_slot",
+  "kind": "error",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100001/reattempt",
+  "idempotency_key": "probe-1797879181-bs",
+  "request_body": {
+    "date": "2026-12-23",
+    "note": "x",
+    "slot": "night"
+  },
+  "status": 422,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "BAD_SLOT",
+      "message": "slot must be morning, afternoon or evening"
+    }
+  }
+}

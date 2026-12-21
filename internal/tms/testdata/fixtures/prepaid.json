@@ -1,0 +1,25 @@
+{
+  "name": "prepaid",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100003/payment-mode",
+  "idempotency_key": "probe-1797879181-pp",
+  "request_body": {
+    "mode": "prepaid"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Delhi",
+      "line1": "46, Indiranagar 2nd Stage",
+      "pincode": "110014"
+    },
+    "awb": "DLVBF3E100003",
+    "next_attempt": null,
+    "opted_out": false,
+    "payment_link": "https://pay.dellivery.example/DLVBF3E100003",
+    "payment_mode": "PREPAID_PENDING",
+    "status": "NDR"
+  }
+}

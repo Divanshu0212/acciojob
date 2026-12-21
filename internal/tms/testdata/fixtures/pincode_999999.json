@@ -1,0 +1,13 @@
+{
+  "name": "pincode_999999",
+  "kind": "pincode",
+  "method": "GET",
+  "path": "/v1/pincodes/999999",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "pincode": "999999",
+    "serviceable": false,
+    "valid": true
+  }
+}

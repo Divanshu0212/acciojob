@@ -1,0 +1,20 @@
+{
+  "name": "write_after_opt_out",
+  "kind": "error",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100005/reattempt",
+  "idempotency_key": "probe-1797879181-woo",
+  "request_body": {
+    "date": "2026-12-23",
+    "note": "x",
+    "slot": "morning"
+  },
+  "status": 409,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "OPTED_OUT",
+      "message": "Customer opted out of messages"
+    }
+  }
+}

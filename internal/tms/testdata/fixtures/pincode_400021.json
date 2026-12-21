@@ -1,0 +1,13 @@
+{
+  "name": "pincode_400021",
+  "kind": "pincode",
+  "method": "GET",
+  "path": "/v1/pincodes/400021",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "pincode": "400021",
+    "serviceable": true,
+    "valid": true
+  }
+}

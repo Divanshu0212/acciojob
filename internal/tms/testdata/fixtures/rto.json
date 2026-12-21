@@ -1,0 +1,25 @@
+{
+  "name": "rto",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100004/rto",
+  "idempotency_key": "probe-1797879181-rto",
+  "request_body": {
+    "reason": "ndr-agent:probe-rto"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Bengaluru",
+      "line1": "218, Gandhi Nagar",
+      "pincode": "560076"
+    },
+    "awb": "DLVBF3E100004",
+    "next_attempt": null,
+    "opted_out": false,
+    "payment_link": null,
+    "payment_mode": "COD",
+    "status": "RTO_CONFIRMED"
+  }
+}

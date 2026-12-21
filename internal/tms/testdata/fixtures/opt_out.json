@@ -1,0 +1,23 @@
+{
+  "name": "opt_out",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100005/opt-out",
+  "idempotency_key": "probe-1797879181-oo",
+  "request_body": {},
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Jaipur",
+      "line1": "242, Anna Salai",
+      "pincode": "302018"
+    },
+    "awb": "DLVBF3E100005",
+    "next_attempt": null,
+    "opted_out": true,
+    "payment_link": null,
+    "payment_mode": "COD",
+    "status": "NDR"
+  }
+}

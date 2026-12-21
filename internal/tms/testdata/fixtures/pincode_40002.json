@@ -1,0 +1,13 @@
+{
+  "name": "pincode_40002",
+  "kind": "pincode",
+  "method": "GET",
+  "path": "/v1/pincodes/40002",
+  "status": 200,
+  "attempts": 2,
+  "body": {
+    "pincode": "40002",
+    "serviceable": false,
+    "valid": false
+  }
+}

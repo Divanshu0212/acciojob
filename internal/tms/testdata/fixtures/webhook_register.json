@@ -1,0 +1,14 @@
+{
+  "name": "webhook_register",
+  "kind": "webhook",
+  "method": "POST",
+  "path": "/v1/webhooks",
+  "request_body": {
+    "url": "https://example.com/webhooks/tms"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "url": "https://example.com/webhooks/tms"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "tenant_create",
+  "kind": "tenant",
+  "method": "POST",
+  "path": "/v1/sandbox/tenants",
+  "request_body": {
+    "name": "probe-1797879139"
+  },
+  "status": 201,
+  "attempts": 1,
+  "body": {
+    "api_key": "REDACTED",
+    "ndr_events": 2000,
+    "tenant_id": "tbf3e64b9"
+  }
+}

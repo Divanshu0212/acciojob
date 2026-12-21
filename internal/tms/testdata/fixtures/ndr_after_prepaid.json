@@ -1,0 +1,45 @@
+{
+  "name": "ndr_after_prepaid",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?awb=DLVBF3E100003",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "data": [
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "46, Indiranagar 2nd Stage",
+          "pincode": "110014"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-21T02:42:14.943Z",
+        "awb": "DLVBF3E100003",
+        "brand": "Sugar Cosmetics",
+        "cod_amount": 999,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Wireless earbuds",
+            "qty": 1,
+            "sku": "SKU6152"
+          }
+        ],
+        "ndr_id": "NDRBF3E00004",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "status": "open"
+      }
+    ],
+    "next_page": null,
+    "page": 1,
+    "per_page": 1,
+    "total": 1
+  }
+}

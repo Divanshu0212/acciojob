@@ -1,0 +1,296 @@
+{
+  "name": "ndr_list_open_last",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?status=open\u0026page=200\u0026per_page=10",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "data": [
+      {
+        "address": {
+          "city": "Pune",
+          "line1": "179, Anna Salai",
+          "pincode": "411090"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-17T14:37:44.536Z",
+        "awb": "DLVBF3E101990",
+        "brand": "Lenskart Lite",
+        "cod_amount": 699,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "en"
+        },
+        "items": [
+          {
+            "name": "Face wash",
+            "qty": 1,
+            "sku": "SKU9480"
+          }
+        ],
+        "ndr_id": "NDRBF3E01991",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "327, Gandhi Nagar",
+          "pincode": "110053"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-18T22:55:15.975Z",
+        "awb": "DLVBF3E101991",
+        "brand": "Snitch",
+        "cod_amount": 1499,
+        "courier_remark": "Customer says not ordered",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Wireless earbuds",
+            "qty": 1,
+            "sku": "SKU5838"
+          }
+        ],
+        "ndr_id": "NDRBF3E01992",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_REFUSED"
+      },
+      {
+        "address": {
+          "city": "Patna",
+          "line1": "57, Civil Lines",
+          "pincode": "800066"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-16T19:15:30.613Z",
+        "awb": "DLVBF3E101992",
+        "brand": "The Souled Store",
+        "cod_amount": 949,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU8744"
+          }
+        ],
+        "ndr_id": "NDRBF3E01993",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "247, Gandhi Nagar",
+          "pincode": "110019"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-18T12:37:21.887Z",
+        "awb": "DLVBF3E101993",
+        "brand": "Snitch",
+        "cod_amount": 649,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Face wash",
+            "qty": 1,
+            "sku": "SKU2006"
+          }
+        ],
+        "ndr_id": "NDRBF3E01994",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Pune",
+          "line1": "100, Indiranagar 2nd Stage",
+          "pincode": "411069"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-20T23:47:51.843Z",
+        "awb": "DLVBF3E101994",
+        "brand": "Wakefit",
+        "cod_amount": 299,
+        "courier_remark": "Pincode mismatch",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Pillow",
+            "qty": 1,
+            "sku": "SKU1298"
+          }
+        ],
+        "ndr_id": "NDRBF3E01995",
+        "payment_mode": "COD",
+        "reason_code": "ADDRESS_ISSUE"
+      },
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "259, Station Road",
+          "pincode": "400030"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-17T02:52:38.769Z",
+        "awb": "DLVBF3E101995",
+        "brand": "Lenskart Lite",
+        "cod_amount": 1349,
+        "courier_remark": "Customer asked to come later",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Cotton T-shirt",
+            "qty": 1,
+            "sku": "SKU9186"
+          }
+        ],
+        "ndr_id": "NDRBF3E01996",
+        "payment_mode": "COD",
+        "reason_code": "FUTURE_DELIVERY_REQUESTED"
+      },
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "207, Station Road",
+          "pincode": "400074"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-19T07:40:39.058Z",
+        "awb": "DLVBF3E101996",
+        "brand": "Plum",
+        "cod_amount": 999,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Wireless earbuds",
+            "qty": 1,
+            "sku": "SKU6377"
+          }
+        ],
+        "ndr_id": "NDRBF3E01997",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Jaipur",
+          "line1": "236, Sector 12",
+          "pincode": "302076"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-17T04:50:30.727Z",
+        "awb": "DLVBF3E101997",
+        "brand": "boAt",
+        "cod_amount": 899,
+        "courier_remark": "Pincode mismatch",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Lipstick",
+            "qty": 1,
+            "sku": "SKU5888"
+          }
+        ],
+        "ndr_id": "NDRBF3E01998",
+        "payment_mode": "COD",
+        "reason_code": "ADDRESS_ISSUE"
+      },
+      {
+        "address": {
+          "city": "Lucknow",
+          "line1": "49, Sector 12",
+          "pincode": "226020"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-20T17:02:13.926Z",
+        "awb": "DLVBF3E101998",
+        "brand": "boAt",
+        "cod_amount": 1249,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Face wash",
+            "qty": 1,
+            "sku": "SKU5485"
+          }
+        ],
+        "ndr_id": "NDRBF3E01999",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "354, Indiranagar 2nd Stage",
+          "pincode": "400052"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-17T23:45:22.676Z",
+        "awb": "DLVBF3E101999",
+        "brand": "Snitch",
+        "cod_amount": 799,
+        "courier_remark": "Customer says not ordered",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU2382"
+          }
+        ],
+        "ndr_id": "NDRBF3E02000",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_REFUSED"
+      }
+    ],
+    "next_page": null,
+    "page": 200,
+    "per_page": 10,
+    "total": 2000
+  }
+}

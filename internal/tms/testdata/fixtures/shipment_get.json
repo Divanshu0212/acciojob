@@ -1,0 +1,29 @@
+{
+  "name": "shipment_get",
+  "kind": "shipment",
+  "method": "GET",
+  "path": "/v1/shipments/DLVBF3E100000",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Mumbai",
+      "line1": "108, Civil Lines",
+      "pincode": "400013"
+    },
+    "awb": "DLVBF3E100000",
+    "brand": "Wakefit",
+    "cod_amount": 399,
+    "next_attempt": null,
+    "opted_out": false,
+    "payment_mode": "COD",
+    "status": "NDR",
+    "timeline": [
+      {
+        "at": "2026-12-18T11:18:32.849Z",
+        "detail": "CUSTOMER_NOT_REACHABLE",
+        "event": "DELIVERY_FAILED"
+      }
+    ]
+  }
+}

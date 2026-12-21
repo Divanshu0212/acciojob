@@ -1,0 +1,45 @@
+{
+  "name": "ndr_after_address",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?awb=DLVBF3E100002",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "data": [
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "247, Sector 12",
+          "pincode": "400012"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-19T01:12:30.496Z",
+        "awb": "DLVBF3E100002",
+        "brand": "boAt",
+        "cod_amount": 649,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Trimmer",
+            "qty": 1,
+            "sku": "SKU9087"
+          }
+        ],
+        "ndr_id": "NDRBF3E00003",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "status": "open"
+      }
+    ],
+    "next_page": null,
+    "page": 1,
+    "per_page": 1,
+    "total": 1
+  }
+}

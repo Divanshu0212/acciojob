@@ -1,0 +1,42 @@
+{
+  "name": "shipment_after_rto_reattempt",
+  "kind": "shipment",
+  "method": "GET",
+  "path": "/v1/shipments/DLVBF3E100004",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Bengaluru",
+      "line1": "218, Gandhi Nagar",
+      "pincode": "560076"
+    },
+    "awb": "DLVBF3E100004",
+    "brand": "Mamaearth",
+    "cod_amount": 999,
+    "next_attempt": {
+      "date": "2026-12-23",
+      "slot": "afternoon"
+    },
+    "opted_out": false,
+    "payment_mode": "COD",
+    "status": "REATTEMPT_SCHEDULED",
+    "timeline": [
+      {
+        "at": "2026-12-19T18:07:06.955Z",
+        "detail": "CUSTOMER_NOT_REACHABLE",
+        "event": "DELIVERY_FAILED"
+      },
+      {
+        "at": "2026-12-21T18:53:52.213Z",
+        "detail": "ndr-agent:probe-rto",
+        "event": "RTO_CONFIRMED"
+      },
+      {
+        "at": "2026-12-21T18:53:55.223Z",
+        "detail": "2026-12-23 afternoon: ndr-agent:probe-rar",
+        "event": "REATTEMPT_SCHEDULED"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "reattempt_after_rto",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100004/reattempt",
+  "idempotency_key": "probe-1797879181-rar",
+  "request_body": {
+    "date": "2026-12-23",
+    "note": "ndr-agent:probe-rar",
+    "slot": "afternoon"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Bengaluru",
+      "line1": "218, Gandhi Nagar",
+      "pincode": "560076"
+    },
+    "awb": "DLVBF3E100004",
+    "next_attempt": {
+      "date": "2026-12-23",
+      "slot": "afternoon"
+    },
+    "opted_out": false,
+    "payment_link": null,
+    "payment_mode": "COD",
+    "status": "REATTEMPT_SCHEDULED"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "no_auth_401",
+  "kind": "error",
+  "method": "GET",
+  "path": "/v1/ndr?status=open\u0026page=1\u0026per_page=1",
+  "status": 401,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "UNAUTHORIZED",
+      "message": "Missing or invalid API key"
+    }
+  }
+}

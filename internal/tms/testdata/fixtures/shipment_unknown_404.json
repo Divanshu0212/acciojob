@@ -1,0 +1,14 @@
+{
+  "name": "shipment_unknown_404",
+  "kind": "error",
+  "method": "GET",
+  "path": "/v1/shipments/DLVNOPE000000",
+  "status": 404,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "No such shipment"
+    }
+  }
+}

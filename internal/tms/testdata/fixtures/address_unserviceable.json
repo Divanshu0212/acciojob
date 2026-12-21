@@ -1,0 +1,21 @@
+{
+  "name": "address_unserviceable",
+  "kind": "error",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100002/address",
+  "idempotency_key": "probe-1797879181-au",
+  "request_body": {
+    "city": "Mumbai",
+    "landmark": "Near temple",
+    "line1": "12 MG Road",
+    "pincode": "999999"
+  },
+  "status": 422,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "NOT_SERVICEABLE",
+      "message": "We do not deliver to this pincode"
+    }
+  }
+}

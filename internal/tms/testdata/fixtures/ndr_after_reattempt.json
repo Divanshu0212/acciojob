@@ -1,0 +1,45 @@
+{
+  "name": "ndr_after_reattempt",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?awb=DLVBF3E100001",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "data": [
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "332, Gandhi Nagar",
+          "pincode": "110033"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-18T10:49:18.353Z",
+        "awb": "DLVBF3E100001",
+        "brand": "Plum",
+        "cod_amount": 749,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU1376"
+          }
+        ],
+        "ndr_id": "NDRBF3E00002",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "status": "closed"
+      }
+    ],
+    "next_page": null,
+    "page": 1,
+    "per_page": 1,
+    "total": 1
+  }
+}

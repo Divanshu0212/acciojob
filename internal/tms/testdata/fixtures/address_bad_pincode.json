@@ -1,0 +1,21 @@
+{
+  "name": "address_bad_pincode",
+  "kind": "error",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100002/address",
+  "idempotency_key": "probe-1797879181-ab",
+  "request_body": {
+    "city": "Mumbai",
+    "landmark": "Near temple",
+    "line1": "12 MG Road",
+    "pincode": "40002"
+  },
+  "status": 422,
+  "attempts": 1,
+  "body": {
+    "error": {
+      "code": "BAD_PINCODE",
+      "message": "pincode must be 6 digits"
+    }
+  }
+}

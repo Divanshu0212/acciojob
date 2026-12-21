@@ -1,0 +1,30 @@
+{
+  "name": "reattempt_key_same_body",
+  "kind": "write",
+  "method": "POST",
+  "path": "/v1/shipments/DLVBF3E100001/reattempt",
+  "idempotency_key": "probe-1797879181-r1",
+  "request_body": {
+    "date": "2026-12-23",
+    "note": "ndr-agent:probe-1",
+    "slot": "morning"
+  },
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "address": {
+      "city": "Delhi",
+      "line1": "332, Gandhi Nagar",
+      "pincode": "110033"
+    },
+    "awb": "DLVBF3E100001",
+    "next_attempt": {
+      "date": "2026-12-23",
+      "slot": "morning"
+    },
+    "opted_out": false,
+    "payment_link": null,
+    "payment_mode": "COD",
+    "status": "REATTEMPT_SCHEDULED"
+  }
+}

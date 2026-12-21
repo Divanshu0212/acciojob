@@ -1,0 +1,296 @@
+{
+  "name": "ndr_list_open_p1",
+  "kind": "ndr_page",
+  "method": "GET",
+  "path": "/v1/ndr?status=open\u0026page=1\u0026per_page=10",
+  "status": 200,
+  "attempts": 1,
+  "body": {
+    "data": [
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "108, Civil Lines",
+          "pincode": "400013"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-18T11:18:32.849Z",
+        "awb": "DLVBF3E100000",
+        "brand": "Wakefit",
+        "cod_amount": 399,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU8413"
+          }
+        ],
+        "ndr_id": "NDRBF3E00001",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "332, Gandhi Nagar",
+          "pincode": "110033"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-18T10:49:18.353Z",
+        "awb": "DLVBF3E100001",
+        "brand": "Plum",
+        "cod_amount": 749,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU1376"
+          }
+        ],
+        "ndr_id": "NDRBF3E00002",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Mumbai",
+          "line1": "247, Sector 12",
+          "pincode": "400012"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-19T01:12:30.496Z",
+        "awb": "DLVBF3E100002",
+        "brand": "boAt",
+        "cod_amount": 649,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Trimmer",
+            "qty": 1,
+            "sku": "SKU9087"
+          }
+        ],
+        "ndr_id": "NDRBF3E00003",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Delhi",
+          "line1": "46, Indiranagar 2nd Stage",
+          "pincode": "110014"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-21T02:42:14.943Z",
+        "awb": "DLVBF3E100003",
+        "brand": "Sugar Cosmetics",
+        "cod_amount": 999,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Wireless earbuds",
+            "qty": 1,
+            "sku": "SKU6152"
+          }
+        ],
+        "ndr_id": "NDRBF3E00004",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Bengaluru",
+          "line1": "218, Gandhi Nagar",
+          "pincode": "560076"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-19T18:07:06.955Z",
+        "awb": "DLVBF3E100004",
+        "brand": "Mamaearth",
+        "cod_amount": 999,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Pillow",
+            "qty": 1,
+            "sku": "SKU7208"
+          }
+        ],
+        "ndr_id": "NDRBF3E00005",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Jaipur",
+          "line1": "242, Anna Salai",
+          "pincode": "302018"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-20T02:37:42.054Z",
+        "awb": "DLVBF3E100005",
+        "brand": "Bewakoof",
+        "cod_amount": 549,
+        "courier_remark": "Customer did not have cash",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Trimmer",
+            "qty": 1,
+            "sku": "SKU5969"
+          }
+        ],
+        "ndr_id": "NDRBF3E00006",
+        "payment_mode": "COD",
+        "reason_code": "COD_NOT_READY"
+      },
+      {
+        "address": {
+          "city": "Pune",
+          "line1": "364, Indiranagar 2nd Stage",
+          "pincode": "411083"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-19T12:32:29.484Z",
+        "awb": "DLVBF3E100006",
+        "brand": "Lenskart Lite",
+        "cod_amount": 649,
+        "courier_remark": "Refused at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": null
+        },
+        "items": [
+          {
+            "name": "Wireless earbuds",
+            "qty": 1,
+            "sku": "SKU8027"
+          }
+        ],
+        "ndr_id": "NDRBF3E00007",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_REFUSED"
+      },
+      {
+        "address": {
+          "city": "Coimbatore",
+          "line1": "36, Gandhi Nagar",
+          "pincode": "641080"
+        },
+        "attempt_no": 2,
+        "attempted_at": "2026-12-19T13:40:18.454Z",
+        "awb": "DLVBF3E100007",
+        "brand": "Lenskart Lite",
+        "cod_amount": 1649,
+        "courier_remark": "Customer asked to come later",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "ta"
+        },
+        "items": [
+          {
+            "name": "Kurta",
+            "qty": 1,
+            "sku": "SKU4291"
+          }
+        ],
+        "ndr_id": "NDRBF3E00008",
+        "payment_mode": "COD",
+        "reason_code": "FUTURE_DELIVERY_REQUESTED"
+      },
+      {
+        "address": {
+          "city": "Pune",
+          "line1": "65, Sector 12",
+          "pincode": "411047"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-21T14:12:47.863Z",
+        "awb": "DLVBF3E100008",
+        "brand": "Bombay Shaving Co",
+        "cod_amount": 1149,
+        "courier_remark": "Phone switched off, no answer at door",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "en"
+        },
+        "items": [
+          {
+            "name": "Cotton T-shirt",
+            "qty": 1,
+            "sku": "SKU8258"
+          }
+        ],
+        "ndr_id": "NDRBF3E00009",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_NOT_REACHABLE"
+      },
+      {
+        "address": {
+          "city": "Lucknow",
+          "line1": "316, Station Road",
+          "pincode": "226087"
+        },
+        "attempt_no": 1,
+        "attempted_at": "2026-12-18T11:31:22.219Z",
+        "awb": "DLVBF3E100009",
+        "brand": "boAt",
+        "cod_amount": 349,
+        "courier_remark": "Customer says not ordered",
+        "customer": {
+          "name": "Test Customer",
+          "phone": "9000000000",
+          "preferred_language": "hi"
+        },
+        "items": [
+          {
+            "name": "Face wash",
+            "qty": 1,
+            "sku": "SKU7074"
+          }
+        ],
+        "ndr_id": "NDRBF3E00010",
+        "payment_mode": "COD",
+        "reason_code": "CUSTOMER_REFUSED"
+      }
+    ],
+    "next_page": 2,
+    "page": 1,
+    "per_page": 10,
+    "total": 2000
+  }
+}
