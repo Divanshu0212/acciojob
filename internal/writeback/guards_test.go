@@ -179,3 +179,25 @@ func TestMatches(t *testing.T) {
 		assert.False(t, writeback.Matches(in, wrongAWB), "%T wrong AWB", tc.p)
 	}
 }
+
+func TestGuardBaseline(t *testing.T) {
+	g := func(p writeback.Payload, b *tms.Shipment) error {
+		in := baseIntent(p)
+		return writeback.Guard(context.Background(), writeback.GuardState{Intent: in, ConfirmedHash: writeback.ConfirmHash(p), Baseline: b})
+	}
+	addr := writeback.AddressPayload{Line1: "x", City: "y", Pincode: "411001"}
+	rto := &tms.Shipment{AWB: "AWB1", Status: tms.StatusRTOConfirmed}
+	oo := &tms.Shipment{AWB: "AWB1", Status: tms.StatusNDR, OptedOut: true}
+	clean := &tms.Shipment{AWB: "AWB1", Status: tms.StatusNDR}
+	for _, p := range []writeback.Payload{reattempt(goodDate, "morning"), addr, writeback.PrepaidPayload{}} {
+		assert.ErrorIs(t, g(p, rto), writeback.ErrTerminal, "%T after outside RTO", p)
+		err := g(p, oo)
+		assert.ErrorIs(t, err, writeback.ErrTerminal, "%T after outside opt-out", p)
+		assert.ErrorIs(t, err, writeback.ErrSuppressed)
+		assert.NoError(t, g(p, clean))
+		assert.NoError(t, g(p, nil), "no baseline: no check")
+	}
+	assert.NoError(t, g(writeback.OptOutPayload{}, rto), "STOP always allowed")
+	assert.NoError(t, g(writeback.OptOutPayload{}, oo))
+	assert.NoError(t, g(writeback.RTOPayload{}, rto), "RTO replay on an RTO'd shipment is not blocked here")
+}

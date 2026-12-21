@@ -188,8 +188,15 @@ type ExecOpts struct {
 	ConfirmedHash string
 	Policy        Policy
 	// Baseline: a shipment read taken BEFORE this intent was first sent,
-	// if the caller has one (no read is spent for it). Enables the
-	// read-back fallback when the TMS drops the note tag.
+	// if the caller has one (no read is spent for it). It is used twice:
+	//   - Guard: if it shows RTO_CONFIRMED or opted_out (done OUTSIDE our
+	//     system, e.g. by ops in the TMS console), a reattempt / address /
+	//     prepaid write is refused with ErrTerminal before anything is
+	//     recorded or sent (the TMS itself would accept a reattempt after RTO).
+	//   - read-back fallback when the TMS drops the note tag.
+	// The engine should pass the shipment it read at conversation start,
+	// refreshed when that is cheap (e.g. already fetched this turn), so an
+	// out-of-band RTO is caught. nil skips both.
 	Baseline *tms.Shipment
 	// Actor for timeline events (default "agent").
 	Actor string
@@ -263,7 +270,7 @@ func (l *Ledger) record(ctx context.Context, in Intent, opts ExecOpts) (row stor
 		if err != nil {
 			return err
 		}
-		if err := Guard(ctx, GuardState{Intent: in, ConfirmedHash: opts.ConfirmedHash, Prior: prior, Suppressed: sup, Policy: opts.Policy}); err != nil {
+		if err := Guard(ctx, GuardState{Intent: in, ConfirmedHash: opts.ConfirmedHash, Prior: prior, Suppressed: sup, Policy: opts.Policy, Baseline: opts.Baseline}); err != nil {
 			return err
 		}
 		row, created, err = store.InsertWriteIfAbsent(ctx, tx, store.NewTMSWrite{
@@ -380,6 +387,11 @@ func (l *Ledger) drive(ctx context.Context, row store.TMSWrite, in Intent, lane 
 		sends++
 
 		sctx, cancel := context.WithDeadline(ctx, deadline)
+		// No client-side same-key re-send after an outcome that may have
+		// applied: the client returns ErrAmbiguous at once and the next
+		// round reads back first (§5.2 step 5). A same-key re-send is only
+		// safe if the TMS honours the key, which a lossy TMS may not.
+		sctx = tms.WithAmbiguousWriteRetry(sctx, false)
 		wr, err := send(sctx, client, lane, in, tag, wireKey(row.IdempotencyKey, row.KeyGeneration))
 		cancel()
 

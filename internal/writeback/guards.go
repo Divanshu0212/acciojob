@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/Divanshu0212/acciojob/internal/store"
+	"github.com/Divanshu0212/acciojob/internal/tms"
 )
 
 // Guard errors. Match with errors.Is. A guard error means nothing was
@@ -92,6 +93,10 @@ type GuardState struct {
 	// Suppressed: the local suppression list matches this AWB/phone.
 	Suppressed bool
 	Policy     Policy
+	// Baseline is the caller's latest shipment read (ExecOpts.Baseline), if
+	// any. It catches terminal states reached outside our system: an RTO
+	// confirmed or an opt-out done directly on the TMS.
+	Baseline *tms.Shipment
 }
 
 // Guard applies the local write policy (§5.2 step 1). nil means the write
@@ -125,6 +130,14 @@ func Guard(ctx context.Context, st GuardState) error {
 	if in.Action == ActionOptOut {
 		return nil // STOP must always reach the TMS
 	}
+	if b := st.Baseline; b != nil && blockedByTerminal(in.Action) {
+		if b.OptedOut {
+			return fmt.Errorf("%w: %w (opted out on the TMS)", ErrTerminal, ErrSuppressed)
+		}
+		if b.Status == tms.StatusRTOConfirmed {
+			return fmt.Errorf("%w: shipment is RTO_CONFIRMED on the TMS", ErrTerminal)
+		}
+	}
 	if st.Suppressed {
 		return ErrSuppressed
 	}
@@ -156,6 +169,12 @@ func Guard(ctx context.Context, st GuardState) error {
 		}
 	}
 	return nil
+}
+
+// blockedByTerminal: actions that make no sense once the shipment is going
+// back to origin or the customer opted out.
+func blockedByTerminal(a Action) bool {
+	return a == ActionReattempt || a == ActionAddressUpdate || a == ActionPrepaid
 }
 
 // checkConfirmed holds the intent-local checks (also applied on replay).

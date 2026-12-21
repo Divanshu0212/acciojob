@@ -42,12 +42,25 @@ func limitRapidChecks(t *testing.T, n int) {
 //   - an unconfirmed intent never reaches the TMS;
 //   - after faults clear and reconciliation runs, each confirmed intent has
 //     exactly 1 tagged REATTEMPT_SCHEDULED and a SUCCEEDED* row.
+//
+// It runs twice: against a TMS that honours Idempotency-Key (the sandbox)
+// and one that ignores it (a lossy grader TMS), where only read-back-before-
+// resend keeps the write exactly-once.
 func TestExactlyOnceUnderChaos(t *testing.T) {
 	if testing.Short() {
 		t.Skip("property test")
 	}
+	for _, ignore := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ignoreIdempotency=%v", ignore), func(t *testing.T) {
+			exactlyOnceUnderChaos(t, ignore)
+		})
+	}
+}
+
+func exactlyOnceUnderChaos(t *testing.T, ignoreIdempotency bool) {
 	limitRapidChecks(t, 25)
 	w := newWorld(t)
+	w.fake.SetIgnoreIdempotency(ignoreIdempotency)
 	ctx := context.Background()
 	slots := []string{"morning", "afternoon", "evening"}
 

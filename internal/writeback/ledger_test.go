@@ -132,7 +132,10 @@ func TestFiveHundredThenSuccess(t *testing.T) {
 
 	res, err := e.ledger.Execute(context.Background(), in, confirmed(in, 5*time.Second))
 	require.NoError(t, err)
-	assert.Equal(t, writeback.StatusSucceeded, res.Status)
+	// A 500 may or may not have applied: the ledger reads back (not found)
+	// and only then re-sends, so the outcome is "reconciled".
+	assert.Equal(t, writeback.StatusSucceededReconciled, res.Status)
+	assert.Equal(t, 2, res.Attempts)
 	assert.Equal(t, 1, w.fake.CountEvents(in.AWB, tms.EventReattemptScheduled))
 }
 
@@ -450,4 +453,94 @@ func TestBaselineFallbackWhenNoteDropped(t *testing.T) {
 	assert.False(t, writeback.FoundInShipment(in, sh), "another intent's tag is not ours")
 	b, _ := json.Marshal(writeback.BaselineOf(tms.Shipment{Timeline: sh.Timeline[:1]}))
 	assert.Contains(t, string(b), "reattempt_count")
+}
+
+// Key regression: the TMS loses the response to a write that succeeded AND
+// does not honour the Idempotency-Key. A client-side same-key re-send would
+// schedule a second reattempt; the ledger must read back first instead.
+func TestLostResponseKeyIgnoringTMSExactlyOnce(t *testing.T) {
+	w := newWorld(t)
+	w.fake.SetIgnoreIdempotency(true)
+	for i, mode := range []tmsfake.LostMode{tmsfake.LostHijack, tmsfake.Lost504} {
+		t.Run(map[tmsfake.LostMode]string{tmsfake.LostHijack: "hijack", tmsfake.Lost504: "504"}[mode], func(t *testing.T) {
+			// maxAttempts 3: the client WOULD re-send in its default mode.
+			e := w.newTenant(t, envOpt{maxAttempts: 3})
+			in := e.intent(t, i, reattempt(goodDate, "morning"))
+			w.fake.Chaos().Set(tmsfake.Faults{LostMode: mode})
+			defer w.fake.Chaos().Set(tmsfake.Faults{})
+			w.fake.Chaos().Enqueue(tmsfake.FaultLost)
+			before := w.fake.Chaos().Stats().Requests
+
+			res, err := e.ledger.Execute(context.Background(), in, confirmed(in, 5*time.Second))
+			require.NoError(t, err)
+			assert.Equal(t, writeback.StatusSucceededReconciled, res.Status)
+			assert.Equal(t, 1, res.Attempts, "found by read-back, never re-sent")
+			assert.Equal(t, 1, w.fake.CountEvents(in.AWB, tms.EventReattemptScheduled))
+			assert.Equal(t, 1, w.taggedReattempts(in.AWB, in.NoteTag()))
+			assert.Equal(t, before+2, w.fake.Chaos().Stats().Requests, "one POST, one read-back GET")
+		})
+	}
+	t.Run("500 then resend after read-back", func(t *testing.T) {
+		e := w.newTenant(t, envOpt{maxAttempts: 3})
+		in := e.intent(t, 2, reattempt(goodDate, "evening"))
+		w.fake.Chaos().Enqueue(tmsfake.Fault500)
+		res, err := e.ledger.Execute(context.Background(), in, confirmed(in, 5*time.Second))
+		require.NoError(t, err)
+		assert.True(t, res.Status.Succeeded())
+		assert.Equal(t, 1, w.fake.CountEvents(in.AWB, tms.EventReattemptScheduled))
+	})
+}
+
+// An RTO (or opt-out) done outside our system, visible only in the
+// shipment the engine read, blocks reattempt / address / prepaid.
+func TestBaselineTerminalGuard(t *testing.T) {
+	w := newWorld(t)
+	e := w.newTenant(t, envOpt{})
+	ctx := context.Background()
+
+	check := func(t *testing.T, i int, outside func(awb string), want ...error) {
+		t.Helper()
+		for j, p := range []writeback.Payload{reattempt(goodDate, "morning"),
+			writeback.AddressPayload{Line1: "12 MG Road", City: "Pune", Pincode: "411001"}, writeback.PrepaidPayload{}} {
+			in := e.intent(t, i, p)
+			if j == 0 {
+				outside(in.AWB)
+			}
+			sh, err := e.client.GetShipment(ctx, tms.P1, in.AWB)
+			require.NoError(t, err)
+			before := len(w.fake.Timeline(in.AWB))
+			opts := confirmed(in, 5*time.Second)
+			opts.Baseline = &sh
+			_, err = e.ledger.Execute(ctx, in, opts)
+			for _, target := range want {
+				assert.ErrorIs(t, err, target, "%T", p)
+			}
+			assert.Len(t, w.fake.Timeline(in.AWB), before, "nothing sent")
+			rows, err := store.ListWritesByAWB(ctx, w.pool, e.tenantID, in.AWB)
+			require.NoError(t, err)
+			assert.Empty(t, rows, "nothing recorded")
+		}
+	}
+	t.Run("rto outside", func(t *testing.T) {
+		check(t, 0, func(awb string) {
+			_, err := e.client.ConfirmRTO(ctx, tms.P1, awb, tms.RTOReq{Reason: "ops console"}, "outside-rto")
+			require.NoError(t, err)
+		}, writeback.ErrTerminal)
+	})
+	t.Run("opt-out outside", func(t *testing.T) {
+		check(t, 1, func(awb string) {
+			_, err := e.client.OptOut(ctx, tms.P1, awb, "outside-oo")
+			require.NoError(t, err)
+		}, writeback.ErrTerminal, writeback.ErrSuppressed)
+	})
+	t.Run("clean baseline allows", func(t *testing.T) {
+		in := e.intent(t, 2, reattempt(goodDate, "morning"))
+		sh, err := e.client.GetShipment(ctx, tms.P1, in.AWB)
+		require.NoError(t, err)
+		opts := confirmed(in, 5*time.Second)
+		opts.Baseline = &sh
+		res, err := e.ledger.Execute(ctx, in, opts)
+		require.NoError(t, err)
+		assert.Equal(t, writeback.StatusSucceeded, res.Status)
+	})
 }
