@@ -20,10 +20,21 @@ import (
 	"time"
 	_ "time/tzdata" // Asia/Kolkata on distroless images
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Divanshu0212/acciojob/internal/agent/engine"
+	"github.com/Divanshu0212/acciojob/internal/brands"
+	"github.com/Divanshu0212/acciojob/internal/channels"
+	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/config"
 	"github.com/Divanshu0212/acciojob/internal/db"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
 	"github.com/Divanshu0212/acciojob/internal/logging"
+	"github.com/Divanshu0212/acciojob/internal/safety"
+	"github.com/Divanshu0212/acciojob/internal/store"
+	"github.com/Divanshu0212/acciojob/internal/tenants"
+	"github.com/Divanshu0212/acciojob/internal/tms"
+	"github.com/Divanshu0212/acciojob/internal/writeback"
 	"github.com/Divanshu0212/acciojob/web"
 )
 
@@ -43,8 +54,7 @@ func run() error {
 		return err
 	}
 
-	// TODO(safety): pass the PII masker from internal/safety instead of nil.
-	log, err := logging.New(os.Stdout, cfg.LogLevel, nil)
+	log, err := logging.New(os.Stdout, cfg.LogLevel, safety.LogMasker())
 	if err != nil {
 		return err
 	}
@@ -71,14 +81,22 @@ func run() error {
 	shutdownCtx, beginShutdown := context.WithCancel(context.Background())
 	defer beginShutdown()
 
-	// Feature wiring goes here: build the store, TMS registry, engine and
-	// River client, then append their httpapi modules.
+	// Feature wiring: store, TMS registry, ledger, gateway, engine, eval hooks.
+	app, err := wire(ctx, cfg, pool, log)
+	if err != nil {
+		return err
+	}
+	defer app.close()
+	go app.background(shutdownCtx)
+
 	deps := httpapi.Deps{
 		Logger:   log,
 		DB:       pool,
 		Static:   web.Dist(),
 		Shutdown: shutdownCtx,
-		Modules:  []httpapi.Module{},
+		Modules: []httpapi.Module{
+			&httpapi.EvalModule{Enabled: cfg.EvalHooks, Engine: app.engine, Store: app.store, Logger: log},
+		},
 	}
 
 	srv := &http.Server{
@@ -120,6 +138,92 @@ func run() error {
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// app holds the long-lived components.
+type app struct {
+	store    *store.Store
+	registry *tms.Registry
+	recorder *store.CallRecorder
+	ledger   *writeback.Ledger
+	broker   *channels.Broker
+	engine   *engine.Engine
+	brands   *brands.Service
+	tenants  *tenants.Service
+	log      *slog.Logger
+}
+
+func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) (*app, error) {
+	clk := clock.Real{}
+	st := store.New(pool)
+	tenantSvc, err := tenants.New(st, cfg.AppSecret, clk)
+	if err != nil {
+		return nil, err
+	}
+	brandSvc, err := brands.NewService(st, clk)
+	if err != nil {
+		return nil, err
+	}
+	if n, err := brandSvc.Seed(ctx); err != nil {
+		return nil, fmt.Errorf("seed brands: %w", err)
+	} else if n > 0 {
+		log.Info("brand configs seeded", "count", n)
+	}
+	recorder := store.NewCallRecorder(pool, "", "", store.CallRecorderConfig{Logger: log})
+	registry := tms.NewRegistry(cfg.TMSBaseURL, tms.WithRPM(cfg.TMSRPM), tms.WithObserver(recorder))
+	ledger := writeback.New(st, writeback.RegistryClients(registry), writeback.Config{
+		Clock: clk, Logger: log, DefaultDeadline: cfg.TurnDeadline, KeyResolver: tenantSvc.APIKey,
+	})
+	broker := channels.NewBroker(0)
+	gateway := channels.NewGateway(st, broker, clk, engine.KillFunc(st, brandSvc), log)
+	eng, err := engine.New(engine.Config{
+		Store:   st,
+		Clients: func(apiKey string) engine.TMSClient { return registry.Get(apiKey) },
+		Ledger:  ledger, Gateway: gateway, Broker: broker, Brands: brandSvc, Tenants: tenantSvc,
+		Clock: clk, Logger: log, LLMMode: cfg.LLMMode, Secret: cfg.AppSecret,
+		TurnDeadline: cfg.TurnDeadline, ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay,
+		ContactWindow: cfg.ContactWindow,
+		// Fallback: wired to internal/llm by the orchestrator; nil = rules only.
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &app{store: st, registry: registry, recorder: recorder, ledger: ledger, broker: broker, engine: eng,
+		brands: brandSvc, tenants: tenantSvc, log: log}, nil
+}
+
+func (a *app) close() {
+	a.registry.Close()
+	a.recorder.Close()
+}
+
+// background drives timers and reconciliation until the jobs worker
+// (River) replaces it: DueSweep every 30s, ReconcilePending every 60s.
+func (a *app) background(ctx context.Context) {
+	sweep := time.NewTicker(30 * time.Second)
+	reconcile := time.NewTicker(60 * time.Second)
+	defer sweep.Stop()
+	defer reconcile.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-sweep.C:
+			if n, err := a.engine.DueSweep(ctx, now); err != nil {
+				a.log.Warn("due sweep", "timers", n, "err", err)
+			}
+		case <-reconcile.C:
+			done, err := a.ledger.ReconcilePending(ctx, 50)
+			if err != nil {
+				a.log.Warn("reconcile pending", "err", err)
+			}
+			if len(done) > 0 {
+				if err := a.engine.HandleReconciled(ctx, done); err != nil {
+					a.log.Warn("handle reconciled", "err", err)
+				}
+			}
+		}
+	}
 }
 
 // healthcheck probes the local /healthz; used by the distroless image, which
