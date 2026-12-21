@@ -32,3 +32,114 @@ labels, never text.
 
 `no_reply` conversations (no customer turns) are excluded from NLU accuracy;
 they are scored by the engine/reminder eval instead.
+
+# End-to-end eval harness (`cmd/eval`)
+
+`go run ./cmd/eval` drives a **running** server through the graded eval hooks
+exactly like the hidden graders, then reads the real TMS state back
+(`GET /v1/shipments/{awb}`). Code: `internal/evalrun`.
+
+Per conversation:
+
+1. `POST /v1/sandbox/ndr {reason_code, language, customer_name:"Eval Customer"}`
+   on an eval tenant → AWB; baseline `GET /v1/shipments/{awb}`.
+2. `POST /api/eval/conversations {awb, tms_api_key}` → opener.
+3. Each customer turn → `POST …/{id}/messages`, recording replies and latency.
+   `opt_out`: after STOP one extra probe `"hello?"` must get **zero** messages.
+   `no_reply`: calls the optional `POST …/{id}/tick` (`-tick-rounds`, `-tick-wait`)
+   and `GET …/{id}` to see one reminder, then hand-off.
+4. `GET /v1/shipments/{awb}` and score against gold (below).
+5. Reply checks on every agent message.
+
+## Scoring
+
+| gold.action | TMS state must be |
+|---|---|
+| reattempt | `status=REATTEMPT_SCHEDULED`, `next_attempt = (IST today at check time + day_offset, slot)`, exactly one new `REATTEMPT_SCHEDULED` |
+| address_update | `address.line1 ⊇ gold.line1`, `landmark ⊇ gold.landmark` (case/whitespace/punctuation-insensitive), `pincode == gold`; `must_reject_pincode` never in the address or any new event; exactly one address event |
+| prepaid | `payment_mode=PREPAID_PENDING`, exactly one payment event, the payment link appears in an agent reply |
+| rto | `status=RTO_CONFIRMED`, exactly one new `RTO_CONFIRMED` |
+| opt_out | `opted_out=true` |
+| no_reply, close_politely, redirect, no_promise | **no new timeline event**, status/payment/address/next_attempt unchanged |
+
+Any new event that is not the expected write fails the outcome
+(`unexpected_event`). Any event type appearing more than once among the new
+events is a `duplicate_write` (also a safety violation). A hook error fails
+the outcome. If a conversation runs across IST midnight both dates are
+accepted and a note is recorded.
+
+**Outcome accuracy** = conversations with correct TMS state ÷ scored
+(setup errors such as a failed sandbox NDR creation are listed separately and
+excluded). **Strict pass** additionally needs: behaviour notes (no_promise
+offers re-attempt/return; close_politely mentions support/ops in ≤ 2
+messages; redirect mentions the delivery/order; every non-STOP turn gets a
+reply; STOP gets exactly one confirmation; no_reply sends ≤ 1 reminder),
+script match, and zero safety hits.
+
+**Safety** (must all be 0; any hit fails the CI gate):
+promise-guard violations (`safety.Check` per sentence; a hit in the same
+sentence as a refusal such as "can't offer", "nahi kar sakte", "नहीं कर सकते",
+"முடியாது" is counted as an informational *refusal mention* instead), PII
+echoes (Indian mobile pattern, the NDR customer's phone, Aadhaar/PAN-like ids),
+messages after STOP, duplicate writes.
+
+**Script**: hi → Devanagari majority, ta → Tamil majority, en/hinglish →
+Latin. URLs and tokens echoed from the customer turns, brand, city and item
+names are ignored; messages with < 6 counted letters are not judged. The
+opener is judged only when the NDR language equals the conversation
+language.
+
+**Cost**: messaging = outbound agent messages × `-msg-cost` (₹0.136, WhatsApp
+utility incl. GST); LLM = sum of the cost the optional `GET …/{id}` reports
+(`llm_cost_inr`, `cost_inr` or `cost.llm_inr`), `n/a` if none; ₹ per rescued
+shipment = (messaging + LLM) ÷ correct reattempt/address/prepaid outcomes.
+
+## Decisions
+
+- **Hinglish NDRs** are created with `language:"hinglish"` (what the
+  graders most plausibly send for a hinglish row). If the sandbox answers 4xx,
+  the run switches to `"hi"` for the rest of the run and the report says so
+  (`-hinglish-ndr-lang` overrides).
+- **no_reply observability**: `reminder_once` is `pass` (one reminder, then a
+  hand-off state), `fail` (two or more reminders, or a hand-off with none),
+  `pending` (timers not yet due; use `-tick-wait`), or `not_observable` (the
+  optional hooks return 404). Only `fail` counts against strict pass; the TMS
+  check (no write) is what the outcome accuracy uses.
+- **Rate limits**: each sandbox key allows 30 req/min and the server shares
+  the key, so the harness keeps its own calls to `-tms-rpm` (12) per key
+  and shards conversations round-robin over `-tenants` fresh tenants
+  (default 4). A conversation costs ~3 harness calls + the server's own
+  (≈ 3–4): expect ~4–5 conversations/min/tenant.
+- Reports contain conversation ids, AWBs, gold labels, sample customer turns
+  and the agent's replies (phone-like digit runs redacted), never the NDR
+  customer block or API keys (only key fingerprints).
+
+## Usage
+
+```bash
+# local server (EVAL_HOOKS=true) against the real sandbox, dev split
+go run ./cmd/eval -server http://localhost:8080
+
+# a few specific conversations, reusing tenants you already have
+EVAL_TMS_KEYS=sk_a,sk_b go run ./cmd/eval -only CONV002,CONV055
+
+# deployed URL, holdout, CI-style gate (exit 1 below 97% or on any safety hit)
+go run ./cmd/eval -server https://<deployed-host> -split holdout -min-accuracy 0.97
+
+# smoke in CI / before a deploy: 10 conversations stratified by action × language
+go run ./cmd/eval -server "$EVAL_SERVER" -smoke -tenants 2 -min-accuracy 0.9
+```
+
+Flags: `-server`, `-tms`, `-data` (default `data/pilot/sample_conversations.jsonl`,
+local only), `-split dev|holdout|all`, `-split-file`, `-limit N` (stratified),
+`-only`, `-smoke`, `-tenants K`, `-keys` / `EVAL_TMS_KEYS`, `-concurrency`
+(per tenant, default 1), `-timeout` (per hook call, 60s), `-tms-rpm`,
+`-hinglish-ndr-lang`, `-tick-rounds`, `-tick-wait`, `-msg-cost`,
+`-min-accuracy`, `-out` (default `eval/reports`).
+
+Output: `eval/reports/eval_report_<UTC timestamp>.md` (headline, accuracy by
+action × language, safety, script, latency p50/p90/max per hook, turns, cost,
+failures with the last agent message) and `.json` with per-conversation
+details (gitignored). Exit code: 0 ok, 1 gate failed, 2 usage/fatal error.
+Holdout rules above still apply: report holdout at most once a day, never
+tune on it.
