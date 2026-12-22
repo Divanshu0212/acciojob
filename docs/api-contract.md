@@ -65,13 +65,25 @@ The console shows a chat link per conversation: `/c/{conversation_id}?t={token}`
 Auth: `POST /api/ops/login {username, password}` sets an HttpOnly session cookie; `POST /api/ops/logout`; `GET /api/ops/me` → `{username, role: "ops" | "lead"}`. Users come from env `OPS_USERS="ritu:lead:pass,fatima:ops:pass"`. All other `/api/ops/*` routes return 401 without a session.
 
 ```ts
+// One row of the live queue: a conversation, or (with `queue` set) an NDR nobody has contacted yet.
 interface ConversationSummary {
-  id: string; awb: string; brand: string; reason_code: ReasonCode; courier_remark: string;
+  id: string;                // conversation id; the NDR event id while `queue` is set
+  ndr_event_id: string;      // a conversation replaces the waiting row whose id this is
+  view: "waiting" | "scheduled" | "in_progress" | "needs_human" | "done";   // every row is in exactly one
+  awb: string; brand: string; reason_code: ReasonCode; courier_remark: string;
   language: Lang; state: ConvState; owner: Owner; outcome: Outcome | null;
-  cod_amount: number; attempt_no: number; priority: number; flags: Flag[];
+  cod_amount: number; attempt_no: number; flags: Flag[];
+  priority: number;          // ₹ at risk = cod_inr × rescue_odds × attempt_weight
+  priority_factors?: { cod_inr: number; rescue_odds: number; attempt_weight: number };
   attempted_at: string; opened_at: string | null; last_message_at: string | null;
   last_message_preview: string | null; sla_due_at: string | null; resolved_at: string | null;
-  chat_url: string;
+  chat_url: string;          // "" while `queue` is set
+  queue?: {                  // only on rows without a conversation (state QUEUED)
+    contact_at: string;      // earliest first message: now, or the next opening of the contact window
+    source: string; ghost_signals: string[]; language_known: boolean;
+    starting: boolean;       // a start was requested and is pending
+    start_failed: boolean;   // automatic starts gave up; a person can retry
+  };
 }
 
 interface Write {
@@ -84,7 +96,7 @@ interface Write {
 interface TraceStep {           // Decision Trace, one per customer turn
   message_id: string; at: string;
   masked_text: string;
-  rules: { intents: string[]; date?: string; slot?: string; address?: Record<string,string>; reasons: string[] };
+  rules: { intents: string[]; date?: string; slot?: string; address?: Record<string,string>; reasons: string[]; confident?: boolean };
   llm?: { provider: string; model: string; json: Record<string, unknown>; confidence: number; latency_ms: number; cost_inr: number };
   validation: { check: string; ok: boolean; detail?: string }[];
   decision: string;             // ASK | CONFIRM | WRITE | CLOSE | REDIRECT | REFUSE_PROMISE | HANDOFF
@@ -95,8 +107,13 @@ interface TraceStep {           // Decision Trace, one per customer turn
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/ops/conversations?state=&reason=&language=&brand=&flag=&outcome=&q=&cursor=&limit=` | | `{items: ConversationSummary[], next_cursor: string \| null, total: number}` |
-| GET | `/api/ops/conversations/{id}` | | `{conversation: ConversationSummary & {customer_name, phone_masked, address, items}, messages: Message[], timeline: TimelineEvent[], tms_timeline: {at, event, detail}[], writes: Write[], trace: TraceStep[], handoff: {summary, suggested_reply} \| null}` |
+| GET | `/api/ops/conversations?view=&state=&reason=&language=&brand=&flag=&outcome=&resolved_from=&q=&sort=&cursor=&limit=` | | `{items: ConversationSummary[], next_cursor: string \| null, total: number}`; `sort` = `priority` (default) \| `sla` \| `oldest` \| `recent` |
+| GET | `/api/ops/queue?reason=&language=&brand=&q=` | | `QueueStatus`: rows per view for these filters, and what the NDR intake is doing |
+| POST | `/api/ops/queue/{ndr_event_id}/start` | `{outside_window?}` | `ConversationSummary` of the new (or already open) conversation. 409 `closed_in_tms` \| `opted_out` \| `not_found` \| `start_failed` \| `not_waiting` \| `outside_contact_window`; 503 `tms_unavailable`; 404 `intake_off` |
+| POST | `/api/ops/queue/start` | `{ids}` or `{n}` (1 to 50), `outside_window?` | 202 `{accepted: string[], starts_per_min}` (lead only); runs in the background, in order, within the start budget |
+| GET | `/api/ops/conversations/{id}` | | `{conversation: ConversationSummary & {customer_name, phone_masked, address, items}, messages: Message[], timeline: TimelineEvent[], writes: Write[], trace: TraceStep[]}`: our own data only, never waits for the TMS or an LLM |
+| GET | `/api/ops/conversations/{id}/tms-timeline` | | `{entries: {at, event, detail}[], read_at: string \| null, stale: boolean}` (`stale`: the TMS did not answer, entries are from `read_at`; null = never read) |
+| GET | `/api/ops/conversations/{id}/handoff` | | `{handoff: {summary, suggested_reply, source: "record" \| "llm"} \| null}`; three lines, null unless a person has or should take the conversation |
 | POST | `/api/ops/conversations/{id}/takeover` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/handback` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/reply` | `{text}` | `Message` |
@@ -111,7 +128,7 @@ interface TraceStep {           // Decision Trace, one per customer turn
 | GET | `/api/ops/insights` | | see below |
 | GET | `/api/ops/brands` · `/api/ops/brands/{brand}` | | `BrandConfig[]` / `BrandConfig` |
 | PUT | `/api/ops/brands/{brand}` | `BrandConfig` | `BrandConfig` (lead only) |
-| GET | `/api/ops/settings` | | `{agent_enabled, killed_brands: string[], chaos: Chaos, eval_hooks: boolean, llm: {mode, provider, model}, reminder_delay_s, handoff_delay_s}` |
+| GET | `/api/ops/settings` | | `{agent_enabled, killed_brands: string[], chaos: Chaos, eval_hooks: boolean, llm: {mode, provider, model}, reminder_delay_s, handoff_delay_s, rto_cost_inr, msg_cost_inr}` |
 | POST | `/api/ops/settings/kill-switch` | `{brand?: string, enabled: boolean}` | settings (lead only) |
 | POST | `/api/ops/settings/chaos` | `Chaos` | settings (lead only) |
 | POST | `/api/ops/tick` | `{}` | `{fired: number}` (run due reminders/handoffs now; demo helper) |
@@ -119,6 +136,15 @@ interface TraceStep {           // Decision Trace, one per customer turn
 | GET | `/api/ops/stream` | | SSE, see below |
 
 ```ts
+// GET /api/ops/queue
+interface QueueStatus {
+  counts: { waiting: number; scheduled: number; in_progress: number; needs_human: number; done: number; not_contacted_cod_inr: number };
+  starting: number;                       // requested starts still pending
+  skipped: Record<string, number>;        // left the queue without a message: closed_in_tms, opted_out, not_found
+  intake: { enabled: boolean; autostart: boolean; starts_per_min: number };
+  window: { open: boolean; hours: string; opens_at: string } | null;   // contact hours (IST); null when intake is off
+}
+
 interface Kpis {
   contacted: number; replied: number; reply_rate: number; resolved: number;
   rescued: number; rescued_pct: number; rto_confirmed: number;
@@ -135,7 +161,7 @@ interface Breakdown { key: string; contacted: number; resolved: number; rescued:
 
 interface Chaos { enabled: boolean; p500: number; p_lost_response: number; p429: number; latency_ms: number }
 // GET /api/ops/resilience
-{ keys: { key_fp: string; tokens: number; waiting: {p0: number; p1: number; p2: number}; paused_until: string | null; breaker: "closed" | "open" | "half-open" }[],
+{ keys: { key_fp: string; tokens: number; burst: number; rpm: number; waiting: {p0: number; p1: number; p2: number}; paused_until: string | null; breaker: "closed" | "open" | "half-open" }[],
   calls: { total: number; by_status: Record<string, number>; retries: number },
   writes: { succeeded: number; reconciled: number; pending: number; rejected: number; duplicates_prevented: number },
   recent: { at: string; method: string; path: string; status: number; attempt: number; latency_ms: number }[],
@@ -148,15 +174,16 @@ interface Chaos { enabled: boolean; p500: number; p_lost_response: number; p429:
                  errors: number; last_error_code: string }[] } }  // "429" | "503" | "transport" | ""
 
 // GET /api/ops/insights
-{ ghost: { by_hour: {hour: number; ndrs: number; disputed: number}[]; by_pincode: {pincode: string; city: string; ndrs: number; night_share: number; disputed: number}[] },
+// finding: one sentence computed from the data. Rates are disputed ÷ replied: only a customer who wrote back can dispute.
+{ ghost: { finding: string; by_hour: {hour: number; ndrs: number; replied: number; disputed: number}[]; by_pincode: {pincode: string; city: string; ndrs: number; night_share: number; replied: number; disputed: number}[] },
   address_hotspots: { pincode: string; city: string; address_ndrs: number; landmark_needed: number }[],
-  recommendations: { title: string; detail: string; impact_inr?: number }[] }
+  recommendations: { title: string; detail: string; impact_inr?: number; shipments?: number }[] }   // impact = shipments × RTO_COST_INR
 
 interface BrandConfig {
   brand: string; tone: "warm" | "crisp" | "formal"; languages: Lang[];
   allowed_actions: ("reattempt" | "address_update" | "prepaid" | "rto")[];
   autonomy: "auto" | "approve_writes" | "draft_only";
-  reminder_delay_s: number; handoff_delay_s: number;
+  reminder_delay_s: number; handoff_delay_s: number;   // 0 = use the default (settings)
   quiet_hours: { start: string; end: string };
   max_amendments: number; escalate_if_cod_above: number | null;
   ops_contact: string; forbidden_phrases: string[]; agent_enabled: boolean;
@@ -168,6 +195,7 @@ interface BrandConfig {
 | event | data |
 |---|---|
 | `conversation.updated` | `ConversationSummary` |
+| `queue.updated` | `{added: ConversationSummary[], starting: string[], stopped: {id, reason, removed}[]}`: NDRs that joined the queue, starts now pending, and starts that ended without a conversation (`removed`: the NDR left the queue) |
 | `message.created` | `{conversation_id, message: Message}` |
 | `timeline.appended` | `{conversation_id, event: TimelineEvent}` |
 | `metrics.tick` | `Kpis` (every 10s) |

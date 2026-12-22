@@ -33,11 +33,11 @@ Mock data lives in each browser tab: a message sent in the chat tab does not sho
 |---|---|
 | `/c/:id?t=` | Customer chat (WhatsApp look). Chips are quick replies, the payment card opens in a new tab, optimistic bubbles with ticks, typing indicator, SSE. The incoming-call screen uses the Web Speech API (Chrome) |
 | `/login` | Ops login (HttpOnly cookie set by the backend) |
-| `/ops` | Queue: live KPI strip, filters, saved views, virtualized table, SLA countdown, row flash on SSE updates |
+| `/ops` | Queue: tabs with live counts (waiting, scheduled, in progress, needs human, done), why each row ranks where it does, Start per row and "Start top N" (lead), filters, server-side order and paging, SLA countdown; cards on phones |
 | `/ops/c/:id` | Workbench: transcript, Timeline (merged with TMS, drift highlighted), Decision Trace, Outcome & Writes, takeover, quick actions, handoff card, approve, call |
 | `/ops/metrics` | KPIs, funnel, TTR histogram, breakdowns, cost meter vs the ₹10 target |
 | `/ops/resilience` | Token gauges, lane depths, breaker, calls by status, write counters, duplicate writes prevented, recent calls, Chaos panel (lead only) |
-| `/ops/insights` | Ghost-attempt heatmap and chart, pincode table, address hotspots, recommendations |
+| `/ops/insights` | Computed finding on disputed attempts, heatmap and chart by hour, pincode table, address hotspots, recommendations |
 | `/ops/brands` | BrandConfig editor with the autonomy dial (lead only edits) |
 | `/ops/settings` | Global kill switch with a confirm step on the page, per-brand kill switches, eval hooks, LLM, "Fire due reminders now" |
 | `/ops/privacy/:id` | Raw vs masked LLM payloads, PII canary (lead only) |
@@ -54,7 +54,8 @@ src/
   components/ ui/* (shadcn-style on Radix) · Layout · badges · KpiStrip · charts
   lib/        dates.ts (IST window, Sunday rule) · speech.ts (TTS/STT) · labels · utils
   pages/chat  ChatPage · ChatView · PayCard · CallScreen · i18n
-  pages/ops   one file per page, conversation/* for the workbench tabs and dialogs
+  pages/ops   one file per page, queue/* for the queue's cells, start bar and texts,
+              conversation/* for the workbench tabs and dialogs
   test/       cache, chips/pay card, reschedule dates, mock API smoke, route smoke
 ```
 
@@ -62,13 +63,15 @@ Theme: light/dark follows `prefers-color-scheme`. Fonts: Noto Sans, Noto Sans De
 
 ## Contract notes (frontend assumptions)
 
-- `outcome=rescued` is used as a list filter alias for `reattempt|address_update|prepaid`. The "Rescued today" view also filters `resolved_at` to today (IST) on the client.
+- `outcome=rescued` is used as a list filter alias for `reattempt|address_update|prepaid`. The "Rescued today" view adds `resolved_from` = today (IST).
 - `state=` may be a comma-separated list.
 - `Write.status` values the UI styles: `SUCCEEDED`, `SUCCEEDED_RECONCILED`, `PENDING`, `REJECTED`, plus `AWAITING_APPROVAL` for `approve_writes` brands (the Approve button appears on that status).
 - Chat POST `{messages}` holds agent replies only. The customer's own message comes back over SSE `message` (`direction:"in"`) and replaces the optimistic bubble with the same text. Everything is deduplicated by `id`.
 - SSE: the backend should send `id:` lines. If the connection is closed for good, the client reconnects with `?last_event_id=` (a new EventSource cannot set headers).
 - Privacy: `llm_calls[].raw_prompt` is an optional extension. Without it, the page shows the raw customer messages next to the masked prompts.
-- Drift (`detectDrift` in `TimelineTab.tsx`): a written outcome expects its TMS event as the latest meaningful one: reattempt → `REATTEMPT_SCHEDULED`, prepaid → `PAYMENT_LINK_SENT`, rto → `RTO_CONFIRMED`. Any other later event, or no event at all, is flagged (`NDR`, `OUT_FOR_DELIVERY`, `PICKED_UP`, `IN_TRANSIT` are neutral). Address updates and opt-outs are not checked here: they are verified from shipment state (`address`, `opted_out`) on the backend.
+- Rows move live: `queue.updated` adds waiting NDRs in their sorted place, and a `conversation.updated` whose `ndr_event_id` matches a waiting row replaces it (`src/api/cache.ts`). `sortKey` there mirrors the server's order.
+- Decision Trace checks (`src/lib/trace.ts`): `ok: false` from a guard (promise refused, opt-out respected, ...) reads as handled; only failed validation or writes read as failed, and so does any check name the page does not know.
+- Drift (`detectDrift` in `TimelineTab.tsx`) is judged only on a TMS answer newer than our write: a written outcome expects its TMS event as the latest meaningful one: reattempt → `REATTEMPT_SCHEDULED`, prepaid → `PAYMENT_LINK_SENT`, rto → `RTO_CONFIRMED`. Any other later event, or no event at all, is flagged (`NDR`, `OUT_FOR_DELIVERY`, `PICKED_UP`, `IN_TRANSIT` are neutral). Address updates and opt-outs are not checked here: they are verified from shipment state (`address`, `opted_out`) on the backend.
 - Speech languages: `hi → hi-IN`, `ta → ta-IN`, `en/hinglish/tanglish → en-IN`, so that Roman text comes back for the rules NLU.
 
 ## Demo screenshot checklist
@@ -77,7 +80,7 @@ Theme: light/dark follows `prefers-color-scheme`. Fonts: Noto Sans, Noto Sans De
 2. Tamil chat (`/c/c-1002`) asking again after a 5-digit pincode.
 3. COD chat with the payment-link card (find a resolved COD_NOT_READY row).
 4. Incoming-call screen with Accept/Decline, then live captions.
-5. Queue: KPI strip, the "Needs human" view, flag icons, a red SLA countdown, a row flashing on a live update.
+5. Queue: KPI strip, the "Needs human" tab, Start on a waiting row, flag icons, a red SLA countdown, a row flashing on a live update.
 6. Workbench `c-1001`: Decision Trace with the LLM step open (validation ✓/✗, TMS calls with idempotency keys).
 7. Outcome & Writes: a `SUCCEEDED_RECONCILED` write with 2 attempts.
 8. Timeline drift banner (`c-1008`).
