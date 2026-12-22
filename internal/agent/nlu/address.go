@@ -88,7 +88,7 @@ func (lx *lexicon) extractAddress(s string, toks []Token, when whenTokens, reaso
 		}
 	}
 
-	if landmarkPronouns[Normalize(strings.ToLower(b.landmark))] {
+	if landmarkPronouns[Normalize(strings.ToLower(b.landmark))] || lx.namesNoPlace(b.landmark) {
 		b.landmark = ""
 	}
 	a := &AddressExpr{Landmark: b.landmark, CityMention: b.city}
@@ -122,6 +122,42 @@ func (lx *lexicon) extractAddress(s string, toks []Token, when whenTokens, reaso
 // point at no place.
 var landmarkPronouns = setOf("that", "this", "it", "uske", "usse", "iske", "isse", "उसके", "उससे", "इसके", "इससे",
 	"adhuku", "adhukku", "athuku", "athukku", "idhuku", "idhukku", "அதுக்கு", "அதற்கு", "இதுக்கு", "இதற்கு")
+
+// notPlace reports whether t belongs to a sentence about a place rather than
+// to the name of one: a negator, or a word such as "know" or "same".
+func (lx *lexicon) notPlace(t *Token) bool {
+	return lx.inSet(tsNotPlace, t) || lx.inSet(tsNegPre, t) || lx.inSet(tsNegPost, t)
+}
+
+// namesNoPlace: every word next to the landmark cue is such a word ("nothing
+// nearby", "லேண்ட்மார்க் எதுவும் இல்லை").
+func (lx *lexicon) namesNoPlace(landmark string) bool {
+	toks := Tokenize(landmark)
+	for i := range toks {
+		if !lx.notPlace(&toks[i]) {
+			return false
+		}
+	}
+	return len(toks) > 0
+}
+
+// bareLandmark: the whole message can be the landmark that was asked for
+// ("Ration shop"). A question or a sentence ("I don't know", "same address")
+// is not one.
+func (lx *lexicon) bareLandmark(n string, toks []Token) bool {
+	if len(toks) == 0 || len(toks) > maxBareLandmarkTokens || hasASCIIDigit(n) || lx.isQuestion(n, toks) {
+		return false
+	}
+	for i := range toks {
+		if lx.notPlace(&toks[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// maxBareLandmarkTokens bounds a message taken whole as the landmark.
+const maxBareLandmarkTokens = 8
 
 // pinCueBefore reports whether a pincode cue word precedes byte offset at,
 // skipping filler such as "is", "hai", ":".

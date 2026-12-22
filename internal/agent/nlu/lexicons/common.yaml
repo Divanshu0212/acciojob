@@ -77,6 +77,14 @@ tokens:
           धन्यवाद, शुक्रिया, dhanyavaad, shukriya, நன்றி, nandri, ஆகும், தான், dhaan, thaan, india,
           tamil, nadu, maharashtra, karnataka, telangana, rajasthan, bihar, uttar, pradesh, up,
           tn, mh, state, city, sorry, bhai, bhaiya, மன்னிக்கவும், sorry, new, naya, updated, full]
+  # Words of a sentence about a place, not of its name: "I don't know", "same
+  # address", "wait". An answer that holds one is not the landmark asked for.
+  not_place: [i, im, me, we, you, know, sure, idea, wait, thanks, thank, check, same, complete, later, busy, call,
+              nothing, none, anything, something, send, sending, tell, give,
+              mujhe, hum, malum, maloom, ruko, rukiye, wahi, kuch, koi, baad, bata, batata, batati, dhanyavaad, shukriya,
+              मुझे, मैं, हम, मालूम, रुकिए, रुको, वही, कुछ, कोई, बाद, धन्यवाद, शुक्रिया,
+              எனக்கு, நான், நாங்கள், தெரியாது, தெரியல, தெரியலை, தெரியவில்லை, எதுவும், ஒண்ணும், ஒன்றும், அதே, நன்றி,
+              enakku, naan, naanga, theriyadhu, theriyathu, theriyala, theriyalai, edhuvum, edhum, onnum, adhe, nandri, irunga]
   # Pincode cue words (also skipped when cutting the pincode out of a segment).
   pin_word: [pincode, pin, code, zip, postal, pinno, पिनकोड, पिन, कोड, பின்கோடு, பின், கோடு, அஞ்சல்,
              குறியீடு]

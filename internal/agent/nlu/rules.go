@@ -320,7 +320,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	}
 	// Expected landmark and a bare phrase: the whole message is the landmark.
 	if ctx.Expected == ExpectLandmark && (res.Address == nil || res.Address.Landmark == "") &&
-		len(ev.score) == 0 && !yes && !no && !stopHit && len(toks) > 0 && len(toks) <= 8 && !hasDigit {
+		len(ev.score) == 0 && !yes && !no && !stopHit && lx.bareLandmark(n, toks) {
 		lm := strings.Trim(n, addrTrim)
 		if res.Address == nil {
 			res.Address = &AddressExpr{}
