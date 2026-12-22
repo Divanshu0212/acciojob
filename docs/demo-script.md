@@ -45,7 +45,7 @@ If something is slow, skip the voice call and show the eval report instead (`eva
 
 ## 2. Role-play: "Your bot rescheduled a shipment to the wrong day"
 
-Prepare three real misreadings before the call. The customer gives a first and a second choice, and the rules take the last day named. An LLM may read these correctly, so prepare them with the LLM off (the default on Render). `mk` is from section 0:
+Prepare three real misreadings before the call. The customer gives a first and a second choice, and the rules take the last day named. An LLM may read these correctly, so prepare them where the LLM is off: Render → Environment → `LLM_MODE=off` → save and deploy, then switch it back after the call, or use a local server started with `LLM_MODE=off`. Settings in the console shows which mode is on. `mk` is from section 0:
 
 ```bash
 say() { curl -s -X POST $BASE/api/eval/conversations/$1/messages -H 'content-type: application/json' -d "{\"text\":\"$2\"}" | jq -r '.messages[].text'; }
