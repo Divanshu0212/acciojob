@@ -1,8 +1,9 @@
 import { format } from "date-fns";
-import { Check, Cpu, X } from "lucide-react";
+import { Check, CircleSlash, Cpu, ShieldCheck, X } from "lucide-react";
 import type { TraceStep } from "@/api/types";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
+import { checkTone, noLlmText, stepStatus, type CheckTone } from "@/lib/trace";
 import { cn, formatINR } from "@/lib/utils";
 import { scriptLang } from "@/pages/chat/i18n";
 
@@ -12,8 +13,15 @@ const DECISION_TONE: Record<string, string> = {
   WRITE: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   CLOSE: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300",
   REDIRECT: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300",
-  REFUSE_PROMISE: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  REFUSE_PROMISE: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
   HANDOFF: "bg-orange-500/20 text-orange-800 dark:text-orange-300",
+};
+
+const CHECK_ICON: Record<CheckTone, { icon: typeof Check; cls: string; label: string }> = {
+  passed: { icon: Check, cls: "text-emerald-600", label: "passed" },
+  handled: { icon: ShieldCheck, cls: "text-sky-600 dark:text-sky-400", label: "handled" },
+  skipped: { icon: CircleSlash, cls: "text-muted-foreground", label: "skipped" },
+  failed: { icon: X, cls: "text-red-600", label: "failed" },
 };
 
 function Section({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
@@ -34,7 +42,7 @@ export function TraceStepView({ step }: { step: TraceStep }) {
   const r = step.rules;
   return (
     <div className="flex flex-col gap-3">
-      <Section n={1} title="Masked text (what the models saw)">
+      <Section n={1} title="Masked text (all an LLM may see)">
         <p className="rounded-md bg-muted px-2 py-1.5 font-mono text-xs" lang={scriptLang(step.masked_text)}>
           {step.masked_text}
         </p>
@@ -77,23 +85,24 @@ export function TraceStepView({ step }: { step: TraceStep }) {
             <pre className="max-h-56 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px] leading-relaxed">{JSON.stringify(step.llm.json, null, 2)}</pre>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Rules were confident; no LLM call (₹0).</p>
+          <p className="text-xs text-muted-foreground">{noLlmText(step)}</p>
         )}
       </Section>
       <Section n={4} title="Validation">
         {step.validation.length ? (
           <ul className="flex flex-col gap-0.5 text-xs">
-            {step.validation.map((v, i) => (
-              <li key={i} className="flex items-start gap-1.5">
-                {v.ok ? (
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-label="passed" />
-                ) : (
-                  <X className="mt-0.5 size-3.5 shrink-0 text-red-600" aria-label="failed" />
-                )}
-                <span className="font-mono">{v.check}</span>
-                {v.detail ? <span className="text-muted-foreground">— {v.detail}</span> : null}
-              </li>
-            ))}
+            {step.validation.map((v, i) => {
+              const { icon: Icon, cls, label } = CHECK_ICON[checkTone(v)];
+              return (
+                <li key={i} className="flex items-start gap-1.5">
+                  <Icon className={cn("mt-0.5 size-3.5 shrink-0", cls)} aria-label={label} />
+                  <span>
+                    <span className="font-mono">{v.check}</span>
+                    {v.detail ? <span className="text-muted-foreground"> {v.detail}</span> : null}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-xs text-muted-foreground">No checks needed for this turn.</p>
@@ -146,7 +155,9 @@ export function TraceTab({ trace }: { trace: TraceStep[] }) {
   const lastValue = trace.at(-1)!.message_id;
   return (
     <Accordion type="multiple" defaultValue={[lastValue]} className="rounded-lg border border-border px-3">
-      {trace.map((s, i) => (
+      {trace.map((s, i) => {
+        const status = stepStatus(s.validation);
+        return (
         <AccordionItem key={s.message_id} value={s.message_id}>
           <AccordionTrigger>
             <span className="flex min-w-0 items-center gap-2">
@@ -154,7 +165,7 @@ export function TraceTab({ trace }: { trace: TraceStep[] }) {
               <span className="font-mono text-[11px] text-muted-foreground">{format(new Date(s.at), "HH:mm")}</span>
               <Badge className={DECISION_TONE[s.decision] ?? ""}>{s.decision}</Badge>
               {s.llm ? <Badge variant="default">LLM</Badge> : <Badge variant="muted">rules</Badge>}
-              {s.validation.some((v) => !v.ok) ? <Badge variant="danger">check failed</Badge> : null}
+              {status ? <Badge variant={status.tone === "failed" ? "danger" : "info"}>{status.label}</Badge> : null}
               <span className="truncate text-xs font-normal text-muted-foreground" lang={scriptLang(s.masked_text)}>
                 {s.masked_text}
               </span>
@@ -164,7 +175,8 @@ export function TraceTab({ trace }: { trace: TraceStep[] }) {
             <TraceStepView step={s} />
           </AccordionContent>
         </AccordionItem>
-      ))}
+        );
+      })}
     </Accordion>
   );
 }

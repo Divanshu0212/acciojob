@@ -5,6 +5,7 @@ const variants = {
   default: "bg-primary/15 text-primary",
   outline: "border border-border text-foreground",
   muted: "bg-muted text-muted-foreground",
+  info: "bg-sky-500/15 text-sky-800 dark:text-sky-300",
   success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   warning: "bg-amber-500/20 text-amber-800 dark:text-amber-300",
   danger: "bg-red-500/15 text-red-700 dark:text-red-300",
