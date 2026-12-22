@@ -217,9 +217,11 @@ func (t *turn) pipeline(text string) {
 	t.recordRules(in)
 
 	// 3. language follows the customer (replies in their language/script)
-	if l, ok := followable(in); ok && l != t.conv.Language && !keepLanguage(t.conv.Language, in, l) {
-		t.event(store.ActorSystem, "language.changed", map[string]any{"from": t.conv.Language, "to": l}, "")
-		t.conv.Language, t.conv.Script = l, scriptOf(replyLang(l))
+	if l, ok := followable(in); ok && (l == t.conv.Language || !keepLanguage(t.conv.Language, t.conv.LanguageLocked, in, l)) {
+		if l != t.conv.Language {
+			t.event(store.ActorSystem, "language.changed", map[string]any{"from": t.conv.Language, "to": l}, "")
+			t.conv.Language, t.conv.Script = l, scriptOf(replyLang(l))
+		}
 		t.conv.LanguageLocked = true
 	}
 

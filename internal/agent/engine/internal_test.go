@@ -10,7 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Divanshu0212/acciojob/internal/agent/datewin"
 	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
+	"github.com/Divanshu0212/acciojob/internal/agent/templates"
+	"github.com/Divanshu0212/acciojob/internal/clock"
 )
 
 func TestLangHelpers(t *testing.T) {
@@ -91,4 +94,39 @@ func TestProposalPayload(t *testing.T) {
 	back := decodeSlots(s.encode())
 	assert.Equal(t, s, back)
 	assert.Equal(t, "reattempt", back.lastWritten())
+}
+
+// Tapping a chip sends its label, so each label must read as what it offers,
+// in every language, and must not move the conversation to another language.
+func TestChipLabelsParseBack(t *testing.T) {
+	want := map[string]nlu.IntentName{"deliver": nlu.IntentWantIt, "return": nlu.IntentRefuseDontWant, "online": nlu.IntentSwitchPrepaid,
+		"cash": nlu.IntentCashLater, "yes": nlu.IntentConfirmYes, "human": nlu.IntentHuman}
+	for key := range chipText {
+		for _, lang := range templates.Languages {
+			c := chip(key, lang)
+			assert.Equal(t, chipText[key][lang], c.Value, "%s has its own %s chip", lang, key)
+			in := nlu.Parse(c.Value, nlu.Context{Expected: nlu.ExpectWantOrReturn, ReasonCode: nlu.ReasonRefused})
+			assert.Equal(t, want[key], in.Top(), "%s %s: %v", lang, c.Value, in.Reasons)
+			if l, ok := followable(in); ok && l != lang {
+				assert.True(t, keepLanguage(lang, true, in, l), "%s chip %q moves the conversation to %s", lang, c.Value, l)
+			}
+		}
+	}
+	for _, lang := range templates.Languages {
+		day := time.Date(2026, 12, 21, 0, 0, 0, 0, clock.IST)
+		var labels []string
+		for d := range 7 {
+			labels = append(labels, templates.FormatDate(day.AddDate(0, 0, d), lang))
+		}
+		for _, c := range slotChips(lang, datewin.Slots) {
+			labels = append(labels, c.Value, labels[2]+" "+c.Value)
+		}
+		for _, label := range labels {
+			in := nlu.Parse(label, nlu.Context{Expected: nlu.ExpectDateSlot, ReasonCode: nlu.ReasonNotReachable})
+			assert.Equal(t, nlu.IntentReschedule, in.Top(), "%s %q: %v", lang, label, in.Reasons)
+			if l, ok := followable(in); ok && l != lang {
+				assert.True(t, keepLanguage(lang, true, in, l), "%s chip %q moves the conversation to %s", lang, label, l)
+			}
+		}
+	}
 }

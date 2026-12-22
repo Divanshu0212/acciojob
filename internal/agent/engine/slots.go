@@ -224,17 +224,44 @@ func followable(in nlu.Result) (string, bool) {
 	if in.Language.Script == nlu.ScriptLatin && latinWords(in.Text) < 2 && in.Top() == nlu.IntentConfirmYes {
 		return "", false // "ok", "haan"-style one-word answers keep the language
 	}
+	if in.Top() == nlu.IntentConfirmYes && loanwordsOnly(in) {
+		return "", false // "ok thanks", "yes please"
+	}
 	if in.Language.Script == nlu.ScriptMixed && in.Top() == nlu.IntentConfirmYes && len(strings.Fields(in.Text)) <= 4 {
 		return "", false // "correct தான் 👍", "ok தான்": a mixed-script yes keeps the language
 	}
 	return string(in.Language.Code), true
 }
 
-// keepLanguage: a conversation in Tanglish does not switch to Hinglish on a
-// weak Roman-script reading (Tamil speakers get English replies, never
-// Hinglish).
-func keepLanguage(current string, in nlu.Result, next string) bool {
-	return current == string(nlu.LangTanglish) && next == string(nlu.LangHinglish) && in.Language.Confidence < 0.8
+// loanwordsOnly: the message reads as English only because of words people
+// also use when they write Tamil or Hindi ("tomorrow evening", an address).
+func loanwordsOnly(in nlu.Result) bool {
+	return in.Language.Code == nlu.LangEnglish && in.Language.Confidence == nlu.LoanwordsOnly
+}
+
+// romanised: Hindi or Tamil in Latin letters.
+func romanised(l string) bool {
+	return l == string(nlu.LangHinglish) || l == string(nlu.LangTanglish)
+}
+
+// romanisedMajority is the share of evidence that moves a conversation
+// between Hinglish and Tanglish: the two share words ("yaar", "na", "sari"),
+// and a customer does not change from Tamil to Hindi halfway.
+const romanisedMajority = 0.8
+
+// keepLanguage reports whether a message that reads as next leaves a
+// conversation in current. Only a language the customer has written
+// (written; not just the one on the order) gets the benefit of the doubt.
+func keepLanguage(current string, written bool, in nlu.Result, next string) bool {
+	switch {
+	case !written:
+		return false
+	case next == string(nlu.LangEnglish):
+		return loanwordsOnly(in)
+	case romanised(current) && romanised(next):
+		return in.Language.Confidence < romanisedMajority
+	}
+	return false
 }
 
 func latinWords(s string) int {

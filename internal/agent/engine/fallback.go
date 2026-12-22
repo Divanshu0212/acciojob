@@ -40,10 +40,7 @@ type FallbackInput struct {
 }
 
 // ReplyInput asks for a short steer-back reply (off-topic turns only).
-// Language is the customer's language as detected, including "tanglish":
-// templates fall back to English for Tanglish, but the LLM reply prompt
-// says "tanglish means Tamil in Roman letters", so free replies are written
-// in Romanized Tamil.
+// Language is the conversation language, the one the templates use too.
 type ReplyInput struct {
 	ConversationID string
 	ReasonCode     string

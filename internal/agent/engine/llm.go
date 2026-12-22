@@ -249,8 +249,8 @@ func (t *turn) combine(in, res nlu.Result, tl *TraceLLM) nlu.Result {
 
 // followLLMLanguage lets a used LLM reading settle the language of Latin
 // script text, where the rules guess between English, Hinglish and
-// Tanglish from a lexicon ("cricket match la yaaru jeichaanga" has no
-// lexicon word). Script-detected languages (Devanagari, Tamil) stay.
+// Tanglish from a lexicon and may know none of the words. Script-detected
+// languages (Devanagari, Tamil) stay.
 func (t *turn) followLLMLanguage(in, res nlu.Result) {
 	if in.Language.Script != nlu.ScriptLatin && in.Language.Code != nlu.LangUnknown {
 		return
@@ -262,6 +262,20 @@ func (t *turn) followLLMLanguage(in, res nlu.Result) {
 		return
 	}
 	if l == t.conv.Language || res.Language.Confidence < llm.ConfidentThreshold {
+		return
+	}
+	// The same doubts as for the rules reading (followable, keepLanguage):
+	// the model names a language for every message, also for "ok" or an
+	// address. It may add what the rules cannot see, not contradict them.
+	rules, written := string(in.Language.Code), t.conv.LanguageLocked
+	doubt := latinWords(in.Text) < 2
+	if l == string(nlu.LangEnglish) {
+		doubt = doubt || written && (in.Language.Code == nlu.LangUnknown || loanwordsOnly(in))
+	} else if l != rules { // Hinglish or Tanglish
+		doubt = doubt || romanised(rules) || written && romanised(t.conv.Language)
+	}
+	if doubt {
+		t.check("llm_language", false, fmt.Sprintf("llm reads %s: not enough to leave %s", l, t.conv.Language))
 		return
 	}
 	t.event(store.ActorSystem, "language.changed", map[string]any{"from": t.conv.Language, "to": l, "source": "llm"}, "")
@@ -332,9 +346,8 @@ func (t *turn) clarifyDisagreement() {
 	t.collect(nlu.ExpectDateSlot, DecisionAsk)
 }
 
-// replyLanguage is the language the LLM writes free replies in: the
-// customer's, including Tanglish (templates fall back to English for
-// Tanglish, but the reply prompt asks for Romanized Tamil).
+// replyLanguage is the language the LLM writes free replies in: the same as
+// the templates (lang).
 func (t *turn) replyLanguage() nlu.LangCode {
 	if l := replyLang(t.conv.Language); l != "" {
 		return nlu.LangCode(l)

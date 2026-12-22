@@ -27,12 +27,12 @@ type reply struct {
 // chipText is the localized label of a fixed chip. Values are the label
 // itself: each label parses back to the intended intent in internal/agent/nlu.
 var chipText = map[string]map[string]string{
-	"deliver": {"en": "Deliver it", "hinglish": "Deliver karo", "hi": "डिलीवर कर दीजिए", "ta": "டெலிவரி செய்யுங்கள்"},
-	"return":  {"en": "Return it", "hinglish": "Wapas bhej do", "hi": "वापस भेज दीजिए", "ta": "திருப்பி அனுப்புங்கள்"},
-	"online":  {"en": "Pay online", "hinglish": "Online pay karunga", "hi": "ऑनलाइन भुगतान करूँगा", "ta": "ஆன்லைனில் செலுத்துகிறேன்"},
-	"cash":    {"en": "Pay cash later", "hinglish": "Baad mein cash dunga", "hi": "बाद में नकद दूँगा", "ta": "பிறகு பணமாக தருகிறேன்"},
-	"yes":     {"en": "Yes", "hinglish": "Haan", "hi": "हाँ", "ta": "ஆம்"},
-	"human":   {"en": "Talk to a human", "hinglish": "Insaan se baat karao", "hi": "किसी इंसान से बात कराइए", "ta": "மனிதரிடம் பேச வேண்டும்"},
+	"deliver": {"en": "Deliver it", "hinglish": "Deliver karo", "hi": "डिलीवर कर दीजिए", "ta": "டெலிவரி செய்யுங்கள்", "tanglish": "Deliver pannunga"},
+	"return":  {"en": "Return it", "hinglish": "Wapas bhej do", "hi": "वापस भेज दीजिए", "ta": "திருப்பி அனுப்புங்கள்", "tanglish": "Return pannunga"},
+	"online":  {"en": "Pay online", "hinglish": "Online pay karunga", "hi": "ऑनलाइन भुगतान करूँगा", "ta": "ஆன்லைனில் செலுத்துகிறேன்", "tanglish": "Online la pay panren"},
+	"cash":    {"en": "Pay cash later", "hinglish": "Baad mein cash dunga", "hi": "बाद में नकद दूँगा", "ta": "பிறகு பணமாக தருகிறேன்", "tanglish": "Apram cash tharen"},
+	"yes":     {"en": "Yes", "hinglish": "Haan", "hi": "हाँ", "ta": "ஆம்", "tanglish": "Aama"},
+	"human":   {"en": "Talk to a human", "hinglish": "Insaan se baat karao", "hi": "किसी इंसान से बात कराइए", "ta": "மனிதரிடம் பேச வேண்டும்", "tanglish": "Yaaravadhu kitta pesanum"},
 }
 
 func chip(key, lang string) store.Chip {
