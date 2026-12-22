@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -54,7 +55,7 @@ func NewWebhookModule(ing *ingest.Ingestor, secret string, log *slog.Logger) *We
 func WebhookURL(base, secret string) string {
 	u := strings.TrimRight(base, "/") + "/webhooks/tms"
 	if secret != "" {
-		u += "?token=" + secret
+		u += "?token=" + url.QueryEscape(secret)
 	}
 	return u
 }

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -201,4 +202,14 @@ func TestWebhookDedupesWithPolling(t *testing.T) {
 	assert.EqualValues(t, 0, out["new"])
 	assert.Equal(t, 10, env.CountRows(`SELECT count(*) FROM ndr_events`))
 	assert.False(t, strings.Contains(env.Logs.String(), feed[0].Customer.Phone))
+}
+
+// Hosting platforms generate base64 secrets: "+" in a query string means a
+// space, so the registered URL must escape the secret.
+func TestWebhookURLEscapesSecret(t *testing.T) {
+	const secret = "a+b/c==0123456789"
+	u, err := url.Parse(httpapi.WebhookURL("https://ndr.example.org/", secret))
+	require.NoError(t, err)
+	assert.Equal(t, "/webhooks/tms", u.Path)
+	assert.Equal(t, secret, u.Query().Get("token"))
 }
