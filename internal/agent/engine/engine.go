@@ -213,6 +213,26 @@ type StartResult struct {
 	Messages     []store.Message
 }
 
+// startRetryPause separates the rounds of readNDR.
+const startRetryPause = 500 * time.Millisecond
+
+// readNDR reads the shipment's NDR and outlasts a TMS outage for as long as
+// ctx allows: without the NDR there is no conversation at all, so one more
+// round of retries is always worth more than an error.
+func (e *Engine) readNDR(ctx context.Context, c TMSClient, awb string) (tms.NDR, error) {
+	for {
+		n, err := c.GetNDRByAWB(ctx, tms.P0, awb)
+		if !errors.Is(err, tms.ErrTransient) && !errors.Is(err, tms.ErrRateLimited) {
+			return n, err
+		}
+		select {
+		case <-ctx.Done():
+			return n, err
+		case <-time.After(startRetryPause):
+		}
+	}
+}
+
 // Start fetches the NDR (lane P0), records it, opens a NEW conversation
 // and sends the opener. A shipment that is already RTO or opted out gets
 // no customer message.
@@ -247,7 +267,7 @@ func (e *Engine) Start(ctx context.Context, in StartInput) (StartResult, error) 
 	client := e.client(ten.APIKey, ten.ID)
 	tctx, tcancel := context.WithTimeout(ctx, e.cfg.TurnDeadline)
 	defer tcancel()
-	n, err := client.GetNDRByAWB(tctx, tms.P0, in.AWB)
+	n, err := e.readNDR(tctx, client, in.AWB)
 	if err != nil {
 		switch {
 		case errors.Is(err, tms.ErrUnauthorized):
