@@ -25,8 +25,9 @@ type temporalMention struct {
 type temporal struct {
 	date       *DateExpr
 	slot       *string
-	dates      int // distinct date values mentioned
-	slots      int // distinct slot values mentioned
+	mentions   []temporalMention // every date mention no negator cancels, in scan order
+	dates      int               // distinct date values mentioned
+	slots      int               // distinct slot values mentioned
 	slotMatch  bool
 	dateTokens map[int]bool
 	// negation (negation.go)
@@ -172,6 +173,7 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		kept = append(kept, m)
 	}
 	mentions = kept
+	out.mentions = kept
 	keptSlots := slots[:0:0]
 	for _, s := range slots {
 		if s.span.negated {
