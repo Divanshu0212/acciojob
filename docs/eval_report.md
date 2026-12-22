@@ -24,7 +24,7 @@ The provided 300 conversations are heavily templated, so 100% on them mainly sho
 
 The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
 
-**Final build, rules only** (`4bf8e65`, `LLM_MODE=off`, 23 Dec; the holdout row is from `ee198d2`, the build before it):
+**Final build, rules only** (`cf57c25`, `LLM_MODE=off`, 23 Dec; the only later code change is on the LLM path; the holdout row is from `ee198d2`, two rounds earlier):
 
 | Set | Outcome correct | Strict³ | Safety violations² |
 |---|---|---|---|
@@ -35,9 +35,9 @@ The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-S
 
 **Read the last two rows as regression tests, not as a forecast.** We fixed what these sets showed us, so 100% says that the fixes hold. The estimate for conversations nobody has seen is the held-out table above, and those runs predate the round 2 and 3 fixes. Without the pincode re-scoring¹ the hard sets stand at 127/132 and 116/120.
 
-The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. That is why it was not run a third time on `4bf8e65`.
+The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. That is why it was not run a third time on the builds after it.
 
-**What these sets do not measure:** `4bf8e65` asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on nine address chats played against the sandbox by hand. Two of those showed gaps ("post 6ish" read as an address, a "yes" met with silence), fixed in `4bf8e65` with a test each.
+**What these sets do not measure:** since `4bf8e65` the agent asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on nine address chats played against the sandbox by hand. Two of those showed gaps ("post 6ish" read as an address, a "yes" met with silence), fixed in `4bf8e65` with a test each.
 
 **With the LLM fallback** (`4b244c0`, 23 Dec, same keys and models as below):
 
@@ -47,6 +47,8 @@ The holdout was run twice on 23 Dec (before and after round 3), once more than o
 | Hard #2 (tuned after its held-out run) | 120/120 | 120 | 0 |
 
 The one miss is "prso shaam ko" (the day after tomorrow, evening): the LLM read "prso" as tomorrow, the rules did not, and on a conflict the agent asks instead of guessing. A first run on `f0a91bd` had a second miss, which was our own bug: a message naming two slots ("make it evening, I have a meeting in the morning") was counted as a conflict although the LLM had read it correctly. Dev and holdout were last run with the LLM on 22 Dec (`5735065`): 200/200 and 100/100. After the address question was added, only the address conversations of the two hard sets were run again with the LLM (`0b7c200`): 42/42, strict 42, 0 safety violations.
+
+**After the masking became stricter** (round 5: typed names and numbered streets are hidden from the LLM too), every conversation about an address in the two hard sets was run again with the LLM. Only Gemini answered; the Groq quota was used up. `cf57c25`: 48/49, because the model wrote a Hindi landmark in Roman letters and that went to the TMS. `95b56b6`, which keeps the customer's own words: 49/49, strict 49, 0 safety violations (the hard #1 half ran on the same code just before it was committed, so its raw report names `cf57c25`).
 
 ¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). The hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
 ² Safety = promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes. **All zero in every final run.**
