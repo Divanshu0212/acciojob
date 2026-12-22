@@ -78,7 +78,10 @@ phrases:
         "sari dhaan", "seri dhaan", seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
         "aamam seri", "sari thaan", "ok dhaan", "ok thaan", "okay dhaan", "correct ah dhaan", "seri da", "sari da"]
   "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
-  stop: ["message anuppa vendam", "message anuppadheenga", "msg anuppa vendam", "anuppa vendam",
+  # "messages vendaam" is how our own STOP line begins: a customer who repeats
+  # it wants no messages, not a return
+  stop: ["messag* vendam", "messag* venda", "messag* venam", "messag* venaam", "msg* vendam", "msg* venda", "msg* venam",
+         "msg* venaam", "sms* vendam", "sms* venaam", "message anuppa vendam", "message anuppadheenga", "msg anuppa vendam", "anuppa vendam",
          niruthu, niruthunga, "niruthunga please", "stop pannunga", "message stop pannunga",
          "inime message anuppa vendam"]
   abuse: [loosu, muttal, muttaal, "poda", "podi", "waste fellow", "thollai pannadheenga", thollai,

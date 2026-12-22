@@ -128,3 +128,18 @@ func TestLoanwordsAreWeakEvidenceOfEnglish(t *testing.T) {
 		assert.Greater(t, got.Confidence, LoanwordsOnly, s)
 	}
 }
+
+// Our STOP line begins with "Messages vendaam": a customer who repeats it
+// asks for silence, not for a return of the order.
+func TestTanglishNoMessagesIsAnOptOut(t *testing.T) {
+	for _, s := range []string{"messages vendaam", "Message vendam.", "inime message venaam pls", "sms vendaam", "STOP pannunga"} {
+		r := Parse(s, Context{Expected: ExpectWantOrReturn, ReasonCode: ReasonRefused})
+		assert.Equal(t, IntentStop, r.Top(), "%q: %v", s, r.Reasons)
+		assert.True(t, r.Flags.Stop, s)
+	}
+	for _, s := range []string{"order vendaam", "vendaam", "enakku indha order vendaam"} {
+		r := Parse(s, Context{Expected: ExpectWantOrReturn, ReasonCode: ReasonRefused})
+		assert.Equal(t, IntentRefuseDontWant, r.Top(), "%q: %v", s, r.Reasons)
+		assert.False(t, r.Flags.Stop, s)
+	}
+}
