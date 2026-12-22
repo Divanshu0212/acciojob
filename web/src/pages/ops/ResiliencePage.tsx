@@ -34,9 +34,9 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
   ];
   const maxLane = Math.max(5, ...lanes.map((l) => l.n));
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm">
+    <div className="min-w-0 rounded-xl border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="text-sm">
           <span className="font-mono">{k.key_fp}</span> <span className="text-xs text-muted-foreground">up to {k.rpm} requests a minute</span>
         </span>
         <BreakerBadge state={k.breaker} />
@@ -62,7 +62,7 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
         </svg>
         <ul className="flex min-w-0 flex-1 flex-col gap-1.5" aria-label="Lane queue depth">
           {lanes.map((l) => (
-            <li key={l.lane} className="grid grid-cols-[6.5rem_1fr_1.5rem] items-center gap-2 text-xs">
+            <li key={l.lane} className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_1.5rem] items-center gap-2 text-xs">
               <span className="text-muted-foreground">{l.lane}</span>
               <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
                 <span className="block h-full rounded-full" style={{ width: `${(l.n / maxLane) * 100}%`, background: SERIES[0] }} />

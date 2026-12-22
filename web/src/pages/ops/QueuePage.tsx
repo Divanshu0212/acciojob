@@ -329,8 +329,13 @@ function Card({ row: r, now, starter }: { row: ConversationSummary; now: number;
       <div className="flex items-center gap-1.5">
         <ReasonBadge reason={r.reason_code} />
         <LangCell row={r} />
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          {formatAge(r.attempted_at, now)} <SlaCell row={r} now={now} />
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+          {formatAge(r.attempted_at, now)} old
+          {r.sla_due_at && r.view !== "done" ? (
+            <>
+              {" · "}due <SlaCell row={r} now={now} />
+            </>
+          ) : null}
         </span>
       </div>
       <div className="flex items-center justify-between gap-2">
