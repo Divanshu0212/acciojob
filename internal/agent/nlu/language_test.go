@@ -143,3 +143,18 @@ func TestTanglishNoMessagesIsAnOptOut(t *testing.T) {
 		assert.False(t, r.Flags.Stop, s)
 	}
 }
+
+// A Tanglish marker must not be a common Hindi or English word: one such
+// word would answer the customer in Tamil. Family names and particles may
+// carry a weak weight, which never decides alone.
+func TestTanglishMarkersAreNotHindiOrEnglishWords(t *testing.T) {
+	for _, w := range []string{
+		"main", "mera", "kya", "kaun", "kab", "hai", "karo", "karna", "aana", "aao", "jana", "jao", "dunga", "lunga", "bhejo",
+		"nahi", "aaj", "kal", "parso", "subah", "shaam", "dopahar", "ghar", "gali", "nala", "naala", "paani", "pani", "tanki", "dukan",
+		"mandir", "panna", "paana", "sola", "malai", "dhaan", "aapa", "amma", "appa", "anna", "akka", "sari", "yaar", "accha",
+		"chahiye", "paisa", "wapas", "galat", "sahi", "theek", "shukriya", "samajh",
+		"than", "then", "them", "bad", "bar", "any", "can", "pin", "van", "seven", "even", "ring", "along", "among",
+	} {
+		assert.NotEqual(t, LangTanglish, Detect(w).Code, w)
+	}
+}
