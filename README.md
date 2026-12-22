@@ -1,108 +1,158 @@
 # NDR Rescue Agent
 
-A multilingual (English, Hinglish, Hindi, Tamil) agent that rescues failed COD deliveries for Dellivery: it chats with the customer, confirms a fix (reattempt, address update, prepaid, or return), and writes it back to the TMS **exactly once**, even when the TMS loses responses. The conversation layer is rules-first, so it stays correct when the LLM is unavailable. An ops console lets the desk see, audit, take over and switch off anything.
+Chats with customers whose cash-on-delivery shipment failed, in English, Hinglish, Hindi or Tamil, and agrees a fix: a new slot, a corrected address, paying online, or a return.
+It writes that fix to Dellivery's TMS **exactly once**, even when the TMS times out or loses responses, and it stays correct with the LLM switched off.
+The desk gets one console to watch every conversation, see why the agent did what it did, take over, and switch it off.
 
-One Go binary (API + embedded React SPA + in-process jobs) and one Postgres.
+One Go binary (API + embedded React SPA + River jobs) and one Postgres.
+
+- **Live demo:** `https://<domain>` *(placeholder: fill in after deploy)*, console at `/ops`
+- **Eval hooks:** `https://<domain>/api/eval/conversations` (`EVAL_HOOKS=true`)
+- **Demo video:** *(placeholder)*
+
+## What is built (mapped to the rubric)
+
+| Area | What | Where |
+|---|---|---|
+| M1 Discovery | 2-page note: economics, users, metrics with formulas, guardrails, scope, findings, rollout | [docs/discovery.md](docs/discovery.md) |
+| M2 TMS integration | Per-key token bucket (24/min) with priority lanes (live turn > writes > polling), jittered backoff honouring `Retry-After`, circuit breaker, resumable paginator, typed errors, pincode cache, call log; no silent POST resends | [internal/tms](internal/tms) |
+| M3 Conversation | Rules-first NLU in 4 languages (Unicode tokenizer, lexicons, SMS-spelling normalization, clause-level negation, IST relative dates, address + pincode), playbooks per reason, confirm-back, one reminder then handoff, guarded LLM fallback | [internal/agent](internal/agent) |
+| M4 Write-back | Exactly-once ledger: payload-hashed idempotency key, response verification, read-back before resend, `PENDING_RECONCILE` + reconcile job, terminal-state and amendment guards; merged local + TMS timeline | [internal/writeback](internal/writeback) |
+| M5 Ops console | Live queue (SSE), workbench with transcript, Timeline, Decision Trace, Outcome & Writes, takeover / handback / quick actions, handoff card, approvals; Metrics, Resilience, Insights, Brands, Settings, Privacy | [web/](web), [internal/httpapi](internal/httpapi) |
+| M6 Safety | PII vault on every LLM prompt + masked logs + canary tests; promise guard; STOP enforced at the send gateway; injection detector; kill switch | [internal/safety](internal/safety), [internal/channels](internal/channels) |
+| G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and ₹ | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
+| G2 Brand config | 10 pilot brand profiles: tone, languages, allowed actions, autonomy (`auto` / `approve_writes` / `draft_only`), timers, quiet hours, amendment and escalation limits | [internal/brands](internal/brands) |
+| Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's script | [internal/agent/templates](internal/agent/templates) |
+| Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
+| Bonus: voice | Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
+| Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, ₹-at-risk priority with quiet hours, ₹ cost meter | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
+
+## Quickstart
+
+Requirements: Go 1.27+, Docker with Compose v2, GNU make (Node 22 only to rebuild the SPA).
+
+```bash
+make dev                         # .env from .env.example, Postgres in Docker, server on :8080
+curl localhost:8080/readyz
+open http://localhost:8080/ops   # log in with a user from OPS_USERS in .env
+```
+
+Without an LLM key the agent runs rules-only. Full stack in Docker: `make up`. Production on a VM: `docker compose --profile prod up -d --build` (Caddy, auto-HTTPS for `$DOMAIN`). Details, env vars and the Render + Neon fallback: [docs/runbook.md](docs/runbook.md).
+
+## Eval quickstart
+
+```bash
+# needs data/pilot/sample_conversations.jsonl locally (not in the repo) and a server with EVAL_HOOKS=true
+go run ./cmd/eval -server http://localhost:8080 -smoke -tenants 2    # 10 stratified cases on fresh sandbox tenants
+go run ./cmd/eval -server http://localhost:8080                       # dev split (200)
+```
+
+Reports go to `eval/reports/`. Tune on dev only; holdout (100) is reported at most once a day ([eval/README.md](eval/README.md)).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph TMS["Dellivery TMS (sandbox)"]
-        T1[NDR feed /v1/ndr]
-        T2[Shipments + writes]
-        T3[Pincodes]
-        T4[Webhook ndr.created]
-    end
-
-    subgraph APP["NDR Rescue service (single Go binary)"]
-        ING[Ingestor<br/>poller + webhook]
-        PRI[Priority queue<br/>₹ at risk, quiet hours]
-        ORC[Conversation engine<br/>state machine per reason]
-        NLU[NLU: rules → LLM → validator]
-        SAFE[Safety: PII vault, promise guard,<br/>STOP gateway, injection guard]
-        GW[Channel gateway<br/>web chat / voice / Telegram]
-        WL[Write ledger + reconciler]
-        TC[TMS client<br/>per-key limiter, retries, breaker]
-        JOBS[Jobs: reminders, handoff,<br/>reconcile, poll]
-        OPS[Ops API + SSE]
-        EVAL[Eval hooks /api/eval/*<br/>EVAL_HOOKS=true]
-    end
-
-    DB[(Postgres<br/>state, ledger, timeline, jobs)]
-    LLM[[LLM provider<br/>masked text only]]
-    UI[React SPA<br/>customer chat + ops console]
-
-    T4 --> ING
-    T1 --> TC
-    ING --> PRI --> ORC
-    EVAL --> ORC
-    ORC <--> NLU
-    NLU <-->|masked| LLM
-    ORC --> SAFE --> GW --> UI
-    ORC --> WL --> TC --> T2
-    TC --> T3
-    JOBS --> ORC
+    TMS[(Dellivery TMS)] <-->|lanes, limiter, retries, breaker| TC[tms client]
+    HOOK[eval hooks] --> ENG
+    CHAT[web chat + voice] --> ENG
+    OPS[ops console API + SSE] --> ENG
+    ING[poller + webhook] --> ENG
+    ENG[conversation engine] --> NLU[rules NLU]
+    ENG -->|masked, only if unsure| LLM[[LLM]]
+    ENG --> GW[send gateway<br/>STOP, ownership, kill switch, promise guard]
+    ENG --> WL[write ledger] --> TC
+    JOBS[River jobs] --> ENG
     JOBS --> WL
-    APP <--> DB
-    OPS --> UI
+    ENG --- DB[(Postgres)]
 ```
 
-## Quickstart
+Component and sequence diagrams, data model, exactly-once and safety details: [docs/architecture.md](docs/architecture.md).
 
-Requirements: Go 1.27+, Docker with Compose v2, GNU make.
+## Docs
 
-```bash
-make dev        # creates .env from .env.example, starts Postgres, runs the server on :8080
-curl localhost:8080/healthz
-curl localhost:8080/readyz
-```
-
-Other targets: `make test` (race detector; database tests use testcontainers, so Docker must be running), `make up` / `make down` (full stack in Docker), `make build`, `make web`, `make lint`, `make vuln`, `make eval`, `make probe`. Run `make help` for the list.
-
-Production (free VM): set `DOMAIN` in `.env`, then `docker compose --profile prod up -d --build`. Caddy terminates HTTPS and proxies to the API with streaming enabled for SSE.
-
-## Configuration
-
-All configuration is environment variables, loaded and validated at startup by [`internal/config`](internal/config/config.go). See [`.env.example`](.env.example) for every variable with defaults, and [docs/PLANNING.md §13](docs/PLANNING.md#13-deployment-and-configuration) for what each one does.
+| Doc | For |
+|---|---|
+| [docs/discovery.md](docs/discovery.md) | Problem, metrics, scope, findings, rollout (Ritu, graders) |
+| [docs/architecture.md](docs/architecture.md) | How it works |
+| [docs/runbook.md](docs/runbook.md) | Run, deploy, operate, troubleshoot |
+| [docs/demo-script.md](docs/demo-script.md) | 7-minute demo, wrong-reschedule role-play, trade-offs, week-1 metrics |
+| [docs/adr/](docs/adr) | Decisions 0001–0007 |
+| [docs/api-contract.md](docs/api-contract.md) | HTTP API between backend and SPA |
+| [docs/PLANNING.md](docs/PLANNING.md) | Original design plan and sandbox findings |
 
 ## Repository layout
 
 ```
 cmd/
-  server/          API + SPA (+ jobs) in one process
-  eval/            eval harness (placeholder)
-  probe/           TMS sandbox probes (placeholder)
+  server/            API + SPA + River workers in one process (also `server healthcheck`)
+  eval/              end-to-end eval CLI
+  probe/             sandbox probes → redacted fixtures
 internal/
-  config/          env → validated Config
-  clock/           Clock interface, Real, Fake, IST
-  logging/         slog JSON + MaskingHandler (PII masker plugs in here)
-  db/              pgx pool, goose migrations (embedded, applied at startup)
-    migrations/    0001_init.sql, …
-  store/           data access; WithTx, advisory locks; one file per domain
-  httpapi/         chi router, middleware, health probes, SPA, Module seam
-  testutil/        NewPostgres(t): migrated throwaway DB per test
-web/               React SPA; dist/ is embedded into the binary
-docs/              planning, discovery, ADRs, runbook
+  config clock logging db store       foundation (env, time, masked logs, migrations, SQL)
+  tms (+ tmsfake, testdata/fixtures)  TMS client and a fake with sandbox semantics + faults
+  chaos                               runtime fault injection on the live TMS client
+  writeback                           exactly-once write ledger
+  agent/nlu agent/datewin             rules NLU, IST date window
+  agent/templates agent/engine        reply catalogue, conversation engine
+  llm (+ llmfake)                     providers, guard, prompts, pricing
+  safety (+ safetytest)               PII vault, promise guard, injection, suppression
+  channels brands tenants             send gateway + broker, brand policy, encrypted keys
+  ingest jobs metrics insights        NDR intake, River jobs, dashboards
+  httpapi evalrun testutil            HTTP surface, eval harness, test Postgres
+web/                 React + Vite + TS SPA (customer chat + ops console), embedded via web/embed.go
+eval/                split.json (ids only), reports/
+docs/                discovery, architecture, runbook, demo script, ADRs, API contract, plan
 ```
 
-Planned packages (tms, writeback, agent, llm, safety, channels, jobs, insights, brands) follow [docs/PLANNING.md §11](docs/PLANNING.md#11-repository-layout).
+## Testing
 
-## Docs
+```bash
+make test         # go test -race ./... (Docker needed: database tests use testcontainers)
+make test-short   # skip database tests
+cd web && npm test && npm run typecheck && npm run lint
+go test ./internal/agent/nlu -run '^$' -fuzz FuzzParse -fuzztime 60s
+```
 
-- [docs/PLANNING.md](docs/PLANNING.md): design, data model, API surface, test strategy, execution plan
+What is covered:
+
+- **Exactly-once property test** (`pgregory.net/rapid`): random fault schedules (500s, 429s, lost responses, latency) against the fake TMS → exactly one write per confirmed intent, none without confirmation (`internal/writeback/property_test.go`, `internal/tms/semantics_test.go`).
+- **Chaos**: ledger behind the live chaos transport (`internal/chaos`), eval hooks for every gold action under faults (`internal/httpapi/eval_test.go`), lost responses on a TMS that ignores keys (`TestLostResponseKeyIgnoringTMSExactlyOnce`).
+- **Contract**: TMS client against recorded, redacted sandbox fixtures (`internal/tms/contract_test.go`).
+- **Race**: whole suite under `-race`; concurrent ledger executes, takeover racing an agent reply, concurrent turns with one idempotency key.
+- **Fuzz**: `FuzzParse` (NLU never panics on arbitrary Unicode).
+- **Generalization**: unseen phrasings in 4 languages must parse ≥ 90% correctly with no confident misparse (`internal/agent/nlu/generalization_test.go`); negation cases (`negation_test.go`); dev/holdout sample checks that skip without the pilot pack.
+- **Safety**: PII mask round-trip property, canary over LLM payloads and logs, promise guard in 4 languages, injection, suppression.
+- **Templates**: every message id in all 4 languages, Indic script purity, confirm-backs restate details; review sheet kept in sync (`REVIEW.md`).
+- **Web**: Vitest + Testing Library (SSE cache reducers, chips, reschedule dates, pay card, route smoke).
+
+CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-lint, govulncheck, SPA build, Docker build. Web unit tests and the live eval smoke are run locally, not in CI yet.
+
+## Safety notes
+
+- Customer data (`data/pilot/`) is gitignored; tests and fixtures use synthetic or redacted data ([ADR 0005](docs/adr/0005-pilot-data-out-of-repo.md)).
+- LLM prompts are masked and checked before sending; logs pass through a masking handler; TMS keys are encrypted at rest and logged as fingerprints only.
+- Transactional replies are templates; free text is promise-guarded. Opt-outs are enforced at the only send path.
+- Rotating `APP_SECRET` invalidates stored tenant keys and phone-wide opt-out hashes: read [runbook §10](docs/runbook.md#10-rotating-app_secret) first.
 
 ## Status
 
-- [x] Scaffold: config, clock, logging, db + migrations, store helpers, HTTP router, Docker, CI
-- [ ] TMS client (limiter with lanes, retries, breaker, paginator) + fake TMS
-- [ ] Write ledger + read-back reconciliation (property test: zero duplicates under chaos)
-- [ ] Conversation engine, rules NLU, playbooks, 4-language templates
-- [ ] Eval hooks (`/api/eval/*`)
-- [ ] Safety: PII vault + log masking, promise guard, STOP gateway
-- [ ] LLM fallback (masked, structured output)
-- [ ] Jobs: reminder, handoff, reconcile, poll (River)
-- [ ] Customer web chat
-- [ ] Ops console (queue, conversation, timeline, takeover, metrics, resilience)
-- [ ] Bonus: pincode check, Hindi/Tamil script replies, browser voice call
-- [ ] Deploy + eval report + discovery note
+- [x] Foundation: config, clock, masked logging, migrations, store, router, Docker, CI
+- [x] TMS client (lanes, limiter, retries, breaker, paginator) + fake TMS + sandbox fixtures
+- [x] Write ledger with read-back reconciliation (property test: no duplicates under chaos)
+- [x] Conversation engine, rules NLU (negation, SMS spelling), playbooks, 4-language templates
+- [x] Eval hooks (`/api/eval/*`) and eval harness (`cmd/eval`)
+- [x] Safety: PII vault + log masking, promise guard, STOP gateway, injection detector, kill switch
+- [x] LLM fallback (masked, structured output, cost recorded)
+- [x] Jobs on River: reminder, handoff, reconcile, due sweep, NDR poll/dispatch, webhook registration
+- [x] Customer web chat with chips, pay card, browser voice call
+- [x] Ops console: queue, workbench, trace, takeover, approvals, metrics, resilience + chaos, insights, brands, settings, privacy
+- [x] Docs: discovery, architecture, runbook, demo script, ADRs
+- [ ] Deploy to the free VM and fill in the live URL
+- [ ] Recorded eval report (dev + holdout) with ₹ per rescue
+- [ ] Native-speaker review of Hindi/Tamil templates (sheet: `internal/agent/templates/REVIEW.md`)
+- [ ] Next: WhatsApp/Telegram channel adapter, persona simulator + red-team runner, Playwright smoke, delivery-outcome feed for re-attempt success, manual reconcile endpoint, `APP_SECRET` re-keying tool
+
+## Licence
+
+*(placeholder: add a LICENSE file, e.g. MIT)*
