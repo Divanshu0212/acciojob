@@ -259,7 +259,9 @@ type LaneWaiting struct {
 // ResilienceKey is one TMS key's limiter and breaker.
 type ResilienceKey struct {
 	KeyFP       string      `json:"key_fp"`
-	Tokens      float64     `json:"tokens"`
+	Tokens      float64     `json:"tokens"` // requests we could send right now, at most Burst
+	Burst       int         `json:"burst"`
+	RPM         int         `json:"rpm"` // sustained rate we allow ourselves
 	Waiting     LaneWaiting `json:"waiting"`
 	PausedUntil *time.Time  `json:"paused_until"`
 	Breaker     string      `json:"breaker"`
@@ -332,7 +334,7 @@ func (r *ResilienceSource) Get(ctx context.Context) (Resilience, error) {
 	out.Keys = []ResilienceKey{}
 	if r.Stats != nil {
 		for fp, st := range r.Stats() {
-			k := ResilienceKey{KeyFP: fp, Tokens: round(st.Lanes.TokensAvailable, 2), Breaker: string(st.Breaker),
+			k := ResilienceKey{KeyFP: fp, Tokens: round(st.Lanes.TokensAvailable, 2), Burst: st.Lanes.Burst, RPM: st.Lanes.RPM, Breaker: string(st.Breaker),
 				Waiting: LaneWaiting{P0: st.Lanes.Waiting[0], P1: st.Lanes.Waiting[1], P2: st.Lanes.Waiting[2]}}
 			if !st.Lanes.PausedUntil.IsZero() && st.Lanes.PausedUntil.After(time.Now()) {
 				t := st.Lanes.PausedUntil.UTC()

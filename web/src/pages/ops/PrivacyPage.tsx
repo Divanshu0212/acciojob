@@ -25,14 +25,16 @@ function PrivacyInner() {
   const rawMessages = conv.data?.messages.filter((m) => m.direction === "in") ?? [];
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Privacy lens" description="What we stored vs what any LLM ever saw.">
+      <PageHeader title="Privacy lens" description="What the customer wrote, next to the masked prompts recorded for each LLM call.">
         <Link to={`/ops/c/${conversationId}`} className="inline-flex items-center gap-1 text-sm text-primary underline">
           <ArrowLeft className="size-4" aria-hidden /> Back to conversation
         </Link>
-        <Badge variant={pass ? "success" : "danger"} className="px-3 py-1 text-xs">
-          {pass ? <ShieldCheck className="size-3.5" aria-hidden /> : <ShieldAlert className="size-3.5" aria-hidden />}
-          PII canary {pass ? "PASS" : "FAIL"}
-        </Badge>
+        {p.data.llm_calls.length ? (
+          <Badge variant={pass ? "success" : "danger"} className="px-3 py-1 text-xs" title="Looks for this customer's name, phone and address, and anything shaped like PII, in the recorded prompts">
+            {pass ? <ShieldCheck className="size-3.5" aria-hidden /> : <ShieldAlert className="size-3.5" aria-hidden />}
+            PII canary {pass ? "PASS" : "FAIL"}
+          </Badge>
+        ) : null}
       </PageHeader>
       {conv.data ? (
         <p className="text-sm text-muted-foreground">
@@ -41,7 +43,7 @@ function PrivacyInner() {
       ) : null}
       {!p.data.llm_calls.length ? (
         <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-          No LLM calls for this conversation: every turn was handled by rules and templates, so no customer text left our system.
+          No LLM call is recorded for this conversation, so no LLM has seen any of its text.
         </div>
       ) : (
         <ol className="flex flex-col gap-3">

@@ -921,6 +921,8 @@ type tsResilience struct {
 	Keys []struct {
 		KeyFP   string  `json:"key_fp"`
 		Tokens  float64 `json:"tokens"`
+		Burst   int     `json:"burst"`
+		RPM     int     `json:"rpm"`
 		Waiting struct {
 			P0 int `json:"p0"`
 			P1 int `json:"p1"`

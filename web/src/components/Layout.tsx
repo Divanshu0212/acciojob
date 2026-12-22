@@ -30,7 +30,7 @@ export function TmsHealthBadge() {
   const b = worstBreaker(data?.keys.map((k) => k.breaker) ?? []);
   const label = b === null ? "TMS: unknown" : b === "closed" ? "TMS healthy" : b === "half-open" ? "TMS degraded" : "TMS breaker open";
   return (
-    <Badge variant={b === "closed" ? "success" : b === "half-open" ? "warning" : b === "open" ? "danger" : "muted"} aria-live="polite">
+    <Badge variant={b === "closed" ? "success" : b === "half-open" ? "warning" : b === "open" ? "danger" : "muted"} aria-live="polite" title={b === null ? "No TMS call has been made since the server started" : `Circuit breaker per TMS key: ${data!.keys.map((k) => `${k.key_fp} ${k.breaker}`).join(", ")}`}>
       <span className={cn("size-1.5 rounded-full", b === "closed" ? "bg-emerald-500" : b === "half-open" ? "bg-amber-500" : b === "open" ? "bg-red-500" : "bg-zinc-400")} aria-hidden />
       {label}
     </Badge>

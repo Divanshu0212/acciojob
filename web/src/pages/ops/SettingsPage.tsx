@@ -38,8 +38,8 @@ export default function SettingsPage() {
             <h2 className="text-lg font-semibold">Agent is {on ? "ON" : "OFF"} globally</h2>
             <p className="text-sm text-muted-foreground">
               {on
-                ? "Turning it off queues new NDRs for humans and hands every in-flight conversation to ops."
-                : "No automated messages or TMS writes are being made. All conversations route to the desk."}
+                ? "Turned off, new conversations wait for a person, and each open one goes to the desk when the customer writes next or its reminder is due."
+                : "The agent sends nothing and books nothing. A STOP is still recorded in the TMS."}
             </p>
           </div>
           {lead ? (
@@ -57,7 +57,7 @@ export default function SettingsPage() {
             <h3 id="kill-confirm-title" className="font-semibold">
               Switch the agent off for every brand?
             </h3>
-            <p className="mt-1 text-sm text-muted-foreground">In-flight conversations will be handed to ops immediately. This is logged in the audit trail.</p>
+            <p className="mt-1 text-sm text-muted-foreground">No agent message goes out from now on. Open conversations move to the desk at the customer's next message or reminder. This is logged in the audit trail.</p>
             <div className="mt-3 flex gap-2">
               <Button
                 variant="destructive"
@@ -124,11 +124,16 @@ export default function SettingsPage() {
           <dl className="mt-2 grid grid-cols-[5rem_1fr] gap-y-1 text-sm">
             <dt className="text-muted-foreground">Mode</dt>
             <dd className="font-mono">{st.llm.mode}</dd>
-            <dt className="text-muted-foreground">Provider</dt>
-            <dd className="font-mono">{st.llm.provider}</dd>
-            <dt className="text-muted-foreground">Model</dt>
-            <dd className="break-all font-mono">{st.llm.model}</dd>
+            {st.llm.mode === "off" ? null : (
+              <>
+                <dt className="text-muted-foreground">Provider</dt>
+                <dd className="break-all font-mono">{st.llm.provider || "none"}</dd>
+                <dt className="text-muted-foreground">Model</dt>
+                <dd className="break-all font-mono">{st.llm.model || "—"}</dd>
+              </>
+            )}
           </dl>
+          {st.llm.mode === "off" ? <p className="mt-2 text-xs text-muted-foreground">Rules and templates answer every message.</p> : null}
         </section>
         <section aria-label="Eval hooks" className="rounded-xl border border-border bg-card p-4">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -137,20 +142,22 @@ export default function SettingsPage() {
           <p className="mt-2">
             <Badge variant={st.eval_hooks ? "success" : "muted"}>{st.eval_hooks ? "EVAL_HOOKS=true" : "disabled (404)"}</Badge>
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">/api/eval/conversations is {st.eval_hooks ? "live for graders" : "off"}.</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            /api/eval/conversations {st.eval_hooks ? "answers without a login" : "is not served"}.
+          </p>
         </section>
         <section aria-label="Demo time controls" className="rounded-xl border border-border bg-card p-4">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
             <AlarmClock className="size-4" aria-hidden /> Reminders
           </h2>
           <p className="mt-2 text-xs text-muted-foreground">
-            Reminder after {formatDuration(st.reminder_delay_s)}, handoff after {formatDuration(st.handoff_delay_s)}.
+            Without a reply: reminder after {formatDuration(st.reminder_delay_s)}, handoff to the desk after {formatDuration(st.handoff_delay_s)}. A brand can set its own.
           </p>
           <Button className="mt-3" variant="outline" onClick={() => tick.mutate()} disabled={tick.isPending}>
             Fire due reminders now
           </Button>
           <p role="status" className="mt-2 text-xs text-muted-foreground">
-            {tick.isSuccess ? `Fired ${tick.data.fired} job${tick.data.fired === 1 ? "" : "s"}.` : tick.isError ? tick.error.message : ""}
+            {tick.isSuccess ? (tick.data.fired ? `Handled ${tick.data.fired} due timer${tick.data.fired === 1 ? "" : "s"}.` : "Nothing is due.") : tick.isError ? tick.error.message : ""}
           </p>
         </section>
       </div>

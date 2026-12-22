@@ -15,8 +15,6 @@ import { Switch } from "@/components/ui/switch";
 import { useNow } from "@/lib/useNow";
 import { cn, formatNumber } from "@/lib/utils";
 
-const BUCKET = 30; // tokens per minute per key (TMS limit)
-
 export function BreakerBadge({ state }: { state: BreakerState }) {
   return (
     <Badge variant={state === "closed" ? "success" : state === "half-open" ? "warning" : "danger"}>
@@ -26,7 +24,8 @@ export function BreakerBadge({ state }: { state: BreakerState }) {
 }
 
 function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
-  const pct = Math.max(0, Math.min(1, k.tokens / BUCKET));
+  const free = Math.floor(k.tokens + 0.001);
+  const pct = k.burst ? Math.max(0, Math.min(1, k.tokens / k.burst)) : 0;
   const paused = k.paused_until ? Math.max(0, Math.round((Date.parse(k.paused_until) - now) / 1000)) : 0;
   const lanes = [
     { lane: "P0 eval/live", n: k.waiting.p0 },
@@ -37,11 +36,13 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
   return (
     <div className="rounded-xl border border-border bg-card p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-sm">{k.key_fp}</span>
+        <span className="min-w-0 truncate text-sm">
+          <span className="font-mono">{k.key_fp}</span> <span className="text-xs text-muted-foreground">up to {k.rpm} requests a minute</span>
+        </span>
         <BreakerBadge state={k.breaker} />
       </div>
       <div className="mt-3 flex items-center gap-4">
-        <svg viewBox="0 0 100 56" className="w-28 shrink-0" role="img" aria-label={`${k.tokens} of ${BUCKET} tokens available`}>
+        <svg viewBox="0 0 100 56" className="w-28 shrink-0" role="img" aria-label={`${free} of ${k.burst} requests free to send right now, refilled at ${k.rpm} a minute`}>
           <path d="M8 50 A42 42 0 0 1 92 50" fill="none" stroke="var(--color-muted)" strokeWidth="9" strokeLinecap="round" />
           <path
             d="M8 50 A42 42 0 0 1 92 50"
@@ -53,10 +54,10 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
             strokeDasharray={`${pct * 100} 100`}
           />
           <text x="50" y="46" textAnchor="middle" fontSize="16" fontWeight="600" fill="var(--color-foreground)">
-            {k.tokens}
+            {free}
           </text>
           <text x="50" y="55" textAnchor="middle" fontSize="7" fill="var(--color-muted-foreground)">
-            / {BUCKET} tokens
+            of {k.burst} ready
           </text>
         </svg>
         <ul className="flex min-w-0 flex-1 flex-col gap-1.5" aria-label="Lane queue depth">
@@ -167,7 +168,7 @@ function ChaosPanel({ chaos }: { chaos: Chaos }) {
         <Flame className={cn("size-5", draft.enabled ? "text-orange-600" : "text-muted-foreground")} aria-hidden />
         <div className="flex-1">
           <h2 className="text-sm font-semibold">Chaos switch</h2>
-          <p className="text-xs text-muted-foreground">Injects faults between us and the TMS. Watch reconciliations and duplicate prevention climb while the TMS keeps exactly one write.</p>
+          <p className="text-xs text-muted-foreground">Injects faults between us and the TMS, to see how the write ledger copes. Eval conversations are left alone unless CHAOS_INCLUDE_EVAL is set.</p>
         </div>
         <div className="flex items-center gap-2">
           <Label htmlFor="chaos-on" className="text-sm text-foreground">
@@ -220,11 +221,11 @@ export default function ResiliencePage() {
   if (r.isError) return <ErrorBox error={r.error} />;
   const d = r.data;
   const byStatus = Object.entries(d.calls.by_status)
-    .map(([status, count]) => ({ status: status === "0" ? "lost" : status, count }))
+    .map(([status, count]) => ({ status: status === "0" || status === "error" ? "lost" : status, count }))
     .sort((a, b) => a.status.localeCompare(b.status));
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Resilience" description="Rate limits, retries, circuit breaker and the exactly-once write ledger. Live every 5s." />
+      <PageHeader title="Resilience" description="Rate limits, retries, circuit breaker and the write ledger. Refreshed every 5 seconds." />
       <div className="grid gap-3 lg:grid-cols-[2fr_3fr]">
         <section aria-label="Duplicate writes prevented" className="flex flex-col justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
           <div className="flex items-center gap-2 text-sm font-medium text-emerald-800 dark:text-emerald-300">
@@ -233,14 +234,18 @@ export default function ResiliencePage() {
           <div className="mt-1 text-6xl font-bold tabular-nums tracking-tight" aria-live="polite">
             {formatNumber(d.writes.duplicates_prevented)}
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">Idempotency key + read-back reconciliation: each outcome lands in the TMS exactly once.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {d.writes.duplicates_prevented
+              ? "Writes whose answer got lost and that a read-back found already applied, so they were not sent again."
+              : "No write has lost its answer so far. When one does, we read the shipment back before sending anything again."}
+          </p>
         </section>
         <section aria-label="Write counters" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Kpi label="Succeeded" value={formatNumber(d.writes.succeeded)} tone="good" />
+          <Kpi label="Succeeded" value={formatNumber(d.writes.succeeded)} tone={d.writes.succeeded ? "good" : undefined} />
           <Kpi label="Reconciled" value={formatNumber(d.writes.reconciled)} sub="lost response → read-back" />
           <Kpi label="Pending" value={formatNumber(d.writes.pending)} tone={d.writes.pending ? "warn" : undefined} />
           <Kpi label="Rejected" value={formatNumber(d.writes.rejected)} tone={d.writes.rejected ? "bad" : undefined} />
-          <Kpi label="TMS calls" value={formatNumber(d.calls.total)} />
+          <Kpi label="TMS calls (24h)" value={formatNumber(d.calls.total)} />
           <Kpi label="Retries" value={formatNumber(d.calls.retries)} />
           <Kpi label="Retry rate" value={d.calls.total ? `${((d.calls.retries / d.calls.total) * 100).toFixed(1)}%` : "—"} />
           <Kpi label="Keys" value={d.keys.length} />
@@ -258,7 +263,7 @@ export default function ResiliencePage() {
       <ChaosPanel chaos={d.chaos} />
 
       <div className="grid gap-3 xl:grid-cols-2">
-        <ChartFrame title="TMS calls by status" description="Since start (lost = response dropped)">
+        <ChartFrame title="TMS calls by status" description="Last 24 hours (lost = no answer came back)">
           <ResponsiveContainer>
             <BarChart data={byStatus} margin={{ top: 8, right: 8 }}>
               <CartesianGrid {...GRID} />

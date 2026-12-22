@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useBrands, useMetrics } from "@/api/hooks";
+import { useBrands, useMetrics, useSettings } from "@/api/hooks";
 import type { Breakdown, Kpis } from "@/api/types";
 import { AXIS, ChartFrame, GRID, SERIES, TOOLTIP } from "@/components/charts";
 import { Kpi } from "@/components/Kpi";
@@ -49,19 +49,27 @@ export default function MetricsPage() {
   );
 }
 
+/** "12 rescues × ₹175 per return", from the configured RTO cost. */
+function useAvoidedText(k: Kpis): string {
+  const { data } = useSettings();
+  if (!k.rescued) return "no rescue yet";
+  return `${formatNumber(k.rescued)} ${k.rescued === 1 ? "rescue" : "rescues"} × ${data ? formatINR(data.rto_cost_inr) : "cost"} per return`;
+}
+
 function KpiGrid({ k }: { k: Kpis }) {
+  const avoided = useAvoidedText(k);
   return (
     <section aria-label="KPIs" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       <Kpi label="Contacted" value={formatNumber(k.contacted)} />
       <Kpi label="Reply rate" value={formatPct(k.reply_rate)} sub={`${formatNumber(k.replied)} replied`} />
       <Kpi label="Resolved" value={formatNumber(k.resolved)} />
-      <Kpi label="Rescued" value={formatPct(k.rescued_pct)} sub={`${formatNumber(k.rescued)} shipments`} tone="good" />
+      <Kpi label="Rescued" value={formatPct(k.rescued_pct)} sub={`${formatNumber(k.rescued)} shipments`} tone={k.rescued ? "good" : undefined} />
       <Kpi label="RTO confirmed" value={formatNumber(k.rto_confirmed)} sub={k.contacted ? formatPct(k.rto_confirmed / k.contacted) : undefined} />
       <Kpi label="Median TTR" value={formatDuration(k.median_ttr_s)} />
       <Kpi label="P90 TTR" value={formatDuration(k.p90_ttr_s)} />
       <Kpi label="Takeover" value={formatPct(k.takeover_pct)} />
       <Kpi label="Opt-out" value={formatPct(k.optout_pct, 1)} />
-      <Kpi label="₹ RTO cost avoided" value={formatINR(k.rto_cost_avoided_inr)} sub="rescued × ₹175" tone="good" />
+      <Kpi label="RTO cost avoided (est.)" value={formatINR(k.rto_cost_avoided_inr)} sub={avoided} tone={k.rescued ? "good" : undefined} />
     </section>
   );
 }
@@ -69,15 +77,19 @@ function KpiGrid({ k }: { k: Kpis }) {
 function CostPanel({ k }: { k: Kpis }) {
   const per = k.cost_per_rescue_inr;
   const max = Math.max(15, (per ?? 0) * 1.3);
+  const avoided = useAvoidedText(k);
+  const { data: settings } = useSettings();
   return (
     <section aria-label="Cost" className="rounded-xl border border-border bg-card p-3">
       <h2 className="text-sm font-semibold">Cost meter</h2>
-      <p className="text-xs text-muted-foreground">WhatsApp utility fee (modelled) + LLM tokens. Rules-first keeps most turns at ₹0.</p>
+      <p className="text-xs text-muted-foreground">
+        LLM tokens used, plus a modelled WhatsApp fee{settings ? ` of ₹${settings.msg_cost_inr}` : ""} per message sent.
+      </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <Kpi label="Total spend" value={formatINR(k.cost_total_inr, true)} />
-        <Kpi label="₹ per rescue" value={formatINR(per, true)} tone={per != null && per <= 10 ? "good" : "warn"} sub="target ≤ ₹10" />
-        <Kpi label="RTO cost avoided" value={formatINR(k.rto_cost_avoided_inr)} tone="good" sub={k.cost_total_inr ? `ROI ${Math.round(k.rto_cost_avoided_inr / k.cost_total_inr)}×` : undefined} />
-        <Kpi label="LLM turn share" value={formatPct(k.llm_turn_share)} sub={`${formatPct(1 - k.llm_turn_share)} rules-only`} />
+        <Kpi label="₹ per rescue" value={formatINR(per, true)} tone={per == null ? undefined : per <= 10 ? "good" : "warn"} sub={per == null ? "no rescue yet" : "target ≤ ₹10"} />
+        <Kpi label="RTO cost avoided (est.)" value={formatINR(k.rto_cost_avoided_inr)} tone={k.rescued ? "good" : undefined} sub={k.rescued && k.cost_total_inr ? `${Math.round(k.rto_cost_avoided_inr / k.cost_total_inr)}× the spend` : avoided} />
+        <Kpi label="LLM turn share" value={k.replied ? formatPct(k.llm_turn_share) : "—"} sub={k.replied ? `${formatPct(1 - k.llm_turn_share)} answered by rules` : "no customer turn yet"} />
       </div>
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs text-muted-foreground">
@@ -111,7 +123,7 @@ function BreakdownTable({ title, rows, label }: { title: string; rows: Breakdown
         <table className="w-full text-sm">
           <thead className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="py-1 pr-2 font-medium">Key</th>
+              <th className="py-1 pr-2 font-medium">{title.replace("By ", "")}</th>
               <th className="py-1 pr-2 text-right font-medium">Contacted</th>
               <th className="py-1 pr-2 text-right font-medium">Resolved</th>
               <th className="py-1 pr-2 text-right font-medium">Rescued</th>
@@ -162,7 +174,7 @@ function MetricsBody({ data }: { data: NonNullable<ReturnType<typeof useMetrics>
             </BarChart>
           </ResponsiveContainer>
         </ChartFrame>
-        <ChartFrame title="Time to resolve" description="Opener to confirmed write">
+        <ChartFrame title="Time to resolve" description={data.kpis.resolved ? "First message to confirmed write" : "Nothing resolved in this period yet"}>
           <ResponsiveContainer>
             <BarChart data={hist} margin={{ top: 8, right: 8 }}>
               <CartesianGrid {...GRID} />
