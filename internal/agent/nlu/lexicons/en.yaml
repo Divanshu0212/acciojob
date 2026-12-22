@@ -128,6 +128,8 @@ phrases:
           "did not call", "no one rang", "nobody rang", "i was home", "i was at home", "was at home",
           "i was there", "no delivery boy", "fake attempt", "false attempt", "never attempted",
           "no one visited", "nobody visited", "no one contacted", "no missed call"]
+  # the ghost phrases that say nobody came, not only that nobody called
+  ghost_visit: ["nobody came", "no one came", "noone came", "nobody visited", "no one visited", "noone visited"]
   off_topic: [rain, raining, "will it rain", temperature, forecast, cricket, "cricket score", score, "the match", "cricket match", "ipl match", "todays match", "who won", movie, movies, film, weather,
               "recommend a", "recommend", "good phone", "best phone", "suggest a phone", "which phone",
               "tell me a joke", joke, song, songs, news, politics, election, ipl, football, recipe,

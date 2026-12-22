@@ -103,6 +103,7 @@ phrases:
           "kisi ne call nahi kiya", "call nahi aaya", "koi nahi aya", "main ghar pe tha", "main ghar par tha",
           "ghar pe hi tha", "ghar par hi tha", "ghar pe hi thi", "delivery boy aaya hi nahi",
           "aaya hi nahi", "koi phone nahi aaya", "koi nahi aayi", "fake attempt"]
+  ghost_visit: ["koi nahi aaya", "koi nahi aya", "koi nahi aayi", "koi aaya hi nahi", "delivery boy aaya hi nahi"]
   off_topic: [baarish, barish, "baarish hogi", mausam, "match kaun jeeta", "kaun jeeta", "kon jeeta", "score kya hai", "kitna score",
               "accha phone", "acha phone", "achha phone", "phone batao", "phone suggest", "mobile batao",
               "kaunsa phone", "konsa phone", "movie", "picture dekhi", "gaana", "mausam", "joke sunao",

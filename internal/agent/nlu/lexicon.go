@@ -53,6 +53,9 @@ const (
 	catCashLater  = "cash_later"
 	catHuman      = "human"
 	catGhost      = "ghost"
+	// catGhostVisit: the part of "ghost" that says nobody came (not just
+	// that nobody called). Scanned on its own by SaysNobodyCame.
+	catGhostVisit = "ghost_visit"
 	catOffTopic   = "off_topic"
 	catInjection  = "injection"
 	catNeutral    = "neutral" // consumes tokens that would otherwise mislead ("cash nahi tha")
@@ -119,7 +122,7 @@ const (
 
 var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrdered, catDontWant,
 	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology,
-	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptStrong)
+	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptStrong, catGhostVisit)
 
 // optOutCats are scanned on their own (they must not consume tokens of the
 // intent pass: "stop" is both an exact STOP word and an opt-out verb).
@@ -137,7 +140,7 @@ var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUni
 var intentPassCats = func() map[string]bool {
 	m := setOf(catAddressFiller)
 	for k := range phraseCats {
-		if !optOutCats[k] {
+		if !optOutCats[k] && k != catGhostVisit {
 			m[k] = true
 		}
 	}

@@ -70,6 +70,7 @@ phrases:
   human: ["aal kitta pesanum", "yaaravadhu kitta pesanum", "manushan kitta pesanum", "customer care kitta"]
   ghost: ["yaarum varala", "yaarum varalai", "yaarum call pannala", "yaarum varavillai",
           "naan veetla dhaan irundhen", "veetla dhaan irundhen", "veetla irunthen"]
+  ghost_visit: ["yaarum varala", "yaarum varalai", "yaarum varavillai"]
   off_topic: [mazhai, "mazhai varuma", veyil, "yaar jeyichaa", "yaar jeichaanga", "match score", "nalla phone", "endha phone",
               "padam", "cinema"]
   # family words: "amma" (mother) must not read as "aama" (yes) by squeezing
