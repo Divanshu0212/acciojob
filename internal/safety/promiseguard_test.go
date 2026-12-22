@@ -64,6 +64,22 @@ var promiseBlocked = []struct{ lang, text string }{
 	{"ta", "மாலை 4 மணிக்கு வருவார்."},
 	{"ta", "10% தள்ளுபடி கிடைக்கும்."},
 	{"ta", "நிச்சயமாக டெலிவரி செய்வோம்."},
+	// Tanglish
+	{"tanglish", "Unga panam thirumba kidaikkum"},
+	{"tanglish", "Panatha thiruppi tharom, kavalai padaadheenga"},
+	{"tanglish", "kaasu thirumbi vandhudum"},
+	{"tanglish", "Ungaluku thallupadi tharom"},
+	{"tanglish", "Thallubadi kudukalaam"},
+	{"tanglish", "Vilai korachu tharom"},
+	{"tanglish", "Delivery ilavasam ah pannidrom"},
+	{"tanglish", "Naalaiku kandippa delivery aagum"},
+	{"tanglish", "Courier nichayama varuvaanga"},
+	{"tanglish", "Naalaiku varum, adhuku naanga uthiravatham"},
+	{"tanglish", "Saayangaalam 5 manikku varuvaanga"},
+	{"tanglish", "Courier 11 mani kulla varuvaanga"},
+	{"tanglish", "Innum 20 nimishathula vandhuduvaanga"},
+	{"tanglish", "Uththaravaadham tharom"},
+	{"tanglish", "Kattanam illa, order ah vaangikonga"},
 	// Mixed script
 	{"ta", "Free delivery தருகிறோம்"},
 	{"hi", "आपको discount मिलेगा"},
@@ -84,6 +100,10 @@ var promiseAllowed = []struct{ lang, text string }{
 	{"ta", "உறுதிசெய்கிறோம்: செவ்வாய், 22 டிசம்பர் அன்று மாலை டெலிவரி. இது சரியா?"},
 	{"ta", "ஆர்டரை திருப்பி அனுப்பலாமா?"},
 	{"ta", "₹1,299 பணத்தைத் தயாராக வைத்திருங்கள்."},
+	{"tanglish", "Unga order Tuesday, 22 Dec annaiku saayangaalam varum. ₹1,299 panam ready ah vechukonga."},
+	{"tanglish", "Order ah thiruppi anuppalaama, illana thirumba deliver pannalaama?"},
+	{"tanglish", "Pincode la 6 digit irukanum, thirumba anuppunga."},
+	{"tanglish", "Pudhu address: 12 Mani Street, Chennai. Correct ah?"},
 }
 
 func TestPromiseGuardBlocks(t *testing.T) {
