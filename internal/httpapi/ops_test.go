@@ -550,6 +550,60 @@ func TestOpsActionThroughLedgerExactlyOnce(t *testing.T) {
 	assert.Equal(t, 1, e.h.Events(n.AWB, tms.EventRTOConfirmed))
 }
 
+// Role-play: the customer used their one amendment and the date is still
+// wrong; ops corrects it from the console. Allowed, exactly once, audited.
+func TestOpsCorrectionAfterAmendmentAudited(t *testing.T) {
+	e := newOpsEnv(t, enginetest.Options{})
+	desk := e.desk()
+	id, n := e.start(tms.ReasonCustomerNotReachable)
+	e.h.Send(id, "tomorrow morning")
+	e.h.Send(id, "yes")
+	e.h.Send(id, "Actually change it to day after tomorrow afternoon")
+	e.h.Send(id, "yes")
+	require.Equal(t, 2, e.h.Events(n.AWB, tms.EventReattemptScheduled))
+	desk.json("POST", "/api/ops/conversations/"+id+"/takeover", map[string]any{}, nil)
+
+	var r tsActionResponse
+	body := map[string]string{"date": "2026-12-23", "slot": "evening"}
+	code, b := desk.do("POST", "/api/ops/conversations/"+id+"/actions/reattempt", body)
+	require.Equal(t, 200, code, string(b))
+	strictJSON(t, b, &r)
+	assert.Equal(t, "SUCCEEDED", r.Write.Status)
+	assert.Equal(t, 3, e.h.Events(n.AWB, tms.EventReattemptScheduled))
+	sh, _ := e.h.Fake.Shipment(n.AWB)
+	require.NotNil(t, sh.NextAttempt)
+	assert.Equal(t, tms.NextAttempt{Date: "2026-12-23", Slot: "evening"}, *sh.NextAttempt)
+
+	// Same correction again: replayed, nothing new on the TMS.
+	code, b = desk.do("POST", "/api/ops/conversations/"+id+"/actions/reattempt", body)
+	require.Equal(t, 200, code, string(b))
+	assert.Equal(t, 3, e.h.Events(n.AWB, tms.EventReattemptScheduled))
+
+	rows, err := store.ListAudit(context.Background(), e.h.Pool, id, 20)
+	require.NoError(t, err)
+	overrides := 0
+	for _, row := range rows {
+		if row.Action == "ops.override" {
+			overrides++
+			assert.Equal(t, "fatima", row.Actor)
+			assert.Contains(t, string(row.Payload), `"supersedes": "reattempt"`)
+		}
+	}
+	assert.Equal(t, 1, overrides, "one ops.override audit row")
+	var ev int
+	require.NoError(t, e.h.Pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM timeline_events WHERE conversation_id = $1 AND type = 'ops.override' AND actor = 'ops:fatima'`, id).Scan(&ev))
+	assert.Equal(t, 1, ev)
+
+	// RTO then reattempt: refused without override, allowed with it.
+	desk.json("POST", "/api/ops/conversations/"+id+"/actions/rto", map[string]string{"reason": "customer asked"}, &r)
+	code, _ = desk.do("POST", "/api/ops/conversations/"+id+"/actions/reattempt", map[string]any{"date": "2026-12-24", "slot": "morning"})
+	assert.Equal(t, 409, code)
+	code, b = desk.do("POST", "/api/ops/conversations/"+id+"/actions/reattempt", map[string]any{"date": "2026-12-24", "slot": "morning", "override": true})
+	require.Equal(t, 200, code, string(b))
+	assert.Equal(t, 4, e.h.Events(n.AWB, tms.EventReattemptScheduled))
+}
+
 func TestOpsApproveFlow(t *testing.T) {
 	e := newOpsEnv(t, enginetest.Options{})
 	lead := e.lead()

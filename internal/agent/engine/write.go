@@ -17,7 +17,7 @@ import (
 func ledgerAction(a string) writeback.Action { return writeback.Action(a) }
 
 func (t *turn) policy() writeback.Policy {
-	pol := writeback.Policy{MaxAmendments: t.brand.MaxAmendments}
+	pol := writeback.Policy{MaxAmendments: t.brand.MaxAmendments, OptOutShipmentOnly: !t.optOutScope().PhoneWide()}
 	if t.brand.MaxAmendments == 0 {
 		pol.MaxAmendments = -1
 	}
@@ -25,6 +25,11 @@ func (t *turn) policy() writeback.Policy {
 		pol.AllowedActions = append(pol.AllowedActions, ledgerAction(a))
 	}
 	return pol
+}
+
+// optOutScope is how far this conversation's STOP reaches.
+func (t *turn) optOutScope() store.OptOutScope {
+	return store.ScopeForChannel(t.conv.Channel, t.e.cfg.OptOutScope)
 }
 
 func (t *turn) baseline() *tms.Shipment {
@@ -47,18 +52,28 @@ func (t *turn) writeDeadline() time.Time {
 	return t.deadline
 }
 
-// execute sends a confirmed proposal through the ledger.
-func (t *turn) execute(p Proposal, confirmHash string, lane tms.Lane, actor, createdBy string, revision int) (writeback.Result, error) {
-	if _, err := t.client(); err != nil {
-		return writeback.Result{}, err
-	}
-	in := writeback.Intent{
+// intent is the ledger intent for proposal p at revision.
+func (t *turn) intent(p Proposal, revision int, createdBy string) writeback.Intent {
+	return writeback.Intent{
 		TenantID: t.conv.TenantID, APIKey: t.apiKey, ConversationID: t.conv.ID, AWB: t.conv.AWB, NDRID: t.ndr.NDRID,
 		Action: ledgerAction(p.Action), Payload: p.Payload(), Revision: revision, PhoneHash: t.phoneHash, CreatedBy: createdBy,
 	}
+}
+
+// execute sends a confirmed proposal through the ledger under the brand's
+// (customer) write policy.
+func (t *turn) execute(p Proposal, confirmHash string, lane tms.Lane, actor, createdBy string, revision int) (writeback.Result, error) {
+	return t.executeWith(p, confirmHash, lane, actor, createdBy, revision, t.policy())
+}
+
+func (t *turn) executeWith(p Proposal, confirmHash string, lane tms.Lane, actor, createdBy string, revision int, pol writeback.Policy) (writeback.Result, error) {
+	if _, err := t.client(); err != nil {
+		return writeback.Result{}, err
+	}
+	in := t.intent(p, revision, createdBy)
 	res, err := t.e.cfg.Ledger.Execute(t.ctx, in, writeback.ExecOpts{
 		Lane: lane, Deadline: t.writeDeadline(), ConfirmedHash: confirmHash,
-		Policy: t.policy(), Baseline: t.baseline(), Actor: actor,
+		Policy: pol, Baseline: t.baseline(), Actor: actor,
 	})
 	if err == nil {
 		st := 200
@@ -310,7 +325,7 @@ func (t *turn) optOut() {
 	// Suppress locally whatever the TMS said: legal says stop now.
 	ctx := context.WithoutCancel(t.ctx)
 	now := t.e.clock.Now()
-	if t.phoneHash != "" {
+	if t.phoneHash != "" && t.optOutScope().PhoneWide() {
 		if err := store.Suppress(ctx, t.e.st.Pool, t.conv.TenantID, t.phoneHash, "", "stop", now); err != nil {
 			t.e.log.Error("suppress phone", "conversation_id", t.conv.ID, "err", err)
 		}

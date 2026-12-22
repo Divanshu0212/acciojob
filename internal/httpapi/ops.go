@@ -626,6 +626,8 @@ type actionReq struct {
 	Pincode  string `json:"pincode"`
 	Reason   string `json:"reason"`
 	WriteID  string `json:"write_id"`
+	// Override: re-attempt after an RTO we wrote (reattempt only; audited).
+	Override bool `json:"override"`
 }
 
 type actionResp struct {
@@ -655,7 +657,7 @@ func (m *OpsModule) action(w http.ResponseWriter, r *http.Request) {
 	}
 	in := engine.OpsActionInput{Date: strings.TrimSpace(req.Date), Slot: strings.TrimSpace(req.Slot),
 		Line1: strings.TrimSpace(req.Line1), Landmark: strings.TrimSpace(req.Landmark), City: strings.TrimSpace(req.City),
-		Pincode: strings.TrimSpace(req.Pincode), Reason: strings.TrimSpace(req.Reason)}
+		Pincode: strings.TrimSpace(req.Pincode), Reason: strings.TrimSpace(req.Reason), Override: req.Override}
 	switch kind {
 	case "reattempt":
 		in.Action = engine.ActionReattempt
@@ -671,7 +673,13 @@ func (m *OpsModule) action(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.Engine.OpsAction(r.Context(), id, user(r), in)
 	m.audit(r, user(r), "action."+kind, id, mergeMap(auditPayload(kind, req), map[string]any{
-		"ok": err == nil, "status": string(res.Write.Status)}))
+		"ok": err == nil, "status": string(res.Write.Status), "override": req.Override, "supersedes": res.Supersedes}))
+	if err == nil && res.Supersedes != "" && !res.Write.Replayed {
+		// A correction that replaced a landed write (or an RTO override).
+		m.audit(r, user(r), "ops.override", id, mergeMap(auditPayload(kind, req), map[string]any{
+			"supersedes": res.Supersedes, "override": req.Override, "status": string(res.Write.Status),
+			"idempotency_key": res.Write.IdempotencyKey}))
+	}
 	if err != nil {
 		m.engineError(w, err)
 		return

@@ -137,17 +137,30 @@ type OpsActionInput struct {
 	City     string
 	Pincode  string
 	Reason   string
+	// Override: re-attempt delivery after an RTO this system wrote. Ignored
+	// for other actions; without it such a reattempt is refused (ErrTerminal).
+	Override bool
 }
 
 // OpsActionResult is the ledger result plus the updated conversation.
 type OpsActionResult struct {
 	Write        writeback.Result
 	Conversation store.Conversation
+	// Supersedes is the landed action this write replaced ("" = none): the
+	// same action (a correction) or "rto" for an overridden RTO.
+	Supersedes string
 }
 
 // OpsAction writes an ops-chosen outcome through the ledger (lane P1, actor
 // ops:<user>). The human is the confirmer. No customer message is sent:
 // ops replies themselves.
+//
+// An ops write is a correction, not a customer amendment: the brand's
+// max_amendments does not apply and it does not count towards it. It is
+// still exactly-once per intent (superseding a landed write takes the next
+// revision, so a new idempotency key; repeating the same correction replays
+// it) and still refused after an opt-out, while another write is in flight,
+// and after an RTO unless in.Override (reattempt only, RTO written by us).
 func (e *Engine) OpsAction(ctx context.Context, convID, user string, in OpsActionInput) (OpsActionResult, error) {
 	actor := opsActor(user)
 	p := Proposal{Action: in.Action, Date: in.Date, Slot: strings.ToLower(in.Slot), Line1: in.Line1, Landmark: in.Landmark,
@@ -190,22 +203,26 @@ func (e *Engine) OpsAction(ctx context.Context, convID, user string, in OpsActio
 			p.City = t.ndr.City
 		}
 	}
-	revision := t.conv.Revision
-	if contains(t.slots.Written, p.Action) {
-		revision++
+	revision, supersedes, err := t.opsRevision(p, actor)
+	if err != nil {
+		return OpsActionResult{}, err
 	}
+	pol := t.policy()
+	pol.OpsCorrection = true
+	pol.OverrideRTO = in.Override && p.Action == ActionReattempt
 	t.event(actor, "outcome.confirmed", maskedProposal(p), "")
-	res, err := t.execute(p, writeback.ConfirmHash(p.Payload()), tms.P1, actor, actor, revision)
+	res, err := t.executeWith(p, writeback.ConfirmHash(p.Payload()), tms.P1, actor, actor, revision, pol)
 	if err != nil {
 		return OpsActionResult{Conversation: t.conv}, err
 	}
+	if supersedes != "" && !res.Replayed {
+		t.event(actor, "ops.override", map[string]any{"action": p.Action, "supersedes": supersedes, "revision": revision,
+			"override_rto": supersedes == ActionRTO, "status": string(res.Status), "payload": maskedProposal(p)}, res.IdempotencyKey)
+	}
+	// An ops correction never counts as a customer amendment.
+	t.slots.Amending = false
 	if res.Status.Succeeded() {
-		amending := t.slots.Amending
-		t.slots.Amending = false
 		t.landed(p, res, revision)
-		if amending {
-			t.conv.Amendments++
-		}
 	} else if res.Status == writeback.StatusPendingReconcile {
 		t.slots.PendingWriteKey = res.IdempotencyKey
 		t.conv.SetFlag(store.FlagTMSPending)
@@ -217,7 +234,53 @@ func (e *Engine) OpsAction(ctx context.Context, convID, user string, in OpsActio
 	if err := t.persist(); err != nil {
 		return OpsActionResult{}, err
 	}
-	return OpsActionResult{Write: res, Conversation: t.conv}, nil
+	return OpsActionResult{Write: res, Conversation: t.conv, Supersedes: supersedes}, nil
+}
+
+// opsRevision picks the revision for an ops write from the ledger: the
+// current one for a first write of this action (or a repeat of the exact
+// same correction, which the ledger replays), else the next one, so a
+// correction is a new intent with a new idempotency key. supersedes names
+// the landed action it replaces.
+func (t *turn) opsRevision(p Proposal, actor string) (revision int, supersedes string, err error) {
+	if _, err := t.client(); err != nil { // resolves t.apiKey (part of the key)
+		return 0, "", err
+	}
+	rows, err := store.ListWritesByAWB(t.ctx, t.e.st.Pool, t.conv.TenantID, t.conv.AWB)
+	if err != nil {
+		return 0, "", err
+	}
+	revision = t.conv.Revision
+	same, rto := false, false
+	for _, r := range rows {
+		revision = max(revision, r.Revision)
+		landed := r.Status == store.WriteStatusSucceeded || r.Status == store.WriteStatusSucceededReconciled
+		if !landed {
+			continue
+		}
+		switch {
+		case r.Action == p.Action && (p.Action != ActionReattempt || r.NDRID == t.ndr.NDRID):
+			same = true
+		case r.Action == ActionRTO && p.Action == ActionReattempt:
+			rto = true
+		}
+	}
+	switch {
+	case same:
+		supersedes = p.Action
+	case rto:
+		supersedes = ActionRTO
+	}
+	if !same {
+		return revision, supersedes, nil
+	}
+	key := t.intent(p, revision, actor).Key()
+	for _, r := range rows {
+		if r.IdempotencyKey == key {
+			return revision, supersedes, nil // the same correction again: replay
+		}
+	}
+	return revision + 1, supersedes, nil
 }
 
 // Approve executes the write a customer confirmed while the brand is in
