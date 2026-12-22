@@ -35,7 +35,7 @@ const (
 	TriggerSeveralSlots  = "several_slots"  // ... more than one time of day
 	TriggerDayAsLimit    = "day_as_limit"   // "after Thursday" read as Thursday
 	TriggerAfterMidnight = "after_midnight" // "tomorrow" written between 00:00 and 04:00
-	TriggerDisputed      = "disputed"       // the customer says it is wrong; their words name only the booked day
+	TriggerDisputed      = "disputed"       // the customer says it is wrong; nothing in their words points to another day
 	TriggerLLMReading    = "llm_reading"    // the rules found no day; the language model's reading was used
 )
 
@@ -430,8 +430,8 @@ func (s *Shown) against(b *Booking) string {
 	if s == nil || b == nil || !b.landed() || topic(b.Target.Action) != engine.ActionReattempt || s.ReadAt.Before(b.At) {
 		return shownUnread
 	}
-	for _, e := range s.Timeline {
-		if e.Event == tms.EventDeliveryFailed && e.At.After(b.At) {
+	for _, e := range s.after(b) {
+		if e.Event == tms.EventDeliveryFailed {
 			return shownMovedOn
 		}
 	}
@@ -454,14 +454,25 @@ func (s *Shown) against(b *Booking) string {
 	return shownMovedOn
 }
 
-// foreign returns the TMS's last booking entry when it came after b and was
-// not written by this system (our writes carry a note tag).
-func (s *Shown) foreign(b *Booking) (tms.TimelineEvent, bool) {
-	for i := len(s.Timeline) - 1; i >= 0; i-- {
-		e := s.Timeline[i]
-		if e.Event == tms.EventReattemptScheduled || e.Event == tms.EventRTOConfirmed {
-			return e, !strings.Contains(e.Detail, writeback.NoteTagPrefix) && !e.At.Before(b.At)
+// after returns the TMS history behind b's own entry, which carries our note
+// tag. The order is the TMS's: its clock and ours differ by up to seconds, so
+// times from the two are never compared. nil when the entry is not there.
+func (s *Shown) after(b *Booking) []tms.TimelineEvent {
+	for i, e := range s.Timeline {
+		if b.Write.NoteTag != "" && strings.Contains(e.Detail, b.Write.NoteTag) {
+			return s.Timeline[i+1:]
 		}
 	}
-	return tms.TimelineEvent{}, false
+	return nil
+}
+
+// foreign returns the last booking in the TMS history that came after b and
+// was not written by this system.
+func (s *Shown) foreign(b *Booking) (e tms.TimelineEvent, ok bool) {
+	for _, x := range s.after(b) {
+		if (x.Event == tms.EventReattemptScheduled || x.Event == tms.EventRTOConfirmed) && !strings.Contains(x.Detail, writeback.NoteTagPrefix) {
+			e, ok = x, true
+		}
+	}
+	return e, ok
 }

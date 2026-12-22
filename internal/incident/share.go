@@ -43,7 +43,11 @@ func share(r Report) string {
 		}
 	}
 	if r.Mismatch != nil {
-		p("\nNote: %s Asked for: %s. Confirmed: %s.", r.Mismatch.Text, r.Mismatch.Asked, r.Mismatch.Confirmed)
+		asked := "Asked for"
+		if r.Mismatch.Unclear {
+			asked = "Could mean"
+		}
+		p("\nNote: %s %s: %s. Confirmed: %s.", r.Mismatch.Text, asked, r.Mismatch.Asked, r.Mismatch.Confirmed)
 	}
 
 	section("Why")
@@ -59,7 +63,7 @@ func share(r Report) string {
 	section("Other shipments")
 	p("%s", r.Others.Text)
 	if r.Others.State == OthersCompared {
-		p("Found: %s.", plural(r.Others.Count, "other shipment", "other shipments"))
+		p("Found: %s.", plural(r.Others.Count, "shipment", "shipments"))
 		own := 0
 		for _, o := range r.Others.Items {
 			if o.Brand == r.Brand {

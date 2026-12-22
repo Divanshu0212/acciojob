@@ -36,6 +36,7 @@ type tsIncident struct {
 	} `json:"steps"`
 	Mismatch *struct {
 		Asked     string `json:"asked"`
+		Unclear   bool   `json:"unclear"`
 		Confirmed string `json:"confirmed"`
 		Text      string `json:"text"`
 	} `json:"mismatch"`

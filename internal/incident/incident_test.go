@@ -373,6 +373,17 @@ func TestTMSShowsSomethingElse(t *testing.T) {
 	assert.Equal(t, "no_answer", b.reportWith(id, incident.Options{TMSNoAnswer: true}).TMS.State)
 	before := b.shown(awb)
 
+	// The TMS's clock runs ahead of ours: the failed attempt that started the
+	// conversation then looks younger than our booking. Only the order counts.
+	skewed := *before
+	skewed.Timeline = append([]tms.TimelineEvent(nil), before.Timeline...)
+	for i := range skewed.Timeline {
+		skewed.Timeline[i].At = b.Clock.Now().Add(time.Duration(i) * time.Second)
+	}
+	assert.Equal(t, "same", b.reportWith(id, incident.Options{TMS: &skewed}).TMS.State)
+	skewed.Timeline = append(skewed.Timeline, tms.TimelineEvent{At: before.ReadAt, Event: tms.EventDeliveryFailed})
+	assert.Equal(t, "moved_on", b.reportWith(id, incident.Options{TMS: &skewed}).TMS.State, "the courier has tried again")
+
 	b.Clock.Advance(time.Minute)
 	_, err := c.Reattempt(t.Context(), tms.P1, awb, tms.ReattemptReq{Date: "2026-12-25", Slot: "morning", Note: "changed by phone"}, "somebody-else")
 	require.NoError(t, err)
@@ -540,6 +551,7 @@ func TestReportHasNoPersonalData(t *testing.T) {
 		b.say(id, "Flat 7C, Palm Grove Residency, Lake View Road, near Durga Mandir, 600017", "yes")
 		r := b.report(id)
 		assertCause(t, r, incident.CauseNone, "", incident.VerdictOK)
+		assert.Nil(t, r.Mismatch)
 		assert.Equal(t, []string{"a new delivery address"}, values(r, incident.StepWritten))
 		assert.Equal(t, []string{""}, quotes(r, incident.StepReadBack))
 		raw, _ := json.Marshal(r)

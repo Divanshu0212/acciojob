@@ -168,7 +168,7 @@ var causeTitles = map[string]string{
 	CauseChangedByOps:  "Booked by our desk, not by the customer's yes",
 	CauseNotBookable:   "The day or time asked for could not be booked",
 	CauseLostReply:     "Right booking, but the TMS's answer was lost",
-	CauseCannotTell:    "The records allow more than one explanation",
+	CauseCannotTell:    "The customer's message can be read in more than one way",
 }
 
 // triggerSays completes "Counted: conversations in which ...".
@@ -180,7 +180,7 @@ func triggerSays(cause, trigger string) string {
 			TriggerSeveralSlots:  "the customer's message named more than one time of day",
 			TriggerDayAsLimit:    "the customer named a day only as a limit (“after”, “before” or “except” that day)",
 			TriggerAfterMidnight: fmt.Sprintf("the customer wrote a word like “tomorrow” between 00:00 and %02d:00", midnightUntil),
-			TriggerDisputed:      "the customer said that the booking was wrong, although their own message names only the booked day",
+			TriggerDisputed:      "the customer said that the booking was wrong, although nothing in their own message points to another day",
 			TriggerLLMReading:    "the day was read by the language model because our rules found none",
 		}[trigger]
 		return s

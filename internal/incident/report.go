@@ -60,6 +60,7 @@ type Step struct {
 // Mismatch is a yes to a read-back that did not match the request.
 type Mismatch struct {
 	Asked     string `json:"asked"`
+	Unclear   bool   `json:"unclear"` // Asked lists what the message could mean, not what is known
 	Confirmed string `json:"confirmed"`
 	Text      string `json:"text"`
 }
@@ -173,7 +174,7 @@ func (in *input) headline() (head, sum string) {
 			return "Nothing went wrong, as far as our records show.", fmt.Sprintf("The customer asked for %s in the chat, and %s booked it.", now.Target, deskName(now.By))
 		}
 		return "Nothing went wrong, as far as our records show.",
-			fmt.Sprintf("The customer asked for %s, said yes when we read it back, and that is what we booked.", b.asked())
+			fmt.Sprintf("The customer asked for %s, said yes when we read it back, and that is what we wrote to the TMS.", b.asked())
 	case CauseLostReply:
 		return "Nothing went wrong with the booking: it is what the customer asked for.",
 			fmt.Sprintf("%s after we sent %s. We read the shipment back before doing anything else and found our booking there.", capital(whyLost(f.Trigger)), b.Target)
@@ -225,10 +226,16 @@ func (in *input) headline() (head, sum string) {
 }
 
 func (in *input) title() string {
-	if f := in.f; f.Cause == CauseMisread && f.Want.empty() && f.Later == nil {
+	f := in.f
+	switch {
+	case f.Cause == CauseMisread && f.Want.empty() && f.Later == nil:
 		return "We probably misread the customer's message" // they object, but have not named the right day
+	case f.Cause == CauseCannotTell && f.Trigger == TriggerDisputed:
+		return "The customer says it is wrong, but nothing in their message points to another day"
+	case f.Cause == CauseCannotTell && f.Trigger == TriggerLLMReading:
+		return "Only the language model could read the day in their message, so we cannot check the reading"
 	}
-	return causeTitles[in.f.Cause]
+	return causeTitles[f.Cause]
 }
 
 func (in *input) whyNothing() string {
@@ -346,9 +353,6 @@ func (l *stepList) readBack(p *Proposal) {
 		at = msg.At
 	}
 	u := Step{Kind: StepUnderstood, At: at, Who: "Agent", Title: "We understood", Value: p.Asked.String(), Wrong: misread}
-	if d := l.doubt(p); d != nil && d.Turn != nil {
-		u.Note = d.says(p.Asked)
-	}
 	rb := Step{Kind: StepReadBack, At: at, Who: "Agent", Title: "We read back", Value: p.Target.String(), Wrong: misread || p.Asked != p.Target}
 	if p.Shift != "" && p.Asked != p.Target {
 		rb.Note = "Not what they asked for: " + shiftWhy[p.Shift] + "."
@@ -360,14 +364,6 @@ func (l *stepList) readBack(p *Proposal) {
 		rb.Quote = in.redact.quote(msg.MaskedText)
 	}
 	l.out = append(l.out, u, rb)
-}
-
-// doubt is the finding's doubt when it is about p.
-func (l *stepList) doubt(p *Proposal) *Doubt {
-	if d := l.in.f.Doubt; d != nil && l.in.f.Booking.Proposal == p {
-		return d
-	}
-	return nil
 }
 
 func (l *stepList) booking(b *Booking) {
@@ -445,9 +441,9 @@ func (in *input) mismatch() *Mismatch {
 		m.Asked = f.Later.Target.String()
 		m.Text = "The customer said yes to a read-back that did not match what they had asked for."
 	case f.Doubt != nil:
-		m.Asked = f.Doubt.could(read)
+		m.Asked, m.Unclear = f.Doubt.could(read), true
 		m.Text = "The customer said yes to one of the ways their message can be read."
-	case read != b.Target:
+	case b.Proposal.Shift != "" && read != b.Target:
 		m.Asked = read.String()
 		m.Text = "The customer said yes to something else than they had asked for. The read-back told them why: " + shiftWhy[b.Proposal.Shift] + "."
 	default:
@@ -700,10 +696,16 @@ func (in *input) next() Next {
 	default:
 		n.Text = "Nothing to do for this shipment."
 		switch {
-		case n.CanReschedule:
+		case n.CanReschedule && b != nil && b.Target.delivery():
 			n.Text += " If the customer wants another day after all, it can still be changed."
 		case h.optedOut():
 			n.Text += " The customer has opted out, so it can no longer be changed from here."
+		}
+	}
+	if f.Dispute != nil && in.unanswered(f.Dispute) {
+		n.Text = "Nobody has answered the customer's complaint. " + n.Text
+		if h.conv.Owner == store.OwnerAgent {
+			n.Engineering += " The agent stayed silent after the complaint; it should pass such a message to the desk."
 		}
 	}
 	switch {

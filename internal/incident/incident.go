@@ -151,7 +151,7 @@ func compare(ctx context.Context, q store.DBTX, f finding, about, except string,
 	}
 	o.Text = comparedText(o, f, about)
 	if o.RelatedCount > 0 {
-		o.RelatedText = "Same trigger, but a different cause: " + triggerSays(f.Cause, f.Trigger) + "."
+		o.RelatedText = fmt.Sprintf("In %d more, %s, but it ended differently.", o.RelatedCount, triggerSays(f.Cause, f.Trigger))
 	}
 	return o, nil
 }
@@ -175,13 +175,13 @@ func otherText(f finding) string {
 	b := f.Booking
 	switch {
 	case f.Later != nil && f.Later != b:
-		return fmt.Sprintf("%s, then %s", b.Target, f.Later.Target)
+		return fmt.Sprintf("Booked %s, later changed to %s", b.Target, f.Later.Target)
 	case !f.Want.empty():
-		return fmt.Sprintf("%s booked, customer wants %s", b.Target, f.Want)
+		return fmt.Sprintf("Booked %s, customer wants %s", b.Target, f.Want)
 	case b.Proposal != nil && b.Proposal.Asked != b.Target:
-		return fmt.Sprintf("asked for %s, booked %s", b.Proposal.Asked, b.Target)
+		return fmt.Sprintf("Asked for %s, booked %s", b.Proposal.Asked, b.Target)
 	}
-	return b.Target.String()
+	return "Booked " + b.Target.String()
 }
 
 func writtenPlaces(ws []store.TMSWrite) []string {
