@@ -49,15 +49,36 @@ type Config struct {
 	TMSAPIKey  string `env:"TMS_API_KEY"`
 	TMSRPM     int    `env:"TMS_RPM" envDefault:"24"`
 
-	// LLM_PROVIDER: anthropic | gemini | groq | "" (none => rules-only).
+	// LLM_PROVIDER: one provider (anthropic | gemini | groq) or an ordered
+	// failover chain such as "gemini,groq"; "" (none) => rules-only. See
+	// llm.go for the helpers (LLMChain, GeminiKeys, ModelFor, ...).
 	LLMProvider string `env:"LLM_PROVIDER"`
-	// LLM_MODEL: provider-specific model id, e.g. claude-haiku-5-5.
+	// LLM_MODEL: provider-specific model id, e.g. claude-haiku-5-5. Used
+	// for every provider in the chain that has no GEMINI_MODEL / GROQ_MODEL.
 	LLMModel string `env:"LLM_MODEL"`
 	// LLM_MODE: off | fallback | always.
 	LLMMode         string `env:"LLM_MODE" envDefault:"fallback"`
 	AnthropicAPIKey string `env:"ANTHROPIC_API_KEY"`
-	GeminiAPIKey    string `env:"GEMINI_API_KEY"`
-	GroqAPIKey      string `env:"GROQ_API_KEY"`
+	// GEMINI_API_KEY / GROQ_API_KEY: one key each (still supported).
+	GeminiAPIKey string `env:"GEMINI_API_KEY"`
+	GroqAPIKey   string `env:"GROQ_API_KEY"`
+	// GEMINI_API_KEYS / GROQ_API_KEYS: comma-separated key lists, merged
+	// with the single-key variables (duplicates dropped). Requests rotate
+	// round-robin over the keys (llm.KeyPool).
+	GeminiAPIKeys string `env:"GEMINI_API_KEYS"`
+	GroqAPIKeys   string `env:"GROQ_API_KEYS"`
+	// GEMINI_MODEL / GROQ_MODEL: per-provider model ids (fall back to LLM_MODEL).
+	GeminiModel string `env:"GEMINI_MODEL"`
+	GroqModel   string `env:"GROQ_MODEL"`
+	// LLM_KEY_RPM: requests per minute per key, "N" for every provider or
+	// "gemini=10,groq=25". Defaults gemini 10, groq 25; set them from the
+	// provider dashboard (free-tier limits differ per model and change).
+	LLMKeyRPM string `env:"LLM_KEY_RPM"`
+	// LLM_KEY_RPD: requests per rolling 24h per key, same syntax; 0 or
+	// unset = unlimited.
+	LLMKeyRPD string `env:"LLM_KEY_RPD"`
+	// LLM_COOLDOWN: minimum time a key rests after a 429 (default 60s).
+	LLMCooldown time.Duration `env:"LLM_COOLDOWN" envDefault:"60s"`
 
 	// REMINDER_DELAY / HANDOFF_DELAY: no-reply reminder and handoff timers.
 	ReminderDelay time.Duration `env:"REMINDER_DELAY" envDefault:"2h"`
@@ -184,26 +205,7 @@ func (c *Config) Validate() error {
 	default:
 		add("LLM_MODE must be off|fallback|always, got %q", c.LLMMode)
 	}
-	switch c.LLMProvider {
-	case "":
-	case LLMProviderAnthropic:
-		if c.AnthropicAPIKey == "" {
-			add("LLM_PROVIDER=anthropic requires ANTHROPIC_API_KEY")
-		}
-	case LLMProviderGemini:
-		if c.GeminiAPIKey == "" {
-			add("LLM_PROVIDER=gemini requires GEMINI_API_KEY")
-		}
-	case LLMProviderGroq:
-		if c.GroqAPIKey == "" {
-			add("LLM_PROVIDER=groq requires GROQ_API_KEY")
-		}
-	default:
-		add("LLM_PROVIDER must be anthropic|gemini|groq or empty, got %q", c.LLMProvider)
-	}
-	if c.LLMProvider != "" && c.LLMModel == "" {
-		add("LLM_MODEL is required when LLM_PROVIDER is set")
-	}
+	errs = append(errs, c.validateLLM()...)
 	if c.ReminderDelay <= 0 {
 		add("REMINDER_DELAY must be positive")
 	}
@@ -253,6 +255,7 @@ func (c *Config) Warnings() []string {
 	if c.LLMMode != LLMModeOff && c.LLMProvider == "" {
 		w = append(w, "LLM_MODE="+c.LLMMode+" but LLM_PROVIDER is empty: running rules-only")
 	}
+	w = append(w, c.llmWarnings()...)
 	if c.TMSAPIKey == "" {
 		w = append(w, "TMS_API_KEY is empty: background polling disabled (eval hooks still work with per-request keys)")
 	}
