@@ -176,7 +176,9 @@ type Result struct {
 	// in order (Slot is the last one). Two entries make the parse
 	// non-confident; the engine uses them to read a change of mind against
 	// a pending confirm-back ("no, evening, I have a meeting in the morning").
-	SlotMentions      []string     `json:"slot_mentions,omitempty"`
+	SlotMentions []string `json:"slot_mentions,omitempty"`
+	// SeveralDates: the message names more than one day (Date is the last).
+	SeveralDates      bool         `json:"several_dates,omitempty"`
 	YesNo             YesNo        `json:"yes_no"`
 	Address           *AddressExpr `json:"address,omitempty"`
 	PincodeCandidates []string     `json:"pincode_candidates,omitempty"`

@@ -190,6 +190,46 @@ func TestLLMDisagreementAsksWithChips(t *testing.T) {
 	assert.Zero(t, h2.WriteEvents(n2.AWB))
 }
 
+// A message that names two slots or two days is what the LLM is for: the
+// rules' pick (the last one named) does not count against its reading, also
+// when the message lacks the day or the slot.
+func TestTwoSlotsOrDaysAreNoDisagreement(t *testing.T) {
+	const slots, days = "No, afternoon please, mornings are for the clinic, not the morning, afternoon or else the evening",
+		"friday, because thursday is my exam"
+	f := llmfake.New()
+	onExtract(f, slots, ext("en", "reschedule", "", "afternoon", 0.9))
+	onExtract(f, days, ext("en", "reschedule", "friday", "", 0.9))
+
+	r := nlu.Parse(slots, nlu.Context{Expected: nlu.ExpectConfirm, ReasonCode: tms.ReasonCustomerNotReachable})
+	require.Nil(t, r.Date)
+	require.Greater(t, len(r.SlotMentions), 1)
+	require.Equal(t, "evening", *r.Slot, "the rules take the last slot named")
+	h := enginetest.New(t, enginetest.Options{LLM: f, LLMMode: engine.LLMModeFallback})
+	awb, id := startConv(h, tms.ReasonCustomerNotReachable)
+	h.Send(id, "tomorrow morning")
+	h.Send(id, slots)
+	tr := lastTrace(t, h, id)
+	require.NotNil(t, tr.LLM)
+	assert.True(t, tr.LLM.Used)
+	assert.False(t, hasCheck(tr, "rules_vs_llm", false))
+	assert.Equal(t, "CONFIRM", tr.Decision)
+	assert.Zero(t, h.WriteEvents(awb))
+	h.Send(id, "yes")
+	sh, _ := h.Fake.Shipment(awb)
+	if assert.NotNil(t, sh.NextAttempt) {
+		assert.Equal(t, "afternoon", sh.NextAttempt.Slot)
+	}
+
+	r = nlu.Parse(days, nlu.Context{})
+	require.True(t, r.SeveralDates, r.Reasons)
+	require.Nil(t, r.Slot)
+	h2 := enginetest.New(t, enginetest.Options{LLM: f, LLMMode: engine.LLMModeFallback})
+	_, id2 := startConv(h2, tms.ReasonCustomerNotReachable)
+	h2.Send(id2, days)
+	assert.False(t, hasCheck(lastTrace(t, h2, id2), "rules_vs_llm", false))
+	assert.Contains(t, h2.Get(id2).Messages[len(h2.Get(id2).Messages)-1].Text, "Fri, 25 Dec")
+}
+
 // slowProvider blocks every call until its context ends.
 type slowProvider struct{ llm.Provider }
 

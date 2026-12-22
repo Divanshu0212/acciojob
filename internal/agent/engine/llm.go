@@ -166,21 +166,12 @@ func llmConfidence(r nlu.Result) float64 {
 	return r.Language.Confidence
 }
 
-func hasReason(in nlu.Result, sub string) bool {
-	for _, r := range in.Reasons {
-		if strings.Contains(r, sub) {
-			return true
-		}
-	}
-	return false
-}
-
 // combine decides between the rules and the LLM reading.
 func (t *turn) combine(in, res nlu.Result, tl *TraceLLM) nlu.Result {
 	// A rules date/slot counts against the LLM only when the rules saw just
 	// one ("kal nahi parso" names two days: that is what the LLM is for).
-	rulesDateOK := in.Date != nil && !hasReason(in, "several dates")
-	rulesSlotOK := in.Slot != nil && !hasReason(in, "several slots")
+	rulesDateOK := in.Date != nil && !in.SeveralDates
+	rulesSlotOK := in.Slot != nil && len(in.SlotMentions) < 2
 	dateDis := rulesDateOK && res.Date != nil && !t.sameDay(in.Date, res.Date)
 	slotDis := rulesSlotOK && res.Slot != nil && *in.Slot != *res.Slot
 	llmSure := res.Confident && res.Top() != nlu.IntentUnknown

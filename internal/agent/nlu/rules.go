@@ -157,6 +157,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	tm := lx.extractTemporal(toks, neg, &res.Reasons)
 	tm.spellingFixed = lx.temporalNeedsSpellingFix(tm, rawToks, origin, fixed)
 	res.Date, res.Slot = tm.date, tm.slot
+	res.SeveralDates = tm.dates > 1
 	if len(tm.slotValues) > 1 {
 		res.SlotMentions = tm.slotValues
 	}
