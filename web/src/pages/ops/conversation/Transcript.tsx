@@ -8,14 +8,18 @@ import { scriptLang } from "@/pages/chat/i18n";
 
 const SENDER_LABEL: Record<Message["sender"], string> = { agent: "Agent", customer: "Customer", ops: "Ops", system: "System" };
 
-export function Transcript({ messages }: { messages: Message[] }) {
-  const end = useRef<HTMLDivElement>(null);
+/** `replying`: the reply box is open, which leaves less room for the list. */
+export function Transcript({ messages, replying = false }: { messages: Message[]; replying?: boolean }) {
+  // Only the box around the list moves: scrollIntoView would also scroll the
+  // page, and the shipment header would open half hidden.
+  const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length]);
+    const box = list.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [messages.length, replying]);
   if (!messages.length) return <p className="p-4 text-sm text-muted-foreground">No messages yet (queued).</p>;
   return (
-    <ol className="flex flex-col gap-2 p-3" aria-label="Transcript">
+    <ol ref={list} className="flex flex-col gap-2 p-3" aria-label="Transcript">
       {messages.map((m, i) => {
         const d = new Date(m.created_at);
         const prev = messages[i - 1];
@@ -78,7 +82,6 @@ export function Transcript({ messages }: { messages: Message[] }) {
           </li>
         );
       })}
-      <div ref={end} />
     </ol>
   );
 }

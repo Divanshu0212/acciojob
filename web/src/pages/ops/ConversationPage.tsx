@@ -101,7 +101,7 @@ function HandoffCard({ c, onUse }: { c: ConversationSummary; onUse: (text: strin
   if (!wanted || (q.isSuccess && !q.data)) return null;
   const h = q.data;
   return (
-    <section aria-label="Handoff card" className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-3">
+    <section aria-label="Handoff card" className="order-first shrink-0 rounded-xl border border-orange-500/30 bg-orange-500/5 p-3">
       <h2 className="mb-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold">
         <Sparkles className="size-4 text-orange-600" aria-hidden /> Handoff summary
         {h ? <span className="text-xs font-normal text-muted-foreground">{h.source === "llm" ? "written by the LLM from masked text" : "from the record"}</span> : null}
@@ -173,7 +173,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:h-full">
       <Header detail={detail} />
 
       <section
@@ -222,12 +222,11 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
         ) : null}
       </section>
 
-      <HandoffCard c={c} onUse={setDraft} />
-
-      <div className="grid min-h-0 gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section aria-label="Conversation" className="flex min-h-[420px] flex-col rounded-xl border border-border bg-card lg:h-[calc(100vh-15rem)]">
+      {/* On a wide screen the two columns share the height that is left, so the reply box is always in view. */}
+      <div className="grid gap-3 lg:min-h-[26rem] lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <section aria-label="Conversation" className="flex min-h-[420px] flex-col rounded-xl border border-border bg-card lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <Transcript messages={detail.messages} />
+            <Transcript messages={detail.messages} replying={human} />
           </div>
           {human ? (
             <div className="border-t border-border p-2.5">
@@ -268,32 +267,35 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
           ) : null}
         </section>
 
-        <section aria-label="Details" className="min-w-0 rounded-xl border border-border bg-card p-3 lg:h-[calc(100vh-15rem)] lg:overflow-y-auto">
-          <Tabs defaultValue="trace">
-            <TabsList>
-              <TabsTrigger value="timeline">Timeline</TabsTrigger>
-              <TabsTrigger value="trace">Decision Trace</TabsTrigger>
-              <TabsTrigger value="writes">
-                Outcome &amp; Writes
-                {detail.writes.length ? <Badge variant="muted">{detail.writes.length}</Badge> : null}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="timeline">
-              <TimelineTab detail={detail} tms={tms.data} loading={tms.isFetching} onRetry={() => void tms.refetch()} />
-            </TabsContent>
-            <TabsContent value="trace">
-              <TraceTab trace={detail.trace} />
-            </TabsContent>
-            <TabsContent value="writes">
-              <WritesTab
-                detail={detail}
-                approving={action.isPending}
-                canApprove={!!me.data}
-                onApprove={(write_id) => action.mutate({ kind: "approve", write_id })}
-              />
-            </TabsContent>
-          </Tabs>
-        </section>
+        <div className="contents lg:flex lg:min-h-0 lg:min-w-0 lg:flex-col lg:gap-3 lg:overflow-y-auto">
+          <HandoffCard c={c} onUse={setDraft} />
+          <section aria-label="Details" className="min-w-0 rounded-xl border border-border bg-card p-3 lg:grow">
+            <Tabs defaultValue="trace">
+              <TabsList>
+                <TabsTrigger value="timeline">Timeline</TabsTrigger>
+                <TabsTrigger value="trace">Decision Trace</TabsTrigger>
+                <TabsTrigger value="writes">
+                  Outcome &amp; Writes
+                  {detail.writes.length ? <Badge variant="muted">{detail.writes.length}</Badge> : null}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="timeline">
+                <TimelineTab detail={detail} tms={tms.data} loading={tms.isFetching} onRetry={() => void tms.refetch()} />
+              </TabsContent>
+              <TabsContent value="trace">
+                <TraceTab trace={detail.trace} />
+              </TabsContent>
+              <TabsContent value="writes">
+                <WritesTab
+                  detail={detail}
+                  approving={action.isPending}
+                  canApprove={!!me.data}
+                  onApprove={(write_id) => action.mutate({ kind: "approve", write_id })}
+                />
+              </TabsContent>
+            </Tabs>
+          </section>
+        </div>
       </div>
     </div>
   );

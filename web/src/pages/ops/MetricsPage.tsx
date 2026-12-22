@@ -120,7 +120,7 @@ function BreakdownTable({ title, rows, label }: { title: string; rows: Breakdown
     <section aria-label={title} className="min-w-0 rounded-xl border border-border bg-card p-3">
       <h2 className="mb-2 text-sm font-semibold">{title}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm xl:text-[13px] 2xl:text-sm">
           <thead className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
               <th className="py-1 pr-2 font-medium">{title.replace("By ", "")}</th>
@@ -139,7 +139,7 @@ function BreakdownTable({ title, rows, label }: { title: string; rows: Breakdown
                 <td className="py-1.5 pr-2 text-right">{formatNumber(r.rescued)}</td>
                 <td className="py-1.5 text-right">
                   <span className="inline-flex items-center gap-2">
-                    <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block" aria-hidden>
+                    <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block xl:hidden 2xl:inline-block" aria-hidden>
                       <span className="block h-full rounded-full" style={{ width: `${r.rescued_pct * 100}%`, background: SERIES[0] }} />
                     </span>
                     {formatPct(r.rescued_pct)}

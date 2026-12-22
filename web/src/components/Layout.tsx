@@ -115,7 +115,7 @@ export function OpsLayout() {
             </Button>
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
+        <main className="relative min-h-0 flex-1 overflow-auto p-3 sm:p-4">
           <Suspense fallback={<Loading />}>
             <Outlet />
           </Suspense>
