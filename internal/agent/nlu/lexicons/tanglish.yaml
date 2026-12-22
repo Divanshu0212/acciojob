@@ -77,6 +77,11 @@ phrases:
   yes: [aama, aamam, aamaa, seringa, aamanga, aamaanga, "ippo seri", "ippo sari", "correct ah irukku",
         "sari dhaan", "seri dhaan", seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
         "aamam seri", "sari thaan", "ok dhaan", "ok thaan", "okay dhaan", "correct ah dhaan", "seri da", "sari da"]
+  # A yes only when the whole answer to a read-back is made of these (agree.go).
+  agree: [nalladhu, nallathu, "nalla irukku", "nalla irukkum", paravaillai, paravailla, paravaala, paravalla, "prachanai illa",
+          "prachanai illai", "prachanaiyum illa", "problem illa", "problem illai", "apdiye pannunga", "apdiye pannidunga",
+          "appadiye pannunga", "appadiye pannidunga", pannunga, pannidunga, "book pannunga", "book pannidunga",
+          "confirm pannunga", "confirm pannidunga", sammadham, sammatham]
   "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
   # "messages vendaam" is how our own STOP line begins: a customer who repeats
   # it wants no messages, not a return

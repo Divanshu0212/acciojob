@@ -384,6 +384,14 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		res.Reasons = append(res.Reasons, "yes and no both present")
 		ev.add(IntentConfirmYes, 0.4, "yes word")
 		ev.add(IntentConfirmNo, 0.4, "no word")
+	agreed := false
+	if ctx.Expected == ExpectConfirm && len(res.PincodeCandidates) == 0 && res.Date == nil && res.Slot == nil {
+		if raw, ok := lx.onlyAgreement(n, toks); ok {
+			// "no issues" holds a no word and is a yes
+			agreed, yes, no = true, true, false
+			res.Reasons = append(res.Reasons, fmt.Sprintf("nothing but agreement (%q) after a read-back: yes", raw))
+		}
+	}
 	case yes:
 		res.YesNo = Yes
 		ev.add(IntentConfirmYes, 0.6, "yes word")
@@ -397,7 +405,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	// ("ha sahi h", "yep that's right", "சரி பண்ணுங்க") is a yes: never
 	// address text, never a new pincode.
 	if ctx.Expected == ExpectConfirm && yes && !no && len(rawToks) <= shortConfirmMaxTokens && !hasDigit &&
-		res.Date == nil && res.Slot == nil && tm.negatedDates+tm.negatedSlots == 0 && !anyNeg(neg) {
+		res.Date == nil && res.Slot == nil && tm.negatedDates+tm.negatedSlots == 0 && (agreed || !anyNeg(neg)) {
 		if _, ok := ev.score[IntentUpdateAddress]; ok || res.Address != nil {
 			delete(ev.score, IntentUpdateAddress)
 			delete(ev.score, IntentProvidePincode)

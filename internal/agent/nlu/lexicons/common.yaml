@@ -13,6 +13,16 @@ tokens:
                 பண்ணுங்க, பண்ணுங்கள், பண்ணு, செய்யுங்கள், செய்யுங்க, இனிமே, இனிமேல், pannunga, pannu,
                 pannidunga, inime, inimel, करो, करें, कीजिए, कर, दो, दें, दीजिए, करिए, kardo, kro, krdo]
   # Question words (off-topic heuristic)
+  # Small words allowed around an agreement (agree.go). They never make a yes
+  # by themselves, and no word that could carry a request or a doubt is here.
+  agree_filler: [that, thats, this, it, its, me, for, with, by, to, i, am, im, then, so, very, really, totally, quite,
+                 please, thanks, thank, you, u, thx, ty, a, lot, much, sir, madam, maam, bro, boss, dear, the, time, timing,
+                 day, date, slot, all, just, oh, ah, us, we, are, will, be, "and",
+                 bhai, bhaiya, ji, toh, to, hai, mere, liye, mujhe, yeh, ye, yahi, bas, phir, bahut, shukriya, dhanyavad,
+                 dhanyavaad, accha, acha, achha,
+                 जी, भाई, तो, है, मेरे, लिए, मुझे, यह, ये, यही, बस, फिर, बहुत, शुक्रिया, धन्यवाद, अच्छा,
+                 pa, ma, anna, enakku, adhu, idhu, romba, nandri, oru,
+                 எனக்கு, அது, இது, ரொம்ப, நன்றி, சார், மேடம், ஒரு, அண்ணா]
   question: [what, who, when, why, how, which, whats, whos, kya, kaun, kab, kyun, kaise, kaunsa, kitna,
              kahan, क्या, कौन, कब, क्यों, कैसे, कितना, कहाँ, कहां, என்ன, யார், எப்போது, ஏன், எப்படி, எந்த,
              enna, yaar, eppo, epdi, eppadi, endha]

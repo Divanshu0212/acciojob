@@ -58,6 +58,15 @@ phrases:
         "yes correct", "is correct", "its correct", "that is correct", "yes it is"]
   "no": ["no", nope, nah, "not correct", incorrect, "not right", wrong, "thats wrong", "is wrong",
          "no thanks", "not ok", "not okay"]
+  # A yes only when the whole answer to a read-back is made of these (agree.go).
+  agree: [works, "works for me", "that works", "works fine", "works great", "works well", cool, great, good, nice, awesome,
+          excellent, super, superb, wonderful, brilliant, lovely, right, deal, "good to go", "suits me", "will do", "thatll do",
+          "no problem", "no problems", "not a problem", "no issue", "no issues", "no objection", "no objections", "no worries",
+          "please do", "do it", "do that", "book it", "book that", "schedule it", "schedule that", "please schedule", "please book",
+          "go for it", proceed, agree, agreed, "i accept", accepted, "i approve", approved, "i confirm", confirming,
+          "lets do it", "lets do that", "lets go", "sounds great", "sounds fine", "sounds perfect", "sounds right", "seems good",
+          "seems fine", "seems right", "looks fine", "looks great", "looks ok", "happy with", "is good", "is great", "is perfect",
+          "is fine", "is ok", "is right", "y"]
   stop: [stop, unsubscribe, "unsubscribe me", "opt out", optout, "stop messaging", "stop messaging me", "stop texting",
          "stop sending", "stop sending messages", "stop calling", "stop calling me", "dont message",
          "dont message me", "do not message", "do not message me", "dont text me", "do not contact",

@@ -80,6 +80,9 @@ const (
 	// catOptStrong: an explicit opt-out request ("unsubscribe", "remove me
 	// from your list", "मेरा नंबर हटा दो"): an opt-out wherever it appears.
 	catOptStrong = "optout_strong"
+	// catAgree: "works for me", "no issues", "बढ़िया": a yes only as the whole
+	// answer to a read-back (agree.go), so it is scanned on its own too.
+	catAgree = "agree"
 )
 
 // dateLatest is the "dates:" key for "the last day you can do" (DateExpr.Latest).
@@ -114,6 +117,7 @@ const (
 	tsNegCondPost = "neg_cond_post"
 	tsNegRunGlue  = "neg_run_glue" // words that keep a negated date+slot run together ("shaam ko")
 	tsDaysUnitIn  = "days_unit_in" // "நாள்ல": a day unit that already means "in N days"
+	tsAgreeFiller = "agree_filler" // small words around an agreement ("that", "for me", "bhai")
 	tsLoanword    = "loanword"     // English words used in Tanglish and Hinglish too (language.go)
 )
 
@@ -126,17 +130,20 @@ const (
 
 var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrdered, catDontWant,
 	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology,
-	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptUnwanted, catOptStrong, catGhostVisit)
+	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptUnwanted, catOptStrong, catGhostVisit, catAgree)
 
 // optOutCats are scanned on their own (they must not consume tokens of the
 // intent pass: "stop" is both an exact STOP word and an opt-out verb).
 var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun, catOptUnwanted, catOptStrong)
 
+// agreeCats are scanned together to see whether a message is all agreement.
+var agreeCats = setOf(catAgree, catYes)
+
 var addressCats = setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd, catPincodeCue, catAddressFiller, catAddressPrefix)
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
 	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue,
-	tsDaysUnitIn, tsLoanword)
+	tsDaysUnitIn, tsLoanword, tsAgreeFiller)
 
 // intentPassCats are scanned together in one greedy pass, so the longest
 // phrase across all of them wins ("nahi chahiye" beats "chahiye", "stop
@@ -144,7 +151,7 @@ var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUni
 var intentPassCats = func() map[string]bool {
 	m := setOf(catAddressFiller)
 	for k := range phraseCats {
-		if !optOutCats[k] && k != catGhostVisit {
+		if !optOutCats[k] && k != catGhostVisit && k != catAgree {
 			m[k] = true
 		}
 	}

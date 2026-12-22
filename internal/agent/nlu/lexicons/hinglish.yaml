@@ -48,6 +48,13 @@ phrases:
         thik, "thik hai", "thick hai", "bilkul", "haan sahi hai", "haan bhai", "kar do", "chalega",
         "ho jayega", "done hai", "pakka", "sahi h", "thik h", "theek h", "hanji", "haan bilkul", "sahi hai ab", "ab sahi hai",
         "ekdum sahi", "bilkul sahi", "haan yahi", "yahi hai", "correct hai", "thik hai ji"]
+  # A yes only when the whole answer to a read-back is made of these (agree.go).
+  agree: [badhiya, badiya, "badhiya hai", mast, "mast hai", "chal jayega", "chal jaega", "chal jayegi", "koi dikkat nahi",
+          "dikkat nahi", "koi problem nahi", "problem nahi", "koi issue nahi", "koi pareshani nahi", "koi baat nahi",
+          manzoor, manjoor, manjur, "manzoor hai", "set hai", "final hai", "final karo", "final kar do", "book karo", "book kar do",
+          "book kar dijiye", "confirm karo", "confirm kar do", "confirm kar dijiye", "confirm hai", "kar dijiye", "kar dena",
+          "kar lo", kardo, kardijiye, "aisa hi karo", "aise hi karo", "yahi karo", "yahi kar do", zaroor, zarur, jaroor, jarur,
+          "accha hai", "acha hai", "accha rahega", "acha rahega", "bahut accha", "bahut acha", "perfect hai"]
   "no": [nahi, nahin, nhi, nai, "nahi ji", galat, "galat hai", "sahi nahi", "sahi nahi hai", "mat karo",
          "bilkul nahi", "galat h", "nahi hai"]
   stop: ["band karo", "bhejna band karo", "message band karo", "messages band karo", "msg band karo",
