@@ -437,6 +437,8 @@ func TestOpsDetailShape(t *testing.T) {
 	types := map[string]bool{}
 	for _, ev := range d.Timeline {
 		types[ev.Type] = true
+		_, offset := ev.At.Zone()
+		assert.Zero(t, offset, "timestamps are UTC, like the TMS's own")
 	}
 	assert.True(t, types["ndr.received"])
 	assert.True(t, types["tms.write.succeeded"])

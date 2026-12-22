@@ -372,6 +372,7 @@ func (rt *Realtime) handle(ctx context.Context, ev channels.Event) {
 		if !ok || hiddenTimelineType(te.Event.Type) {
 			return
 		}
+		te.Event.At = te.Event.At.UTC()
 		rt.Ops.Publish(ev.Type, ev.ConversationID, te)
 	}
 }

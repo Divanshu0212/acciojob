@@ -425,6 +425,7 @@ func (m *OpsModule) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, ev := range v.Timeline {
 		if !hiddenTimelineType(ev.Type) {
+			ev.At = ev.At.UTC()
 			d.Timeline = append(d.Timeline, ev)
 		}
 	}

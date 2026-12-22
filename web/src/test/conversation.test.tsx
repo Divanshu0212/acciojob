@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ConversationDetail, TmsTimeline, Write } from "@/api/types";
-import { detectDrift } from "@/pages/ops/conversation/TimelineTab";
+import { detectDrift, mergeTimeline } from "@/pages/ops/conversation/TimelineTab";
 import { CourierNote } from "@/pages/ops/conversation/WritesTab";
 
 describe("TMS drift", () => {
@@ -16,6 +16,19 @@ describe("TMS drift", () => {
     expect(detectDrift(detail, tms({ read_at: "2026-12-22T05:00:00Z" })).drift).toBe(false);
     expect(detectDrift(detail, tms({})).drift).toBe(true);
     expect(detectDrift(detail, tms({ entries: [{ at: "2026-12-22T05:00:01Z", event: "REATTEMPT_SCHEDULED", detail: "" }] })).drift).toBe(false);
+  });
+});
+
+describe("Timeline", () => {
+  it("orders our entries and the TMS's by time, whatever offset they are written in", () => {
+    const ev = (id: number, at: string, type: string) => ({ id, at, type, actor: "agent", payload: {} });
+    const d = {
+      conversation: { outcome: null },
+      writes: [],
+      timeline: [ev(1, "2026-12-22T18:09:37+05:30", "conversation.started"), ev(2, "2026-12-22T18:12:00+05:30", "message.out")],
+    } as unknown as ConversationDetail;
+    const tms: TmsTimeline = { entries: [{ at: "2026-12-22T12:41:14Z", event: "REATTEMPT_SCHEDULED", detail: "" }], read_at: "2026-12-22T12:45:00Z", stale: false };
+    expect(mergeTimeline(d, tms).map((r) => r.type)).toEqual(["conversation.started", "REATTEMPT_SCHEDULED", "message.out"]);
   });
 });
 

@@ -1,6 +1,8 @@
-import { format } from "date-fns";
+import { format, isSameDay } from "date-fns";
+import { Fragment } from "react";
 import { AlertTriangle, Bot, Cog, Headset, Loader2, RefreshCw, Server, User } from "lucide-react";
 import type { ConversationDetail, OutcomeAction, TmsTimeline } from "@/api/types";
+import { byTime } from "@/api/cache";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +67,7 @@ export function mergeTimeline(d: ConversationDetail, tms: TmsTimeline | undefine
       drift: drift.drift && !NEUTRAL_TMS.has(e.event) && e.event !== drift.expected,
     })),
   ];
-  return rows.sort((a, b) => a.at.localeCompare(b.at));
+  return rows.sort((a, b) => byTime(a.at, b.at));
 }
 
 function ActorIcon({ actor }: { actor: string }) {
@@ -115,9 +117,12 @@ export function TimelineTab({ detail, tms, loading, onRetry }: { detail: Convers
         </div>
       ) : null}
       <ol className="relative flex flex-col">
-        {rows.map((r) => (
+        {rows.map((r, i) => (
+          <Fragment key={r.key}>
+          {i === 0 || !isSameDay(new Date(rows[i - 1].at), new Date(r.at)) ? (
+            <li className="mt-1 pl-2.5 text-[11px] font-semibold text-muted-foreground first:mt-0">{format(new Date(r.at), "EEE d MMM")}</li>
+          ) : null}
           <li
-            key={r.key}
             className={cn(
               "grid grid-cols-[3.5rem_1.5rem_1fr] items-start gap-2 border-l-2 py-1.5 pl-2 text-xs",
               r.source === "tms" ? "border-l-sky-500" : "border-l-transparent",
@@ -139,6 +144,7 @@ export function TimelineTab({ detail, tms, loading, onRetry }: { detail: Convers
               {r.detail ? <div className="break-words text-muted-foreground">{r.detail}</div> : null}
             </div>
           </li>
+          </Fragment>
         ))}
       </ol>
     </div>

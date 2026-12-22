@@ -158,17 +158,20 @@ export function mergeSummaryIntoDetail(d: ConversationDetail | undefined, s: Con
   return { ...d, conversation: { ...d.conversation, ...s } };
 }
 
+/** Oldest first. Timestamps are compared as times: servers may write different offsets. */
+export const byTime = (a: string, b: string) => Date.parse(a) - Date.parse(b);
+
 export function appendMessage<T extends { messages: Message[] }>(d: T | undefined, m: Message): T | undefined {
   if (!d) return d;
   if (d.messages.some((x) => x.id === m.id)) return d;
-  const messages = [...d.messages, m].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const messages = [...d.messages, m].sort((a, b) => byTime(a.created_at, b.created_at));
   return { ...d, messages };
 }
 
 export function appendTimeline(d: ConversationDetail | undefined, ev: TimelineEvent) {
   if (!d) return d;
   if (d.timeline.some((x) => x.id === ev.id)) return d;
-  return { ...d, timeline: [...d.timeline, ev].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id) };
+  return { ...d, timeline: [...d.timeline, ev].sort((a, b) => byTime(a.at, b.at) || a.id - b.id) };
 }
 
 export function applyKpis(m: Metrics | undefined, k: Kpis): Metrics | undefined {
@@ -279,6 +282,6 @@ export function mergeChatMessages(current: PendingMessage[], incoming: Message[]
     }
     out.push(m);
   }
-  out = out.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  out = out.sort((a, b) => byTime(a.created_at, b.created_at));
   return out;
 }
