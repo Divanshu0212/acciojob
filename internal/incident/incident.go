@@ -161,10 +161,14 @@ func comparedText(o Others, f finding, about string) string {
 	if topic(about) != engine.ActionReattempt {
 		what = Target{Action: about}.String() + " was"
 	}
-	s := fmt.Sprintf("We compared the %s in which %s confirmed in the last 7 days (%s to %s).",
-		plural(o.Checked, "other conversation", "other conversations"), what, sayTime(o.From), sayTime(o.To))
+	newest := ""
 	if o.Capped {
-		s += fmt.Sprintf(" The week had more than the newest %d confirmations we look at; older ones were left out.", maxConfirmations)
+		newest = "newest "
+	}
+	s := fmt.Sprintf("We compared the %s%s in which %s confirmed in the last 7 days (%s to %s).",
+		newest, plural(o.Checked, "other conversation", "other conversations"), what, sayTime(o.From), sayTime(o.To))
+	if o.Capped {
+		s += fmt.Sprintf(" The week had more than the %d confirmations we look at, so the oldest were left out.", maxConfirmations)
 	}
 	return s + " Counted: those in which " + triggerSays(f.Cause, f.Trigger) + outcomeSays(f.Cause, f.Trigger) + "."
 }

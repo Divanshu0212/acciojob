@@ -144,7 +144,9 @@ func (h *history) asks(p *Proposal) (day, slot *Turn) {
 	return day, slot
 }
 
-// doubts re-reads the messages behind a confirmed delivery day.
+// doubts re-reads the messages behind a confirmed delivery day. A doubt the
+// booking has already settled is left out: "after Sunday" read as Sunday, but
+// booked on Monday because Sundays cannot be booked.
 func (h *history) doubts(b *Booking) []Doubt {
 	if b.Proposal == nil || !b.Target.delivery() {
 		return nil
@@ -189,7 +191,8 @@ func (h *history) doubts(b *Booking) []Doubt {
 			out = append(out, Doubt{Code: TriggerSeveralSlots, Turn: slot, Slots: others})
 		}
 	}
-	return out
+	read := b.Proposal.Asked
+	return slices.DeleteFunc(out, func(d Doubt) bool { return read != b.Target && d.explains(read, b.Target) })
 }
 
 // deliveryIntents are the readings under which a day or time in a message is

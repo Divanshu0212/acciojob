@@ -346,6 +346,15 @@ func TestDayUnavailable(t *testing.T) {
 	}
 }
 
+// Saturday: "after tomorrow" is read as Sunday, but what gets booked is after it.
+func TestTheProposalSettlesTheDoubt(t *testing.T) {
+	b := newBench(t, enginetest.Options{Now: at(26, 10, 0)})
+	id, _ := b.talk("any time after tomorrow, in the evening", "yes")
+	r := b.report(id)
+	assertCause(t, r, incident.CauseNotBookable, "sunday", incident.VerdictOK)
+	assert.Equal(t, []string{"Mon 28 Dec, evening"}, values(r, incident.StepWritten))
+}
+
 func TestChangedByOps(t *testing.T) {
 	b := newBench(t, enginetest.Options{})
 	id, _ := b.talk("tomorrow evening", "yes")
