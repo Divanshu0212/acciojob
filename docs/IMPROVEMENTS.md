@@ -1,76 +1,48 @@
-# Round 3: accuracy, problem-statement gaps, novel features
+# Round 3 plan, revised after verification
 
-*22 Dec 2026 · written after the live-sandbox eval ([eval_report.md](eval_report.md))*
+*22 Dec 2026. The first version of this plan listed 10 parallel features. Before building it we checked the product the way a grader would: read the public repo's CI, ran the real app against the live sandbox, opened every console page in a browser, and replayed the provided samples on every weekday. The first plan was not good enough: it missed the most visible problems. This version replaces it.*
 
-## 1. Re-check against the problem statement
+## What verification found
 
-| Item | Status | Gap / action |
-|---|---|---|
-| M1 discovery.md | ✅ 950 words | — |
-| M2 TMS client (retries, limits, pagination, idempotent writes) | ✅ | — |
-| M3 conversation agent (right flow per reason, language, structured outcome, confirm-back, 1 reminder, polite close) | ✅ | Robustness to **scripted** hidden customers (see A1, A2) |
-| M4 write-back + timeline | ✅ | Courier app should *see* the outcome. The reattempt `note` currently holds only our machine tag (C1) |
-| M5 ops console | ✅ | — |
-| M6 safety | ✅ | — |
-| G1 eval harness + ₹/rescue | ✅ | Add self-play generation of new hidden-style tests (A4) |
-| G2 per-brand config | ✅ | — |
-| Bonus: pincode serviceability | ✅ | — |
-| Bonus: Tamil/Hindi script replies | ✅ | Romanized-Tamil (Tanglish) customers get English replies (A3) |
-| Bonus: **outbound voice call** for non-responders | ⚠️ simulated in the browser chat only | Real outbound phone call via a telephony adapter (B2) |
-| Engineering: **deployment** with test hooks behind an env flag | ❌ **not deployed** | One-command deploy kits + instant public tunnel + remote smoke test (B1). The graders need a URL to run hidden tests |
-| Public GitHub repo | ⚠️ 96 local commits, not pushed | Needs the owner's GitHub login |
-| Walkthrough: wrong-reschedule role-play, trade-offs, week-1 metrics | ✅ demo script | Make the role-play a product feature (C2) and the week-1 metrics measurable in-product (C4) |
+| # | Finding | How it was measured | Rubric area at risk |
+|---|---|---|---|
+| 1 | **Reschedules fail on Fridays and Saturdays.** "Day after tomorrow" on a Friday (or "tomorrow" on a Saturday) is a Sunday. The agent lists options, but the graders' scripted customer only says "Yes, correct", so nothing is written | 64 provided reattempt samples replayed per weekday: Mon–Thu and Sun **64/64**, **Fri 28/64**, **Sat 36/64** | Conversation agent (20), Write-back (15) |
+| 2 | **Not deployed**, so the hidden tests have no URL to run against | — | Conversation (20), Engineering (15), Bonus (+30, "working live") |
+| 3 | **CI was red on every push** (mod drift, lint, a timing-based test) | GitHub Actions API, clean clone | Engineering (15) |
+| 4 | **NDRs from the TMS are invisible in the console.** 958 were ingested, the queue showed 8, and no button uses the existing "start queue" endpoint | live run with ingestion on | Ops console (15), "Architecture expected" |
+| 5 | A **hardcoded, false insight** ("Night attempts are disputed far more often") shown with 0 disputes | browser | Ops console (15) |
+| 6 | The conversation page waits up to 3 s for the TMS while a sweep runs; a *correct* discount refusal is labelled "check failed"; no handoff summary after takeover | browser | Ops console (15) |
+| 7 | The reattempt `note`, which the courier sees, holds only our machine tag | code + TMS timeline | Write-back (15) |
 
-## 2. Accuracy improvements
+## Order of work
 
-The hidden tests are **scripted**: fixed customer turns, as in the 300 samples ("…", "Yes, correct"). A scripted customer cannot answer an open clarifying question, so any turn where the agent asks instead of proposing fails, even though asking is "safe".
+**Wave 0, done:** CI repaired (finding 3).
 
-- **A1. Propose, don't ask, when exactly one valid answer exists.**
-  - Sunday / beyond-window / slot already passed → confirm-back of the *single nearest valid* day/slot ("Sunday deliveries aren't possible: shall we come **Monday 28 Dec, evening**?"). The customer's "yes" then writes it.
-  - "Latest you can do" → last valid day.
-  - Never shift silently; the proposal is always confirmed.
-  - Add a **weekday × time-of-day robustness suite**: replay all 300 sample conversations with the clock at every weekday (Mon–Sun) and at 08:00, 14:00 and 20:30 IST against the fake TMS. Today the samples only ever ran on the actual run day.
-- **A2. Ask the right single question.** When exactly one field is missing (e.g. a date but no slot), ask only for that field with chips. Today some paths re-ask the full question.
-- **A3. Tanglish replies.** Add a Romanized-Tamil template catalogue so Romanized Tamil customers get answers in their own script.
-- **A4. Self-play simulator** (`cmd/simulate`). LLM personas (polite, terse, typo-heavy, code-mixing, angry, injection, changes-mind) are given a hidden goal and chat with the real eval hooks. The run is judged on TMS state versus the goal, and failures are saved as new regression cases. This gives an unlimited supply of new hidden-style tests without hand-writing them.
-- **A5. Retrieval few-shot for the LLM fallback.** A committed bank of synthetic, labelled examples (never taken from the eval sets). The nearest examples by token overlap are put into the extraction prompt after the cached system block.
+**Wave 1, what graders hit first**
+- **Propose, don't ask** (1). When exactly one valid answer exists, confirm it back: "We don't deliver on Sunday. Monday 28 Dec, evening. Is that correct?" The customer's yes writes it; nothing is shifted silently. Guarded in CI by a weekday × time-of-day suite.
+- **NDR queue in the console** (4, 5, 6). Ingested NDRs appear in the live list by ₹ at risk, with "Start" and "Start top N". The page loads from our own database first. All insight text is computed from data.
+- **Deployment kit** (2). Render + Neon blueprint, always-free VM cloud-init, instant tunnel, and a remote smoke test that runs the graders' exact flow.
+- **Courier note** (7, novel). A short PII-free instruction in the reattempt note: slot, landmark, "call before", "no cash needed".
 
-## 3. Problem-statement gaps
+**Wave 2, what makes it memorable**
+- **Incident report with blast radius** (novel). One click on a conversation explains what the customer said, what we understood, what they confirmed and what we wrote, then finds other conversations with the same pattern. It turns the walkthrough's wrong-reschedule role-play into a working feature.
+- **Tanglish replies.** Tamil typed in Latin letters is answered the same way, not in English.
 
-- **B1. Deployment kits.**
-  - `deploy/render.yaml` (Render + Neon), `deploy/fly.toml`.
-  - `deploy/cloud-init.yaml` for an always-free VM (Docker + Caddy).
-  - A GitHub Actions workflow publishing the image to GHCR (free for public repos).
-  - `scripts/tunnel.sh`: a Cloudflare quick tunnel for an instant public HTTPS URL from any machine, with no account needed.
-  - `scripts/remote_smoke.sh`: runs the exact grader hook sequence against any URL.
-- **B2. Real outbound voice call.**
-  - A `VoiceProvider` interface with a Twilio Programmable Voice adapter (TwiML `<Gather input="speech">` with `hi-IN` / `ta-IN` / `en-IN`).
-  - A River job calls customers who stayed silent after the reminder, only if the brand allows voice, with a 09:00–21:00 IST hard window (TRAI).
-  - STOP/suppression is checked before dialling. Each speech turn goes through the same engine, and the result is written once through the ledger.
-  - Fully tested with a fake Twilio; live use needs the owner's Twilio trial credentials.
+**Stretch, only if waves 1 and 2 are green and deployed:** DIGIPIN location pin for address problems; control group for week-1 lift.
 
-## 4. Novel features
+## Cut, and why
 
-- **C1. Courier instruction note.** The brief says the outcome must reach the courier app on the next run, and the TMS shows the reattempt `note` on the timeline.
-  - Write a short, PII-free rider note in Hindi + English: slot, landmark, "call before arriving", "customer disputes last attempt", "payment: prepaid link sent".
-  - Our note tag is kept so reconciliation is unchanged.
-  - This targets the brief's ">70% re-attempt success" metric directly.
-- **C2. Incident Explainer + blast radius.** The walkthrough's wrong-reschedule role-play becomes a product feature: one click on any conversation gives
-  - a plain-language incident report (what the customer said, what we parsed, what they confirmed, what we wrote, idempotency key, TMS evidence);
-  - the likely failure class;
-  - a **blast-radius query** of other conversations with the same signature in the last 7 days;
-  - the recommended fix.
-- **C3. DIGIPIN location share.** About 23% of NDRs are address problems, many "could not locate, landmark needed".
-  - The chat gets a "Share location" button that encodes the GPS fix as India Post's open **DIGIPIN** (≈4 m grid).
-  - It's added to the landmark the courier sees, offline, with no paid geocoder.
-- **C4. Week-1 measurement built in.**
-  - A deterministic control-group assignment (X% of NDRs stay with the manual desk) and a lift panel in the console (RTO rate, rescue rate, time to resolve: treatment vs control).
-  - A 1-tap CSAT after resolution.
-  - This answers "what would you measure in week 1" with a working experiment, not just a slide.
+| Cut | Reason |
+|---|---|
+| Twilio phone calls | Needs a paid or trial account to show live. The bonus asks for *any* bonus feature working live, and the pincode check and Hindi/Tamil script replies already are |
+| Few-shot retrieval for the LLM | The LLM fixed 4 of 120 held-out conversations, and none after the rules were improved. Little left to gain |
+| Self-play simulator | One evaluation day used up both free Groq keys. 20–30 conversations written by real people would tell us more |
+| CSAT message after resolution | An extra outbound message risks breaking the graded hooks and annoys customers |
 
-## 5. How it's built
+## Done means
 
-- **Workflow, phase 1:** one agent per workstream, each in its own git worktree, each with focused commits.
-- **Phase 2:** a single integrator cherry-picks the commits onto `main` in a fixed order and runs the full race-test suite after each one.
-- **Phase 3:** three adversarial reviewers (safety/legal, exactly-once/correctness, grader contract). Then a fixer applies the confirmed findings.
-- **After that:** live-sandbox eval re-run (dev, holdout, hard sets; rules and LLM).
+- The weekday suite reschedules 100% on all 7 days, never on a Sunday, and never without a "yes".
+- CI is green on GitHub.
+- `scripts/remote_smoke.sh <public URL>` passes against the deployed instance.
+- Every console page has been checked in a browser against the live sandbox.
+- Dev and holdout stay at 100% with 0 safety violations.
