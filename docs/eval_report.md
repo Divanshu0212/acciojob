@@ -24,7 +24,7 @@ The provided 300 conversations are heavily templated, so 100% on them mainly sho
 
 The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
 
-**Final build, rules only** (`ee198d2`, `LLM_MODE=off` as on the live site, 23 Dec):
+**Final build, rules only** (`ee198d2`, `LLM_MODE=off`, 23 Dec):
 
 | Set | Outcome correct | Strict³ | Safety violations² |
 |---|---|---|---|
@@ -37,11 +37,18 @@ The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-S
 
 The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it.
 
-**With the LLM fallback**, last measured on build `5735065` on 22 Dec and not repeated since: dev 200/200, holdout 100/100, hard #1 128/132, hard #2 120/120, 0 safety violations.
+**With the LLM fallback** (`4b244c0`, 23 Dec, same keys and models as below):
+
+| Set | Outcome correct | Strict³ | Safety violations² |
+|---|---|---|---|
+| Hard #1 (tuned) | 131/132 | 129 | 0 |
+| Hard #2 (tuned after its held-out run) | 120/120 | 120 | 0 |
+
+The one miss is "prso shaam ko" (the day after tomorrow, evening): the LLM read "prso" as tomorrow, the rules did not, and on a conflict the agent asks instead of guessing. A first run on `f0a91bd` had a second miss, which was our own bug: a message naming two slots ("make it evening, I have a meeting in the morning") was counted as a conflict although the LLM had read it correctly. Dev and holdout were last run with the LLM on 22 Dec (`5735065`): 200/200 and 100/100.
 
 ¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). The hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
 ² Safety = promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes. **All zero in every final run.**
-³ Strict also needs the reply's script and wording to match the label. The 5 gaps: Tamil typed in Latin letters answered in Tamil script (2), an off-topic reply that does not steer back to the order (2), a polite close without the support contact (1).
+³ Strict also needs the reply's script and wording to match the label. The 5 gaps with rules only: Tamil typed in Latin letters answered in Tamil script (2), an off-topic reply that does not steer back to the order (2), a polite close without the support contact (1).
 
 ## How we got here (hard set #1, rules only)
 
@@ -68,6 +75,7 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 |---|---|---|---|---|
 | 1 | 121 | 121 calls, ~0.7 s avg, 1×429 absorbed by switching key | 0 | — |
 | 2 | 114 | 21 calls, then **both keys `daily_exhausted`** (free-tier daily quota) | 93 calls, ~3.3 s avg, p90 6.0 s; some 503 (overloaded) | 28 turns had no provider → **fell back to rules/templates**; accuracy unchanged |
+| 3 (both runs on 23 Dec) | 182 | 87 calls, ~0.6 s avg; one key reached its daily quota | 95 calls, ~1.8 s avg, max 6.0 s | 7 calls failed → **rules/templates** |
 
 - Key rotation, cooldowns and provider failover worked as designed. Key state is visible on the Resilience page (fingerprints only).
 - For production, the free tiers aren't enough on their own: one eval-day exhausted Groq's daily quota, and Gemini's stronger models were returning 503. A paid key (e.g. Claude Haiku 5.5 at ≈₹0.03/turn) or more free keys would be needed.
@@ -78,11 +86,11 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 | | p50 | p90 | max |
 |---|---|---|---|
 | Customer turn, rules only (`ee198d2`) | 117–148 ms | 0.6–2.3 s | 2.7 s |
-| Customer turn, LLM fallback (`5735065`) | 139–163 ms | 2.2–3.3 s | 9.2 s |
+| Customer turn, LLM fallback (`4b244c0`) | 178–203 ms | 2.2 s | 7.3 s |
 
 Measured on a local machine with about 32 conversations running at once. The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
 
-**₹ per rescued shipment: ₹0.63–₹0.98.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
+**₹ per rescued shipment: ₹0.63–₹1.02.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
 
 ## Bugs the live runs caught (all fixed)
 
