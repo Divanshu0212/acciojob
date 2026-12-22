@@ -33,6 +33,9 @@ type lexiconFile struct {
 	Address  map[string][]string `yaml:"address"`  // address cue category → phrases
 	Tokens   map[string][]string `yaml:"tokens"`   // single-word sets
 	Cities   map[string][]string `yaml:"cities"`   // canonical city → aliases
+	// Normalize maps a canonical spelling (one or more words) to SMS /
+	// Romanized variants (one Latin word each): see lexicons/normalize.yaml.
+	Normalize map[string][]string `yaml:"normalize"`
 }
 
 // Phrase categories (YAML "phrases:" section) scanned in the intent pass.
@@ -76,6 +79,12 @@ const (
 	tsAddressWord = "address_word"
 	tsNoise       = "noise" // courtesy and filler words dropped from address parts
 	tsPinWord     = "pin_word"
+	tsNegPre      = "neg_pre"      // negator that scopes forward: "not tomorrow"
+	tsNegPost     = "neg_post"     // negator that scopes backward: "kal nahi", "நாளை இல்லை"
+	tsNegStrict   = "neg_strict"   // negator only when directly after the word: "kal na"
+	tsNegCondPre  = "neg_cond_pre" // "if not tomorrow": the negation is a condition
+	tsNegCondPost = "neg_cond_post"
+	tsNegRunGlue  = "neg_run_glue" // words that keep a negated date+slot run together ("shaam ko")
 )
 
 const (
@@ -91,7 +100,7 @@ var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrde
 var addressCats = setOf(catLandmarkPre, catLandmarkPost, catPincodeCue, catAddressFiller, catAddressPrefix)
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
-	tsAddressWord, tsNoise, tsPinWord)
+	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue)
 
 // intentPassCats are scanned together in one greedy pass, so the longest
 // phrase across all of them wins ("nahi chahiye" beats "chahiye", "stop
@@ -143,6 +152,8 @@ type lexicon struct {
 	markersSq   map[LangCode]map[string]float64 // squeezed word → weight
 	tokenSets   map[string]map[string]bool
 	phrases     int
+	// normMap: folded Latin variant → canonical folded words.
+	normMap map[string][]string
 }
 
 var defaultLexicon = mustLoadLexicon()
@@ -174,20 +185,179 @@ func loadLexicon(fsys fs.FS) (*lexicon, error) {
 	if len(files) == 0 {
 		return nil, fmt.Errorf("no lexicon files")
 	}
-	for _, f := range files {
+	parsed := make([]lexiconFile, len(files))
+	for i, f := range files {
 		b, err := fs.ReadFile(fsys, f)
 		if err != nil {
 			return nil, err
 		}
-		var lf lexiconFile
-		if err := yaml.Unmarshal(b, &lf); err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
-		}
-		if err := lx.addFile(&lf); err != nil {
+		if err := yaml.Unmarshal(b, &parsed[i]); err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
 	}
+	// Normalization first: phrases and token sets are registered in both
+	// their written and their normalized spelling.
+	lx.normMap = map[string][]string{}
+	for i := range parsed {
+		if err := lx.addNormalize(parsed[i].Normalize); err != nil {
+			return nil, fmt.Errorf("%s: %w", files[i], err)
+		}
+	}
+	if err := lx.checkNormalize(); err != nil {
+		return nil, err
+	}
+	for i := range parsed {
+		if err := lx.addFile(&parsed[i]); err != nil {
+			return nil, fmt.Errorf("%s: %w", files[i], err)
+		}
+	}
 	return lx, nil
+}
+
+func (lx *lexicon) addNormalize(m map[string][]string) error {
+	for canon, variants := range m {
+		_, ctoks := Analyze(canon)
+		if len(ctoks) == 0 {
+			return fmt.Errorf("normalize: empty canonical %q", canon)
+		}
+		cw := make([]string, len(ctoks))
+		for i, t := range ctoks {
+			if t.Script != ScriptLatin {
+				return fmt.Errorf("normalize: canonical %q must be Latin", canon)
+			}
+			cw[i] = t.Norm
+		}
+		for _, v := range variants {
+			_, vt := Analyze(v)
+			if len(vt) != 1 || vt[0].Script != ScriptLatin {
+				return fmt.Errorf("normalize: variant %q must be one Latin word", v)
+			}
+			key := vt[0].Norm
+			if prev, ok := lx.normMap[key]; ok && strings.Join(prev, " ") != strings.Join(cw, " ") {
+				return fmt.Errorf("normalize: variant %q maps to both %q and %q", v, strings.Join(prev, " "), canon)
+			}
+			lx.normMap[key] = cw
+		}
+	}
+	return nil
+}
+
+// checkNormalize rejects chains: a canonical word may not itself be a variant.
+func (lx *lexicon) checkNormalize() error {
+	for v, cw := range lx.normMap {
+		for _, w := range cw {
+			if _, ok := lx.normMap[w]; ok {
+				return fmt.Errorf("normalize: %q → %q, but %q is itself a variant", v, strings.Join(cw, " "), w)
+			}
+		}
+	}
+	return nil
+}
+
+// normWord returns the canonical words for a folded Latin word, or nil.
+func (lx *lexicon) normWord(norm string) []string {
+	if cw, ok := lx.normMap[norm]; ok {
+		return cw
+	}
+	if utf8.RuneCountInString(norm) >= 3 {
+		if sq := squeeze(norm); sq != norm {
+			if cw, ok := lx.normMap[sq]; ok {
+				return cw
+			}
+		}
+	}
+	return nil
+}
+
+// normalizeTokens rewrites SMS / Romanized variants ("tmrw", "nhi", "chaiye")
+// to their canonical spelling. Only Norm/Sq change; Text, offsets, sentence
+// and clause indexes are kept. A multi-word canonical ("dayafter" → "day
+// after") yields extra tokens with the same offsets and an empty Text.
+// origin[i] is the index in toks of the word normalized token i came from;
+// fixed[i] reports that its spelling was rewritten.
+func (lx *lexicon) normalizeTokens(toks []Token) (out []Token, origin []int, fixed []bool) {
+	out = make([]Token, 0, len(toks)+2)
+	origin = make([]int, 0, len(toks)+2)
+	fixed = make([]bool, 0, len(toks)+2)
+	for i := range toks {
+		t := toks[i]
+		var cw []string
+		if t.Script == ScriptLatin && !t.Number {
+			cw = lx.normWord(t.Norm)
+		}
+		if cw == nil {
+			out, origin, fixed = append(out, t), append(origin, i), append(fixed, false)
+			continue
+		}
+		for k, w := range cw {
+			nt := t
+			if k > 0 {
+				nt.Text = ""
+			}
+			nt.Norm = w
+			nt.Sq = ""
+			if sq := squeeze(w); utf8.RuneCountInString(sq) >= 3 {
+				nt.Sq = sq
+			}
+			out, origin, fixed = append(out, nt), append(origin, i), append(fixed, true)
+		}
+	}
+	return out, origin, fixed
+}
+
+// matchesAsWritten reports whether raw[start:end] (the words as written,
+// before spelling normalization) is itself a lexicon phrase of cat/value.
+func (lx *lexicon) matchesAsWritten(raw []Token, start, end int, cat, value string) bool {
+	if start < 0 || end > len(raw) || start >= end {
+		return false
+	}
+	t := &raw[start]
+	ok := func(ph *phrase) bool {
+		return ph.cat == cat && ph.value == value && matchAt(ph.toks, raw, start, t.Sent) == end
+	}
+	for _, ph := range lx.byNorm[t.Norm] {
+		if ok(ph) {
+			return true
+		}
+	}
+	if t.Sq != "" {
+		for _, ph := range lx.bySq[t.Sq] {
+			if ok(ph) {
+				return true
+			}
+		}
+	}
+	for _, ph := range lx.prefixFirst {
+		if ok(ph) {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizePhrase rewrites the plain (non-prefix, non-gap) words of a lexicon
+// phrase through the normalization map. It returns raw unchanged when nothing
+// applies.
+func (lx *lexicon) normalizePhrase(raw string) string {
+	pieces := strings.Fields(raw)
+	changed := false
+	for i, piece := range pieces {
+		if piece == "*" || strings.HasSuffix(piece, "*") {
+			continue
+		}
+		_, toks := Analyze(piece)
+		if len(toks) != 1 || toks[0].Script != ScriptLatin || toks[0].Number {
+			continue
+		}
+		if cw := lx.normWord(toks[0].Norm); cw != nil {
+			pieces[i] = strings.Join(cw, " ")
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	return strings.Join(pieces, " ")
 }
 
 func (lx *lexicon) addFile(lf *lexiconFile) error {
@@ -266,6 +436,9 @@ func (lx *lexicon) addFile(lf *lexiconFile) error {
 				return fmt.Errorf("token set %s: %q must be one word", c, w)
 			}
 			lx.tokenSets[c][toks[0].Norm] = true
+			if cw := lx.normWord(toks[0].Norm); len(cw) == 1 {
+				lx.tokenSets[c][cw[0]] = true
+			}
 		}
 	}
 	for city, aliases := range lf.Cities {
@@ -277,7 +450,14 @@ func (lx *lexicon) addFile(lf *lexiconFile) error {
 }
 
 func (lx *lexicon) addPhrases(cat, value, lang string, ps []string) error {
+	var all []string
 	for _, raw := range ps {
+		all = append(all, raw)
+		if nr := lx.normalizePhrase(raw); nr != raw {
+			all = append(all, nr)
+		}
+	}
+	for _, raw := range all {
 		p, err := compilePhrase(raw)
 		if err != nil {
 			return fmt.Errorf("%s %q: %w", cat, raw, err)

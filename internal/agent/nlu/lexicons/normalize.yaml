@@ -1,0 +1,51 @@
+# SMS / Romanized spelling normalization (Latin tokens only).
+#
+# Format: canonical → variants. Before lexicon matching, every Latin token
+# whose folded form (or squeezed form, "tmrww" → "tmrw") is a variant is
+# rewritten to the canonical word(s). A canonical may be several words
+# ("dayafter" → "day after"). Lexicon phrases are registered both as written
+# and normalized, so "nhi chahiye" in a lexicon still matches.
+#
+# Language detection runs on the raw tokens, so this file never changes the
+# detected language; address extraction also uses raw tokens.
+#
+# Rules for entries:
+#   - a variant is one token, never a canonical word of another entry;
+#   - only add a variant that is unambiguous as a standalone token in a
+#     delivery chat. Deliberately NOT normalized:
+#       * "shyam" (a common first name, not "shaam");
+#       * "na" (Hinglish tag particle "aa jao na" = please come; handled as a
+#         strict adjacent negator in negation.go instead);
+#       * "mng" (could be "manage");
+#       * "noon": stays its own word; en.yaml maps it to the afternoon slot
+#         (12:00 is the first afternoon hour in slotForHour, and "before noon"
+#         is a longer morning phrase, so longest-match keeps it right).
+#   - "nai" is mapped to nahi even though it can mean "new" (नई): the
+#     hinglish lexicon already treats it as "no", and the worst case of a
+#     misread is a negated date, which makes the parse non-confident.
+language: common
+
+normalize:
+  # dates
+  tomorrow: [tmrw, tmr, tmrow, tmro, tmrrw, tmorrow, tomorow, tommorow, tommorrow, tomorrw, tomoro,
+             tommorw, tommrw, tmw, 2mrw, 2mro, 2moro, 2morow, 2morrow, 2mrow, tomarrow, tommarow]
+  today: [tdy, 2day, tody]
+  "day after": [dayafter, dayaftr]
+  after: [aftr, aftar, afer]
+  kal: [kl, kall]
+  parso: [prso, parson, parsoon, parsho, parsu, parsoo, prsoo, prson]
+  aaj: [aj]
+  # slots
+  morning: [mrng, morng, mornin, morn, mrning, mornng, moring]
+  afternoon: [aftrnoon, afternon, aftrnun, afternun, aftnoon, aftrnon, afetrnoon]
+  evening: [evng, eve, evning, evenin, eveng, evenng, evnin]
+  subah: [subha, suba, subeh, subhe]
+  dopahar: [dophar, dopehar, dupahar, dopahr, dopher, dupehar, dopaher]
+  shaam: [sham]
+  "shaam ko": [shaamko]
+  # negation / refusal
+  nahi: [nhi, nahin, nai, ni, nhin, nehi, nahee, nhai]
+  chahiye: [chaiye, chahie, chaiyye, chaahiye, chahye, chaiyee, chaiya]
+  wapas: [wapis, vapas, vapis, waapas, vaapas, wapass]
+  # courtesy
+  please: [plz, pls, plss, pleas, plez, plse]

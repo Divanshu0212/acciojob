@@ -65,7 +65,8 @@ phrases:
               "ab nahi chahiye", "wapas le jao", "wapas le jaiye", "wapas bhej do", "wapas kar do",
               "vapas le jao", "vapas bhej do", "return karo", "return kar do", "cancel karo",
               "cancel kar do", "rehne do", "nahi lena", "nahi lunga", "nahi lungi", "mat bhejo order",
-              "zaroorat nahi", "zarurat nahi", "wapas karo"]
+              "zaroorat nahi", "zarurat nahi", "wapas karo", "wapas * le jao", "wapas * le jaiye",
+              "wapas * bhej do"]
   want_it: [chahiye, chaiye, "haan chahiye", "chahiye mujhe", "mujhe chahiye", "le lunga", "le lungi",
             lunga, lungi, "le lenge", "bhej do", "bhej dijiye", "de do", "de jao", "le jaunga",
             "lena hai", "rakh lunga", "aa jao", "aa jaiye", "aa jana", "deliver karo", "deliver kar do"]

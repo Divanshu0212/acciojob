@@ -24,6 +24,19 @@ tokens:
   past: [tha, thi, था, थी, थे, aaya, aya, aayi, aaye, gaya, gayi, gya, आया, आई, आए, गया, गई, was,
          were, came, called, yesterday, missed, did, didnt, aaya, hua, hui, हुआ, हुई, vanthaanga,
          vandhaanga, வந்தார்கள், வந்தாங்க, நேற்று, netru, kiya, किया]
+  # Negators (negation.go). neg_pre scopes forward ("not tomorrow"), neg_post
+  # backward ("kal nahi", "कल नहीं", "நாளை இல்லை"), neg_strict only on the
+  # directly preceding word ("kal na"; "aa jao na" is an emphatic tag).
+  # SMS spellings (nhi, nahin, ni...) reach these via normalize.yaml.
+  neg_pre: [not, dont, never, cant, cannot, wont, neither, nor, nt]
+  neg_post: [nahi, no, nope, nah, mat, नहीं, नही, मत, இல்லை, இல்ல, வேண்டாம், வேணாம், illa, illai,
+             illae, vendam, venda, venaam]
+  neg_strict: [na, ना, न]
+  # Conditional negation: "if not tomorrow ...", "kal nahi to parso".
+  neg_cond_pre: [if, agar, yadi, अगर, यदि, unless]
+  neg_cond_post: [to, toh, tho, then, else, otherwise, warna, varna, तो, वरना]
+  # Glue inside a negated date+slot run: "shaam ko nahi", "tomorrow in the morning not".
+  neg_run_glue: [ko, ke, ki, at, in, the, mein, me, hi, को, के, की, में, ही, la]
   days_unit: [day, days, din, dino, दिन, दिनों, நாள், நாட்கள், நாட்களில், naal, naatkal]
   days_pre: [after, in, within]
   days_post: [baad, later, mein, me, बाद, में, கழித்து, பிறகு, kazhithu, kalichu, apram]

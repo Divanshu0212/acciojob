@@ -18,7 +18,9 @@ dates:
   "0": [today, tonight, "today itself", "this evening", "this afternoon", "this morning", tdy]
   "1": [tomorrow, tomorow, tommorow, tommorrow, tomorrw, tmrw, tmr, tmro, 2moro, 2morrow, "next day"]
   "2": ["day after tomorrow", "day after tomorow", "day after tommorow", "day after tmrw",
-        "day after tmr", "the day after tomorrow", "overmorrow", "day aftr tomorrow"]
+        "day after tmr", "the day after tomorrow", "overmorrow", "day aftr tomorrow",
+        # Indian English: "day after" alone is the day after tomorrow
+        "day after", "the day after"]
   "7": ["next week", "after a week", "in a week", "next month"]
 
 weekdays:
@@ -110,7 +112,7 @@ phrases:
             "no problem", "no worries", "no issue", "not available", "was not available",
             "couldnt pick", "could not pick", "did not pick", "didnt pick", "not reachable",
             "no money", "dont have money", "not now", "out of station", "was travelling",
-            "was traveling", "not today", "no network"]
+            "was traveling", "no network"]
   apology: [sorry, "so sorry", "very sorry", apologies, "my bad", oops, "excuse me", "pardon"]
 
 address:
