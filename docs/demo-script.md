@@ -64,7 +64,7 @@ WHERE type = 'turn.trace' AND at > now() - interval '7 days'
   AND masked_payload_json->'rules'->>'date' IS NOT NULL;
 ```
 
-Caveat to know: the ops reschedule is an amendment (revision + 1) and goes through the same guards. If that re-attempt was already amended once (`max_amendments`, default 1), the console returns a conflict; a lead raises `max_amendments` for that brand on the Brands page, or the desk fixes it with the courier directly. The "midnight chip confirmation" rule is **next**, not built.
+Good to know: the ops reschedule is a **correction**, not a customer amendment. It works even if the customer already used their amendment (`max_amendments`, default 1), takes the next revision (new idempotency key, so it lands exactly once; a double click replays), and shows up as `ops.override` (actor `ops:<you>`) on the Timeline and in `audit_log`. Still refused: an opted-out customer, a write still `PENDING_RECONCILE`, and a re-attempt after our own RTO unless sent with `override: true`. The "midnight chip confirmation" rule is **next**, not built.
 
 ## 3. Scoping trade-offs (ADRs in `docs/adr/`)
 

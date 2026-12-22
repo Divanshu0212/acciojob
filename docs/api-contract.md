@@ -99,7 +99,7 @@ interface TraceStep {           // Decision Trace, one per customer turn
 | POST | `/api/ops/conversations/{id}/takeover` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/handback` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/reply` | `{text}` | `Message` |
-| POST | `/api/ops/conversations/{id}/actions/reattempt` | `{date, slot}` | `{write: Write, conversation: ConversationSummary}` |
+| POST | `/api/ops/conversations/{id}/actions/reattempt` | `{date, slot, override?}` (`override: true` only to re-attempt after an RTO we wrote; audited) | `{write: Write, conversation: ConversationSummary}` |
 | POST | `/api/ops/conversations/{id}/actions/address` | `{line1, landmark, city, pincode}` | same |
 | POST | `/api/ops/conversations/{id}/actions/prepaid` | `{}` | same |
 | POST | `/api/ops/conversations/{id}/actions/rto` | `{reason}` | same |

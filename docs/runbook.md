@@ -27,7 +27,7 @@ open http://localhost:8080/ops   # console; users from OPS_USERS
 
 Frontend only, no backend: `cd web && npm install && npm run dev:mock` (see [web/README.md](../web/README.md)). Against the Go server: `npm run dev` (Vite proxies `/api`).
 
-Migrations are embedded and applied on every start. Add a new `internal/db/migrations/NNNN_name.sql`; never edit a merged one.
+Migrations are embedded and applied on every start. Add a new `internal/db/migrations/NNNN_name.sql`; never edit a merged one. `0004` is intentionally unused (0001–0003, 0005, 0006 exist): goose applies files in version order and a gap is fine, so do not renumber.
 
 ## 2. Environment variables
 
@@ -46,6 +46,8 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `TMS_API_KEY` | empty | for ingestion | Own tenant for polling/webhook; eval hooks bring their own key |
 | `TMS_RPM` | `24` | | Token bucket per key (1–30) |
 | `CHAOS` | `off` | | `on` enables the chaos transport at boot (defaults p500 0.1, lost 0.2, p429 0.05 if none saved) |
+| `CHAOS_INCLUDE_EVAL` | `false` | | `true` lets chaos also fault eval-channel conversations; by default graded eval traffic is never faulted |
+| `OPTOUT_SCOPE` | `phone` | | How far a STOP reaches **within one tenant**: `phone` (every shipment of that phone) or `shipment` (that AWB only). Eval conversations always use `shipment`; suppression never crosses tenants |
 | `LLM_MODE` | `fallback` | | `off`, `fallback`, `always` |
 | `LLM_PROVIDER` | empty | | `anthropic`, `gemini`, `groq`; empty = rules-only |
 | `LLM_MODEL` | empty | if provider set | e.g. `claude-haiku-5-5` |
@@ -120,7 +122,7 @@ go run ./cmd/eval -server http://localhost:8080                          # dev s
 go run ./cmd/eval -server https://$DOMAIN -split holdout -min-accuracy 0.97   # at most once a day
 ```
 
-Reports land in `eval/reports/`. Expect ~4–5 conversations per minute per tenant (30 req/min per key, shared with the server). Rules, flags and scoring: [eval/README.md](../eval/README.md). Turn chaos off before an eval run: the chaos transport also affects eval traffic.
+Reports land in `eval/reports/`. Expect ~4–5 conversations per minute per tenant (30 req/min per key, shared with the server). Rules, flags and scoring: [eval/README.md](../eval/README.md). Chaos does not touch eval traffic: requests for eval-channel conversations are marked and the chaos transport passes them through unless `CHAOS_INCLUDE_EVAL=true` (counted as `SkippedEval`). Opt-outs on the eval channel are per shipment: the sandbox clones every new NDR from the tenant's first row, so all of them share one phone, and a phone-wide STOP would silence every later case.
 
 ## 6. Kill switch
 
@@ -137,11 +139,15 @@ Effect: new NDRs are queued for ops (timeline `kill_switch`), customer turns and
 
 ## 7. Chaos switch
 
-Resilience page → Chaos panel (lead only), or `POST /api/ops/settings/chaos` with `{"enabled": true, "p500": 0.1, "p_lost_response": 0.3, "p429": 0.05, "latency_ms": 300}` (probabilities sum ≤ 1, latency ≤ 10,000 ms). It sits in front of the **real** TMS client, so lost responses really commit on the sandbox and then vanish: watch "duplicate writes prevented", reconciliations and retries climb while the TMS timeline keeps exactly one event. Settings persist in `app_settings` across restarts. Switch it off after the demo.
+Resilience page → Chaos panel (lead only), or `POST /api/ops/settings/chaos` with `{"enabled": true, "p500": 0.1, "p_lost_response": 0.3, "p429": 0.05, "latency_ms": 300}` (probabilities sum ≤ 1, latency ≤ 10,000 ms). It sits in front of the **real** TMS client, so lost responses really commit on the sandbox and then vanish: watch "duplicate writes prevented", reconciliations and retries climb while the TMS timeline keeps exactly one event. Settings persist in `app_settings` across restarts. Eval-channel conversations are skipped unless `CHAOS_INCLUDE_EVAL=true`. Switch it off after the demo.
 
 ## 8. Approving writes (shadow mode)
 
 Brands page → set autonomy to `approve_writes` (or `draft_only`). The agent still chats and confirms, then parks the write as `AWAITING_APPROVAL` (flag `awaiting_approval`, customer told "confirming"). Workbench → Outcome & Writes → **Approve** sends it through the ledger (`POST /api/ops/conversations/{id}/approve`). In `draft_only` agent replies are stored as drafts and not sent.
+
+### Ops corrections (quick actions)
+
+A console action (Workbench → Reschedule / Address / Pay online / Return; `POST /api/ops/conversations/{id}/actions/{reattempt|address|prepaid|rto}`) is a **correction, not a customer amendment**: the brand's `max_amendments` does not apply and it does not use up the customer's amendment. It is still exactly-once: superseding a landed write takes the next revision (new idempotency key), and repeating the same correction replays it. It is still refused after an opt-out (local or on the TMS), while another write for the AWB is `PENDING_RECONCILE`, and after an RTO done outside our system. A **reattempt after an RTO that we wrote** needs `"override": true` in the body (e.g. `{"date":"2026-12-24","slot":"morning","override":true}`); without it the API answers 409 `write_refused`. A correction that supersedes a landed write logs a timeline event `ops.override` (actor `ops:<user>`) and an `audit_log` row `ops.override` next to `action.<kind>`.
 
 ## 9. PENDING_RECONCILE writes
 

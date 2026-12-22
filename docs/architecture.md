@@ -148,7 +148,7 @@ Migrations: `internal/db/migrations/*.sql` (goose, embedded).
 | `tms_writes` | The ledger: unique idempotency key, payload, revision, status, attempts, send lease, response |
 | `tms_calls` | Every TMS HTTP call: lane, status, latency, attempt, key, tenant |
 | `timeline_events` | Append-only, masked payloads; includes `turn.trace` (Decision Trace) |
-| `suppression_list` | Opt-outs by HMAC phone hash and/or AWB |
+| `suppression_list` | Opt-outs by HMAC phone hash and/or AWB, always per tenant ([ADR 0008](adr/0008-optout-scope.md)) |
 | `brand_configs`, `app_settings` | Brand policy; kill switches, chaos settings, console overrides |
 | `llm_calls` | Provider, model, tokens, ₹ cost, latency, masked prompt |
 | `audit_log` | Every human action in the console |
@@ -160,7 +160,7 @@ Write statuses: `PENDING → SENT → SUCCEEDED | SUCCEEDED_RECONCILED | AMBIGUO
 ## How exactly-once works
 
 1. **No confirm, no write.** The engine calls the ledger only after the customer said yes to a confirm-back of this exact payload (the confirm hash is checked by the guard).
-2. **Guards** (`writeback/guards.go`): opt-out, terminal state (no re-attempt after `RTO_CONFIRMED`, even though the TMS accepts it), brand-allowed actions, amendment limit (`max_amendments`, default 1, needs a higher revision), and one unresolved write per AWB.
+2. **Guards** (`writeback/guards.go`): opt-out, terminal state (no re-attempt after `RTO_CONFIRMED`, even though the TMS accepts it), brand-allowed actions, amendment limit (`max_amendments`, default 1, needs a higher revision; customer amendments only: an ops correction from the console is exempt but still needs a higher revision, and may re-attempt after our own RTO only with an explicit audited `override`), and one unresolved write per AWB.
 3. **Intent first.** `INSERT … ON CONFLICT (idempotency_key)`. A replay of a settled intent returns the stored result without calling the TMS. A send lease stops two callers sending at once.
 4. **Key** = `ndr-` + sha256(tenant_fp | awb | ndr_id | action | canonical payload | revision)[:32]. A changed mind is a new key; a retry is the same key.
 5. **Tag.** `ndr-agent:<intent id>` goes in the re-attempt `note` and RTO `reason`, so the TMS timeline shows *our* write.
@@ -174,7 +174,7 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 
 - **PII vault** (`safety/pii.go`): per conversation, seeded from the NDR (name and name tokens, phone variants, address line1) plus regex (Indian mobiles, email, UPI, Aadhaar-like, PAN, house/flat/plot/door numbers in 4 languages). Pincodes, cities and landmarks stay. Every LLM prompt is masked; `llm.Guard` refuses to send a prompt that still contains a phone, email, UPI or ID pattern. Placeholders are restored in code. Logs go through `logging.MaskingHandler`. The DB keeps raw text for the console and TMS. Canary tests: `safety/safetytest`, `httpapi/eval_test.go` `TestPIICanaryLogs`.
 - **Promise guard** (`safety/promiseguard.go`): multilingual lexicon (refund, discount, % off, cashback, free delivery, guarantee, exact times; Hindi, Hinglish, Tamil forms) plus brand `forbidden_phrases`. Templates are pre-approved; all free text (LLM steer-backs, ops replies) is scanned at the gateway and blocked on a hit. `NO_PROMISE_OFFER` is allow-listed by id because it refuses a discount.
-- **STOP gateway**: a STOP-lexicon match (4 languages) writes `opt-out` through the ledger, inserts phone-wide and AWB rows into `suppression_list`, sends one acknowledgement, cancels timers. `channels.Gateway.Send` re-checks suppression (fail-closed), ownership (`FOR SHARE`, so a takeover and an agent send cannot interleave), closed state and the kill switch before every message, including reminders, voice and ops replies.
+- **STOP gateway**: a STOP-lexicon match (4 languages) writes `opt-out` through the ledger, inserts an AWB row (plus a phone-wide row in `OPTOUT_SCOPE=phone`; the eval channel is always per shipment) into `suppression_list` for that tenant, sends one acknowledgement, cancels timers. `channels.Gateway.Send` re-checks suppression (fail-closed), ownership (`FOR SHARE`, so a takeover and an agent send cannot interleave), closed state and the kill switch before every message, including reminders, voice and ops replies.
 - **Injection** (`safety/injection.go`): "ignore previous instructions" style probes in English and Hinglish are flagged; customer text is data in the prompt, and the LLM never picks TMS actions.
 - **Kill switch**: global and per brand. New NDRs queue for ops; in-flight turns and timers route to ops instead of replying.
 

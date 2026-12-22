@@ -77,7 +77,7 @@ Component and sequence diagrams, data model, exactly-once and safety details: [d
 | [docs/architecture.md](docs/architecture.md) | How it works |
 | [docs/runbook.md](docs/runbook.md) | Run, deploy, operate, troubleshoot |
 | [docs/demo-script.md](docs/demo-script.md) | 7-minute demo, wrong-reschedule role-play, trade-offs, week-1 metrics |
-| [docs/adr/](docs/adr) | Decisions 0001–0007 |
+| [docs/adr/](docs/adr) | Decisions 0001–0008 |
 | [docs/api-contract.md](docs/api-contract.md) | HTTP API between backend and SPA |
 | [docs/PLANNING.md](docs/PLANNING.md) | Original design plan and sandbox findings |
 
