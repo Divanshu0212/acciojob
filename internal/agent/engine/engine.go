@@ -28,6 +28,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/agent/templates"
 	"github.com/Divanshu0212/acciojob/internal/brands"
 	"github.com/Divanshu0212/acciojob/internal/channels"
+	"github.com/Divanshu0212/acciojob/internal/chaos"
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/config"
 	"github.com/Divanshu0212/acciojob/internal/safety"
@@ -119,6 +120,9 @@ type Config struct {
 	QuietHoursExemptChannels []string
 	// DateRules is the reattempt window (default datewin.DefaultRules()).
 	DateRules *datewin.Rules
+	// OptOutScope is OPTOUT_SCOPE for non-eval channels ("" = phone): how
+	// far a STOP reaches within the tenant. Eval is always shipment-scoped.
+	OptOutScope store.OptOutScope
 }
 
 // Engine is the conversation engine. Safe for concurrent use.
@@ -219,6 +223,9 @@ func (e *Engine) Start(ctx context.Context, in StartInput) (StartResult, error) 
 	if in.Channel == "" {
 		in.Channel = "webchat"
 	}
+	if in.Channel == store.ChannelEval {
+		ctx = chaos.WithEval(ctx) // graded traffic: no chaos unless CHAOS_INCLUDE_EVAL
+	}
 	switch in.Channel {
 	case "eval", "webchat", "voice", "telegram", "whatsapp":
 	default:
@@ -279,7 +286,7 @@ func (e *Engine) Start(ctx context.Context, in StartInput) (StartResult, error) 
 	if ev.Phone != "" {
 		phoneHash = safety.PhoneHash(ev.Phone, e.cfg.Secret)
 	}
-	suppressed, err := store.IsSuppressed(ctx, e.st.Pool, phoneHash, in.AWB)
+	suppressed, err := store.IsSuppressed(ctx, e.st.Pool, ten.ID, phoneHash, in.AWB, store.ScopeForChannel(in.Channel, e.cfg.OptOutScope))
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -403,6 +410,9 @@ func (e *Engine) load(ctx context.Context, convID string) (*turn, error) {
 }
 
 func (e *Engine) newTurn(ctx context.Context, conv store.Conversation, ev store.NDREvent, brand brands.Config, apiKey string) *turn {
+	if conv.Channel == store.ChannelEval {
+		ctx = chaos.WithEval(ctx) // graded traffic: no chaos unless CHAOS_INCLUDE_EVAL
+	}
 	t := &turn{
 		e: e, ctx: ctx, conv: conv, ndr: ev, brand: brand, slots: decodeSlots(conv.Slots), apiKey: apiKey,
 		now: e.clock.Now(),

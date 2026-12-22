@@ -65,6 +65,9 @@ type Config struct {
 	APIKey string
 	// Secret is APP_SECRET (phone hash for the suppression check).
 	Secret string
+	// OptOutScope is OPTOUT_SCOPE ("" = phone). Ingest starts webchat
+	// conversations, so a phone-wide STOP skips the phone's other NDRs.
+	OptOutScope store.OptOutScope
 	// Window is CONTACT_WINDOW (IST).
 	Window config.ContactWindow
 	// Start opens conversations; nil = ingest and prioritise only.
@@ -415,7 +418,7 @@ func (i *Ingestor) StartTop(ctx context.Context, n int, o StartOptions) (StartRe
 			if c.Phone != "" {
 				ph = safety.PhoneHash(c.Phone, i.cfg.Secret)
 			}
-			sup, err := store.IsSuppressed(ctx, i.st.Pool, ph, c.AWB)
+			sup, err := store.IsSuppressed(ctx, i.st.Pool, ten.ID, ph, c.AWB, store.ScopeForChannel("webchat", i.cfg.OptOutScope))
 			if err != nil {
 				return rep, err
 			}

@@ -55,6 +55,9 @@ type Options struct {
 	LLM llm.Provider
 	// LLM budget knobs (engine.Config); zero = engine defaults.
 	LLMTimeout, LLMTMSReserve, LLMMinBudget time.Duration
+	// TMSTransport, when set, wraps the TMS client's HTTP transport (e.g.
+	// the production chaos.Transport) like cmd/server does.
+	TMSTransport func(base http.RoundTripper) http.RoundTripper
 }
 
 // Harness is a wired engine with an HTTP server for the eval hooks.
@@ -134,10 +137,14 @@ func New(t testing.TB, o Options) *Harness {
 	t.Cleanup(srv.Close)
 
 	st := store.New(pool)
-	reg := tms.NewRegistry(srv.URL, tms.WithRPM(600000), tms.WithBurst(10000), tms.WithJitterSeed(1),
+	regOpts := []tms.Option{tms.WithRPM(600000), tms.WithBurst(10000), tms.WithJitterSeed(1),
 		tms.WithBreaker(tms.BreakerSettings{ConsecutiveFailures: 1000, OpenFor: 10 * time.Millisecond}),
 		tms.WithRetryPolicy(tms.RetryPolicy{Base: time.Millisecond, Cap: 5 * time.Millisecond, MaxAttempts: 3, PerAttemptTimeout: 3 * time.Second}),
-		tms.WithClock(fc))
+		tms.WithClock(fc)}
+	if o.TMSTransport != nil {
+		regOpts = append(regOpts, tms.WithHTTPClient(&http.Client{Transport: o.TMSTransport(http.DefaultTransport)}))
+	}
+	reg := tms.NewRegistry(srv.URL, regOpts...)
 	t.Cleanup(reg.Close)
 
 	ten, err := tenants.New(st, Secret, fc)

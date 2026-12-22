@@ -57,6 +57,29 @@ func TestGuardUnit(t *testing.T) {
 	assert.ErrorIs(t, guard(am2, landed(writeback.ActionReattempt, 0), second), writeback.ErrAmendmentLimit)
 	assert.ErrorIs(t, writeback.Guard(context.Background(), writeback.GuardState{Intent: am, ConfirmedHash: writeback.ConfirmHash(am.Payload),
 		Prior: []writeback.PriorWrite{landed(writeback.ActionReattempt, 0)}, Policy: writeback.Policy{MaxAmendments: -1}}), writeback.ErrAmendmentLimit)
+	// Ops corrections: no amendment limit, still a higher revision.
+	ops := func(in writeback.Intent, pol writeback.Policy, prior ...writeback.PriorWrite) error {
+		pol.OpsCorrection = true
+		return writeback.Guard(context.Background(), writeback.GuardState{Intent: in, ConfirmedHash: writeback.ConfirmHash(in.Payload), Prior: prior, Policy: pol})
+	}
+	assert.NoError(t, ops(am2, writeback.Policy{}, landed(writeback.ActionReattempt, 0), second), "ops beats the customer limit")
+	assert.NoError(t, ops(am2, writeback.Policy{MaxAmendments: -1}, landed(writeback.ActionReattempt, 0), second))
+	assert.ErrorIs(t, ops(am, writeback.Policy{}, landed(writeback.ActionReattempt, 0), second), writeback.ErrAmendmentLimit, "still needs a new revision")
+	opsRow := landed(writeback.ActionReattempt, 1)
+	opsRow.Key, opsRow.CreatedBy = "k-ops", "ops:fatima"
+	assert.NoError(t, guard(am2, landed(writeback.ActionReattempt, 0), opsRow), "ops writes do not use up customer amendments")
+	// RTO override: only an RTO we wrote, only with OverrideRTO, never after opt-out.
+	rto := landed(writeback.ActionRTO, 0)
+	assert.ErrorIs(t, ops(re, writeback.Policy{}, rto), writeback.ErrTerminal)
+	assert.NoError(t, ops(re, writeback.Policy{OverrideRTO: true}, rto))
+	assert.ErrorIs(t, guard(re, rto), writeback.ErrTerminal, "override is ops-only")
+	assert.ErrorIs(t, ops(addr, writeback.Policy{OverrideRTO: true}, rto), writeback.ErrTerminal, "reattempt only")
+	assert.ErrorIs(t, ops(re, writeback.Policy{OverrideRTO: true}, rto, oo), writeback.ErrTerminal, "opt-out wins")
+	extRTO := &tms.Shipment{Status: tms.StatusRTOConfirmed}
+	assert.ErrorIs(t, writeback.Guard(context.Background(), writeback.GuardState{Intent: re, ConfirmedHash: writeback.ConfirmHash(re.Payload),
+		Baseline: extRTO, Policy: writeback.Policy{OpsCorrection: true, OverrideRTO: true}}), writeback.ErrTerminal, "an RTO outside our system blocks")
+	assert.NoError(t, writeback.Guard(context.Background(), writeback.GuardState{Intent: re, ConfirmedHash: writeback.ConfirmHash(re.Payload),
+		Prior: []writeback.PriorWrite{rto}, Baseline: extRTO, Policy: writeback.Policy{OpsCorrection: true, OverrideRTO: true}}))
 	otherNDR := landed(writeback.ActionReattempt, 0)
 	otherNDR.NDRID = "N0"
 	assert.NoError(t, guard(re, otherNDR), "a new NDR gets a fresh reattempt")

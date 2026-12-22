@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
@@ -21,7 +22,8 @@ var (
 	ErrSuppressed = errors.New("writeback: customer opted out")
 	// ErrTerminal: the shipment is terminal for this action (RTO confirmed,
 	// or opted out on the TMS). The TMS would accept a reattempt after RTO;
-	// we do not.
+	// we do not, except an ops correction with Policy.OverrideRTO after an
+	// RTO we wrote ourselves.
 	ErrTerminal = errors.New("writeback: shipment is in a terminal state")
 	// ErrAmendmentLimit: a reattempt already landed for this NDR; another
 	// one needs a higher revision (customer re-confirmed) and must stay
@@ -43,8 +45,26 @@ type Policy struct {
 	// AllowedActions; empty allows all. opt_out is always allowed (legal).
 	AllowedActions []Action
 	// MaxAmendments: 0 → DefaultMaxAmendments; negative → no amendments.
+	// It limits customer-initiated amendments only: landed writes created
+	// by ops ("ops:<user>") are not counted.
 	MaxAmendments int
+	// OpsCorrection marks a console write by an ops user. The customer
+	// amendment limit does not apply to it; superseding a landed reattempt
+	// still needs a higher revision (a new idempotency key), and opt-out,
+	// suppression, in-flight writes and terminal states still block it.
+	OpsCorrection bool
+	// OverrideRTO (only with OpsCorrection, only for a reattempt) lets ops
+	// re-attempt delivery after an RTO that THIS system wrote (a landed rto
+	// row in the ledger). An RTO done outside our system still blocks. The
+	// console sends it only on an explicit `override: true`, and it is audited.
+	OverrideRTO bool
+	// OptOutShipmentOnly (OPTOUT_SCOPE=shipment, eval): only an AWB-level
+	// suppression row blocks the write; a phone-wide row does not.
+	OptOutShipmentOnly bool
 }
+
+// IsOpsActor reports whether a created_by / actor value is an ops user.
+func IsOpsActor(by string) bool { return strings.HasPrefix(by, "ops:") }
 
 func (p Policy) maxAmendments() int {
 	switch {
@@ -64,11 +84,12 @@ type PriorWrite struct {
 	Revision   int
 	Status     string // store.WriteStatus*
 	RejectCode string // for REJECTED rows: BAD_DATE, OPTED_OUT, …
+	CreatedBy  string // "agent" or "ops:<user>"
 }
 
 // PriorFromRow converts a ledger row.
 func PriorFromRow(w store.TMSWrite) PriorWrite {
-	p := PriorWrite{Key: w.IdempotencyKey, Action: Action(w.Action), NDRID: w.NDRID, Revision: w.Revision, Status: w.Status}
+	p := PriorWrite{Key: w.IdempotencyKey, Action: Action(w.Action), NDRID: w.NDRID, Revision: w.Revision, Status: w.Status, CreatedBy: w.CreatedBy}
 	if w.Status == store.WriteStatusRejected {
 		p.RejectCode = errorCode(w.LastError)
 	}
@@ -130,11 +151,19 @@ func Guard(ctx context.Context, st GuardState) error {
 	if in.Action == ActionOptOut {
 		return nil // STOP must always reach the TMS
 	}
+	ourRTO := false
+	for _, p := range others {
+		if p.Action == ActionRTO && p.landed() {
+			ourRTO = true
+		}
+	}
+	// An explicit ops override of an RTO we wrote ourselves.
+	rtoOverride := ourRTO && st.Policy.OpsCorrection && st.Policy.OverrideRTO && in.Action == ActionReattempt
 	if b := st.Baseline; b != nil && blockedByTerminal(in.Action) {
 		if b.OptedOut {
 			return fmt.Errorf("%w: %w (opted out on the TMS)", ErrTerminal, ErrSuppressed)
 		}
-		if b.Status == tms.StatusRTOConfirmed {
+		if b.Status == tms.StatusRTOConfirmed && !rtoOverride {
 			return fmt.Errorf("%w: shipment is RTO_CONFIRMED on the TMS", ErrTerminal)
 		}
 	}
@@ -146,22 +175,26 @@ func Guard(ctx context.Context, st GuardState) error {
 			return fmt.Errorf("%w (%s, status %s)", ErrInFlight, p.Action, p.Status)
 		}
 	}
-	for _, p := range others {
-		if p.Action == ActionRTO && p.landed() {
-			return fmt.Errorf("%w: RTO already confirmed", ErrTerminal)
+	if ourRTO && !rtoOverride {
+		if st.Policy.OpsCorrection && in.Action == ActionReattempt {
+			return fmt.Errorf("%w: RTO already confirmed (an ops reattempt needs override)", ErrTerminal)
 		}
+		return fmt.Errorf("%w: RTO already confirmed", ErrTerminal)
 	}
 	if in.Action == ActionReattempt {
-		n, maxRev := 0, -1
+		n, customer, maxRev := 0, 0, -1
 		for _, p := range others {
 			if p.Action == ActionReattempt && p.NDRID == in.NDRID && p.landed() {
 				n++
+				if !IsOpsActor(p.CreatedBy) {
+					customer++
+				}
 				maxRev = max(maxRev, p.Revision)
 			}
 		}
 		if n > 0 {
-			if n > st.Policy.maxAmendments() {
-				return fmt.Errorf("%w: %d reattempt(s) already scheduled for this NDR", ErrAmendmentLimit, n)
+			if !st.Policy.OpsCorrection && customer > st.Policy.maxAmendments() {
+				return fmt.Errorf("%w: %d reattempt(s) already scheduled for this NDR", ErrAmendmentLimit, customer)
 			}
 			if in.Revision <= maxRev {
 				return fmt.Errorf("%w: amendment needs revision > %d (customer must re-confirm)", ErrAmendmentLimit, maxRev)

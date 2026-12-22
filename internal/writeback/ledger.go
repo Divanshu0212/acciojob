@@ -266,7 +266,11 @@ func (l *Ledger) record(ctx context.Context, in Intent, opts ExecOpts) (row stor
 		for i, r := range rows {
 			prior[i] = PriorFromRow(r)
 		}
-		sup, err := isSuppressed(ctx, tx, in.TenantID, in.AWB, in.PhoneHash)
+		phone := in.PhoneHash
+		if opts.Policy.OptOutShipmentOnly {
+			phone = ""
+		}
+		sup, err := isSuppressed(ctx, tx, in.TenantID, in.AWB, phone)
 		if err != nil {
 			return err
 		}
@@ -282,6 +286,26 @@ func (l *Ledger) record(ctx context.Context, in Intent, opts ExecOpts) (row stor
 		return err
 	})
 	return row, created, err
+}
+
+// rtoOverridden: the shipment is RTO_CONFIRMED because of an RTO this
+// ledger wrote, and in is a reattempt. The guard admits such a reattempt only
+// as an explicit ops override (Policy.OverrideRTO), and refuses an rto while
+// a reattempt is open, so the RTO state is not news to this write.
+func (l *Ledger) rtoOverridden(ctx context.Context, in Intent) (bool, error) {
+	if in.Action != ActionReattempt {
+		return false, nil
+	}
+	rows, err := store.ListWritesByAWB(l.dbctx(ctx), l.st.Pool, in.TenantID, in.AWB)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if Action(r.Action) == ActionRTO && PriorFromRow(r).landed() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // run takes the send lease (waiting while someone else holds it) and drives
@@ -353,7 +377,13 @@ func (l *Ledger) drive(ctx context.Context, row store.TMSWrite, in Intent, lane 
 				return l.finishRejected(ctx, row, in, actor, codeOptedOut, "shipment opted out on the TMS")
 			}
 			if sh.Status == tms.StatusRTOConfirmed && in.Action != ActionRTO && in.Action != ActionOptOut {
-				return l.finishFailed(ctx, row, actor, "TERMINAL: shipment is RTO_CONFIRMED on the TMS")
+				overridden, err := l.rtoOverridden(ctx, in)
+				if err != nil {
+					return Result{}, err
+				}
+				if !overridden {
+					return l.finishFailed(ctx, row, actor, "TERMINAL: shipment is RTO_CONFIRMED on the TMS")
+				}
 			}
 			if noSend {
 				return l.finishFailed(ctx, row, actor, "RECONCILE_EXPIRED: write not found on the TMS after max age")

@@ -21,7 +21,7 @@
 
 ## 3. Today vs to-be
 
-**Today:** spreadsheet → phone calls → ~35% reached; no record of what was agreed.
+**Today:** spreadsheet → phone calls → ~35% reached; nothing recorded.
 
 **To-be:** NDR (poll + webhook) → prioritised by ₹ at risk → chat in the customer's language within 30 min (inside the contact window) → confirm back → one idempotent TMS write → one reminder if silent → desk.
 
@@ -47,7 +47,7 @@
 | Takeover rate | human-handled ÷ contacted | < 15% |
 | ₹ per rescue | (LLM + messaging + voice) ÷ rescued | < ₹10 |
 
-The Metrics page computes reply, rescue, TTR, takeover, opt-out and ₹/rescue live. RTO rate and re-attempt success need delivery outcomes from the TMS (2–3 day lag); not wired yet.
+The Metrics page computes the rest live; RTO rate and re-attempt success need TMS delivery outcomes (2–3 day lag), not wired yet.
 
 ## 5. Scope
 
@@ -59,17 +59,18 @@ The Metrics page computes reply, rescue, TTR, takeover, opt-out and ₹/rescue l
 
 1. **Ghost attempts.** 32% of attempts are logged 22:00–06:00 IST ("customer asked to come later" at 03:00). Synthetic, or couriers bulk-closing at shift end? We flag them and chart by hour and pincode.
 2. **SLA vs quiet hours.** 45% of attempts fall outside 08:00–21:00. Proposal: the 30-min SLA runs inside the window; overnight NDRs get the first message at 08:00.
-3. **31% of NDRs have no preferred language.** We reply in whatever language and script the customer writes in.
-4. **Remark/reason mismatch.** A sandbox NDR came back ADDRESS_ISSUE with remark "Phone switched off". We drive the flow from `reason_code` only.
-5. **TMS accepts a re-attempt after RTO.** We block it locally: terminal states stay terminal.
-6. **Idempotency cache keyed only by key.** A reused key with a changed body (or another AWB) silently returns the old response. Our key hashes the payload and we check every response against what we sent.
+3. **31% of NDRs have no preferred language.** We reply in the customer's language and script.
+4. **Remark/reason mismatch** (ADDRESS_ISSUE with "Phone switched off"). We follow `reason_code` only.
+5. **TMS accepts a re-attempt after RTO.** We block it (ops can override, audited).
+6. **Idempotency cache keyed only by key.** A reused key with another body or AWB returns the old response. Our key hashes the payload; we check every response.
+7. **Every sandbox NDR shares one phone** (cloned from the first row): a phone-wide STOP silenced all later NDRs. Opt-out scope is now a policy ([ADR 0008](adr/0008-optout-scope.md)): per phone within a tenant in production, per shipment on eval, never cross-tenant.
 
 ## 7. Risks and mitigations
 
 | Risk | Mitigation |
 |---|---|
-| Wrong write | Confirm-back with weekday + date before any write; decision trace; one amendment, then desk |
-| Duplicate write | Write ledger, payload-hashed key, read back before any resend |
+| Wrong write | Confirm-back with weekday + date; decision trace; one amendment, then desk |
+| Duplicate write | Write ledger, payload-hashed key, read back before resend |
 | PII leak to LLM/logs | Masking vault on every LLM prompt; masked logs; canary tests |
 | False promise | Templates for all transactional text; promise guard on free text |
 | TMS outage / 429 | Token bucket at 24/min, retries, breaker, "confirming" reply + reconcile job |

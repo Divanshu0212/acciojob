@@ -69,6 +69,13 @@ type Config struct {
 	AppSecret string `env:"APP_SECRET,required,notEmpty"`
 	// CHAOS: default state of the chaos proxy: off | on.
 	Chaos string `env:"CHAOS" envDefault:"off"`
+	// CHAOS_INCLUDE_EVAL: let chaos faults hit graded eval-channel
+	// conversations too (default false: eval traffic is never faulted).
+	ChaosIncludeEval bool `env:"CHAOS_INCLUDE_EVAL" envDefault:"false"`
+	// OPTOUT_SCOPE: how far a STOP reaches within a tenant: phone (every
+	// shipment of that phone) | shipment (that AWB only). Eval-channel
+	// conversations always use shipment scope.
+	OptOutScope string `env:"OPTOUT_SCOPE" envDefault:"phone"`
 
 	// OPS_USERS: console users, "user:role:password,..." with role ops|lead.
 	// Empty = nobody can log in to the console.
@@ -213,6 +220,11 @@ func (c *Config) Validate() error {
 	case "off", "on":
 	default:
 		add("CHAOS must be off|on, got %q", c.Chaos)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.OptOutScope)) {
+	case "phone", "shipment":
+	default:
+		add("OPTOUT_SCOPE must be phone|shipment, got %q", c.OptOutScope)
 	}
 	if _, err := ParseOpsUsers(c.OpsUsers); err != nil {
 		add("%v", err)

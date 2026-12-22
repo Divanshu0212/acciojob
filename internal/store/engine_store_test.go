@@ -99,17 +99,36 @@ func TestConversationMessagesSettingsSuppression(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, s.BrandKilled("Plum"))
 
-	// Suppression: phone-wide and AWB rows.
-	sup, err := store.IsSuppressed(ctx, pool, "ph1", "DLVX1")
+	// Suppression: phone-wide and AWB rows, scoped by tenant and scope.
+	other, _, err := store.InsertTenantIfAbsent(ctx, pool, "fp000002", []byte{3}, "", now)
+	require.NoError(t, err)
+	phone, ship := store.OptOutPhone, store.OptOutShipment
+	sup, err := store.IsSuppressed(ctx, pool, ten.ID, "ph1", "DLVX1", phone)
 	require.NoError(t, err)
 	assert.False(t, sup)
 	require.NoError(t, store.Suppress(ctx, pool, ten.ID, "ph1", "", "stop", now))
 	require.NoError(t, store.Suppress(ctx, pool, ten.ID, "ph1", "", "stop", now))
-	sup, _ = store.IsSuppressed(ctx, pool, "ph1", "OTHER")
+	sup, _ = store.IsSuppressed(ctx, pool, ten.ID, "ph1", "OTHER", phone)
 	assert.True(t, sup, "phone-wide")
+	sup, _ = store.IsSuppressed(ctx, pool, ten.ID, "ph1", "OTHER", ship)
+	assert.False(t, sup, "shipment scope ignores phone-wide rows")
 	require.NoError(t, store.Suppress(ctx, pool, ten.ID, "", "DLVX2", "tms_opted_out", now))
-	sup, _ = store.Suppressor{DB: pool}.IsSuppressed(ctx, "ph2", "DLVX2")
+	sup, _ = store.Suppressor{DB: pool, TenantID: ten.ID, Scope: ship}.IsSuppressed(ctx, "ph2", "DLVX2")
 	assert.True(t, sup, "awb row")
+	for _, sc := range []store.OptOutScope{phone, ship} {
+		sup, err = store.IsSuppressed(ctx, pool, other.ID, "ph1", "DLVX2", sc)
+		require.NoError(t, err)
+		assert.False(t, sup, "never across tenants (%s)", sc)
+	}
+	_, err = store.IsSuppressed(ctx, pool, "", "ph1", "DLVX2", phone)
+	assert.ErrorIs(t, err, store.ErrNoTenant)
+	sc, err := store.ParseOptOutScope("Shipment")
+	require.NoError(t, err)
+	assert.Equal(t, ship, sc)
+	_, err = store.ParseOptOutScope("galaxy")
+	assert.Error(t, err)
+	assert.Equal(t, ship, store.ScopeForChannel("eval", phone))
+	assert.Equal(t, phone, store.ScopeForChannel("webchat", ""))
 
 	// Idempotent responses.
 	require.NoError(t, store.PutIdempotentResponse(ctx, pool, "s", "k", c.ID, json.RawMessage(`{"a":1}`)))

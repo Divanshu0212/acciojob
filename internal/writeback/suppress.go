@@ -9,19 +9,17 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/store"
 )
 
-// isSuppressed checks suppression_list for this AWB (any phone) or, when
-// phoneHash is known, a phone-wide entry. Kept here (not in store) so it
-// cannot collide with the safety package's own suppression store.
+// isSuppressed checks suppression_list, within the tenant only, for this
+// AWB (any phone) or, when phoneHash is given (phone scope), a phone-wide
+// entry.
 func isSuppressed(ctx context.Context, q store.DBTX, tenantID, awb, phoneHash string) (bool, error) {
-	var ok bool
-	err := q.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM suppression_list
-			WHERE (tenant_id = $1 OR tenant_id IS NULL)
-			  AND (awb = $2 OR ($3 <> '' AND awb IS NULL AND phone_hash = $3)))`,
-		tenantID, awb, phoneHash).Scan(&ok)
+	scope := store.OptOutPhone
+	if phoneHash == "" {
+		scope = store.OptOutShipment
+	}
+	ok, err := store.IsSuppressed(ctx, q, tenantID, phoneHash, awb, scope)
 	if err != nil {
-		return false, fmt.Errorf("writeback: suppression check: %w", err)
+		return false, fmt.Errorf("writeback: %w", err)
 	}
 	return ok, nil
 }

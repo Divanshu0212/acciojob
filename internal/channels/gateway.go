@@ -77,6 +77,8 @@ type Gateway struct {
 	killed  KillFunc
 	log     *slog.Logger
 	logMask func(string) string
+	// optOutScope is OPTOUT_SCOPE for non-eval channels ("" = phone).
+	optOutScope store.OptOutScope
 }
 
 // NewGateway builds a gateway. killed may be nil (never killed).
@@ -89,6 +91,10 @@ func NewGateway(st *store.Store, broker *Broker, clk clock.Clock, killed KillFun
 	}
 	return &Gateway{st: st, broker: broker, clock: clk, killed: killed, log: log.With("component", "gateway"), logMask: safety.LogMasker()}
 }
+
+// SetOptOutScope sets the default opt-out scope (OPTOUT_SCOPE) for
+// non-eval channels; call before use. Eval is always shipment-scoped.
+func (g *Gateway) SetOptOutScope(s store.OptOutScope) { g.optOutScope = s }
 
 // Broker returns the event broker.
 func (g *Gateway) Broker() *Broker { return g.broker }
@@ -164,7 +170,7 @@ func (g *Gateway) Send(ctx context.Context, conv store.Conversation, rcpt Recipi
 			gateErr = ErrClosed
 			return nil
 		}
-		sup, err := g.suppressed(ctx, tx, rcpt.PhoneHash, conv.AWB)
+		sup, err := g.suppressed(ctx, tx, conv, rcpt.PhoneHash)
 		if err != nil {
 			return err
 		}
@@ -221,11 +227,12 @@ func (g *Gateway) Send(ctx context.Context, conv store.Conversation, rcpt Recipi
 	return msg, nil
 }
 
-func (g *Gateway) suppressed(ctx context.Context, q store.DBTX, phoneHash, awb string) (bool, error) {
+func (g *Gateway) suppressed(ctx context.Context, q store.DBTX, conv store.Conversation, phoneHash string) (bool, error) {
+	scope := store.ScopeForChannel(conv.Channel, g.optOutScope)
 	if phoneHash == "" {
-		return store.IsSuppressed(ctx, q, "", awb)
+		return store.IsSuppressed(ctx, q, conv.TenantID, "", conv.AWB, scope)
 	}
-	err := safety.CanSend(ctx, store.Suppressor{DB: q}, phoneHash, awb)
+	err := safety.CanSend(ctx, store.Suppressor{DB: q, TenantID: conv.TenantID, Scope: scope}, phoneHash, conv.AWB)
 	switch {
 	case err == nil:
 		return false, nil

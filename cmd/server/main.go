@@ -209,6 +209,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	// from the console or CHAOS=on), so the live demo injects faults
 	// against the real sandbox.
 	chaosT := chaos.New(http.DefaultTransport.(*http.Transport).Clone())
+	chaosT.SetIncludeEval(cfg.ChaosIncludeEval)
 	chaosCtl := &chaos.Controller{T: chaosT, St: st}
 	if cs, err := chaosCtl.Load(ctx, cfg.Chaos == "on"); err != nil {
 		return nil, fmt.Errorf("load chaos settings: %w", err)
@@ -221,7 +222,12 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		Clock: clk, Logger: log, DefaultDeadline: cfg.TurnDeadline, KeyResolver: tenantSvc.APIKey,
 	})
 	broker := channels.NewBroker(0)
+	optOutScope, err := store.ParseOptOutScope(cfg.OptOutScope)
+	if err != nil {
+		return nil, err
+	}
 	gateway := channels.NewGateway(st, broker, clk, engine.KillFunc(st, brandSvc), log)
+	gateway.SetOptOutScope(optOutScope)
 	// LLM fallback: masked text only; every call (incl. the masked prompt the
 	// Privacy page shows) is recorded in llm_calls by the sink.
 	sink := store.NewLLMCallSink(pool, log)
@@ -234,7 +240,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		Ledger: ledger, Gateway: gateway, Broker: broker, Brands: brandSvc, Tenants: tenantSvc,
 		Clock: clk, Logger: log, LLMMode: cfg.LLMMode, Secret: cfg.AppSecret,
 		TurnDeadline: cfg.TurnDeadline, ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay,
-		ContactWindow: cfg.ContactWindow,
+		ContactWindow: cfg.ContactWindow, OptOutScope: optOutScope,
 	})
 	if err != nil {
 		return nil, err
@@ -244,7 +250,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	var ing *ingest.Ingestor
 	if cfg.IngestEnabled && cfg.TMSAPIKey != "" {
 		ing, err = ingest.New(ingest.Config{Store: st, Registry: registry, Tenants: tenantSvc, APIKey: cfg.TMSAPIKey,
-			Secret: cfg.AppSecret, Window: cfg.ContactWindow, Start: ingest.EngineStarter(eng),
+			Secret: cfg.AppSecret, OptOutScope: optOutScope, Window: cfg.ContactWindow, Start: ingest.EngineStarter(eng),
 			AutoStart: cfg.IngestAutostart, StartsPerMin: cfg.IngestStartsPerMin, Logger: log})
 		if err != nil {
 			return nil, fmt.Errorf("ingest: %w", err)
