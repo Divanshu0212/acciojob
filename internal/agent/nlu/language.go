@@ -10,7 +10,7 @@ import (
 //
 // Script comes from the share of Devanagari, Tamil and Latin letters. Any
 // Indic word decides the language (a Tamil sentence that carries an English
-// address such as "B-17, Green Park Extension, Hanuman temple அருகில்" is ta,
+// address such as "C-24, Lake Garden Extension, Hanuman temple அருகில்" is ta,
 // with Script mixed). Roman text is classified en / hinglish / tanglish with
 // weighted marker lexicons (lexicons/*.yaml "markers"); its Confidence is the
 // share of the winner over the other Romanised language, or, for English, how

@@ -15,7 +15,7 @@
 // 12-digit ids, PAN, the seeded address line1, house/flat/plot/door numbers
 // in English, Hinglish, Hindi and Tamil, and what a customer types that is
 // not on the order: a numbered street or building ("221 MG Road", "302,
-// Shanti Apartments") and a name they introduce ("mera naam Rahul hai",
+// Lotus Apartments") and a name they introduce ("mera naam Rahul hai",
 // "my brother Rahul"), see typed.go.
 //
 // Deliberately NOT masked: 6-digit pincodes, city names, landmarks and an
@@ -340,7 +340,7 @@ var regexLayer = []*detector{
 		re:   regexp.MustCompile(`[A-Z]{1,2}[\-/]` + dAny + `{1,4}[A-Za-z]?(?:[\-/]` + dAny + `{1,4})*`),
 		kind: KindAddrNum, prio: 4, accept: houseAccept,
 	},
-	// "302, Shanti Apartments": a short number opening an address segment.
+	// "302, Lotus Apartments": a short number opening an address segment.
 	{
 		re:    regexp.MustCompile(`(` + dAny + `{1,5}[A-Za-z]?(?:[/\-]` + dAny + `{1,5}[A-Za-z]?)?)\s*,\s*\p{Lu}`),
 		kind:  KindAddrNum,

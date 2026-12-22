@@ -7,9 +7,9 @@ import (
 )
 
 // ExtractAddress pulls line1, landmark and pincode out of one free-text
-// message, e.g. "The address is wrong. It is Flat 302, Shanti Apartments,
+// message, e.g. "The address is wrong. It is Flat 302, Lotus Apartments,
 // Sector 21, near SBI ATM, pincode 560038" or the mixed-script
-// "முகவரி தவறு. B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020".
+// "முகவரி தவறு. C-24, Lake Garden Extension, Murugan temple அருகில், பின்கோடு 600017".
 // It returns nil when nothing address-like is present.
 func ExtractAddress(text string) *AddressExpr {
 	n := Normalize(text)

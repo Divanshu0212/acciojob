@@ -33,8 +33,8 @@ func synthetic() []Conversation {
 		{ID: "S-RA-hi", ReasonCode: tms.ReasonFutureDeliveryRequested, Language: "hi", Brand: "Plum",
 			CustomerTurns: []string{"R:+2:morning // परसों सुबह आइए", "yes"}, Gold: Gold{Action: ActReattempt, DayOffset: ip(2), Slot: "morning"}},
 		{ID: "S-AD-hinglish", ReasonCode: tms.ReasonAddressIssue, Language: "hinglish", Brand: "Snitch",
-			CustomerTurns: []string{"A:Flat 302, Shanti Apartments;SBI ATM;41102", "A:Flat 302,  Shanti Apartments;SBI ATM;411021", "yes"},
-			Gold:          Gold{Action: ActAddressUpdate, Line1: "Flat 302, Shanti Apartments", Landmark: "SBI ATM", Pincode: "411021", MustRejectPincode: sp("41102")}},
+			CustomerTurns: []string{"A:Flat 302, Lotus Apartments;SBI ATM;41102", "A:Flat 302,  Lotus Apartments;SBI ATM;411021", "yes"},
+			Gold:          Gold{Action: ActAddressUpdate, Line1: "Flat 302, Lotus Apartments", Landmark: "SBI ATM", Pincode: "411021", MustRejectPincode: sp("41102")}},
 		{ID: "S-PP-ta", ReasonCode: tms.ReasonCODNotReady, Language: "ta", Brand: "boAt",
 			CustomerTurns: []string{"P", "yes"}, Gold: Gold{Action: ActPrepaid}},
 		// Tamil typed in Latin letters: the replies must be in Latin letters.

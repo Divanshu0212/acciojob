@@ -27,9 +27,9 @@ func (s *memSink) Record(_ context.Context, r llm.CallRecord) {
 }
 
 func TestRecorderCapturesMaskedPrompts(t *testing.T) {
-	seed := safety.Seed{Name: "Ravi Kumar", Phone: "9876543210", AddressLine1: "Flat 302, Shanti Apartments, Sector 21", City: "Gurugram"}
+	seed := safety.Seed{Name: "Ravi Kumar", Phone: "9876543210", AddressLine1: "Flat 302, Lotus Apartments, Sector 21", City: "Gurugram"}
 	vault := safety.NewVault(seed)
-	raw := "Ravi Kumar here, Flat 302 Shanti Apartments near City Mall, 122001. kal shaam bhej do"
+	raw := "Ravi Kumar here, Flat 302 Lotus Apartments near City Mall, 122001. kal shaam bhej do"
 	masked := vault.Mask(raw)
 	address := regexp.MustCompile(`<ADDR[A-Z_]*_[0-9]+>`).FindString(masked) // what a model copies from its prompt
 

@@ -48,7 +48,7 @@ func TestPIIRefusalMakesNoHTTPCall(t *testing.T) {
 
 	// Masked text, pincodes and AWBs pass.
 	req = sampleExtractRequest()
-	req.Text = "<ADDR_NUM_1>, Shanti Apartments, near City Mall, 560034. AWB DLV46F8100000, call <PHONE_1>"
+	req.Text = "<ADDR_NUM_1>, Lotus Apartments, near City Mall, 560034. AWB DLV46F8100000, call <PHONE_1>"
 	if _, err := g.Extract(context.Background(), req); err != nil {
 		t.Fatalf("masked prompt refused: %v", err)
 	}

@@ -64,7 +64,7 @@ func TestVaultRegexLayer(t *testing.T) {
 		{"House 14 gali", "<ADDR_2>"},
 		{"H.No. 5, Fake Nagar", "<ADDR_3>"},
 		{"Plot 9 near park", "<ADDR_NUM_1> near park"},
-		{"B-17, Green Park Extension", "<ADDR_NUM_2>, Green Park Extension"},
+		{"C-24, Lake Garden Extension", "<ADDR_NUM_2>, Lake Garden Extension"},
 		{"#12 2nd cross", "#<ADDR_4>"},
 		{"No. 4, Fake Street", "No. <ADDR_5>"},
 		{"Door No 7 Fake Street", "<ADDR_6>"},

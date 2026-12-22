@@ -155,7 +155,7 @@ def wrong_pincode(conv):
             break
     else:
         raise SetupError("the TMS serves none of the test pincodes")
-    check(conv.say(f"Flat 12, Shanti Apartments, near the water tank, {city} {pin[:5]}"), "no reply to the address")
+    check(conv.say(f"Flat 12, Lotus Apartments, near the water tank, {city} {pin[:5]}"), "no reply to the address")
     conv.expect_untouched("with a 5-digit pincode")
     check(conv.say(pin), "no reply to the corrected pincode")
     conv.expect_untouched("before the customer said yes")

@@ -436,7 +436,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		res.Reasons = append(res.Reasons, "bare no to want-or-return is ambiguous")
 	}
 
-	// off-topic beats a bare date ("What is the cricket score today?")
+	// off-topic beats a bare date ("Who won the match today?")
 	if _, ok := ev.score[IntentOffTopic]; ok && res.Slot == nil && !hasTransactionalBesides(ev, IntentReschedule) {
 		delete(ev.score, IntentReschedule)
 	}

@@ -16,7 +16,7 @@ import (
 const word = `[\p{L}\p{M}0-9][\p{L}\p{M}0-9.'’]*`
 
 // streetWord ends a street, building or area name ("MG Road", "2nd Cross",
-// "Anna Salai", "Shanti Apartments", "राम नगर").
+// "Anna Salai", "Lotus Apartments", "राम नगर").
 const streetWord = `(?:road|rd|street|marg|nagar|colony|coloni|gali|lane|salai|theru|avenue|layout|vihar|enclave|` +
 	`society|apartments?|apts?|towers?|residency|complex|heights|chowk|mohalla|` +
 	`[0-9]{1,2}\s?(?:st|nd|rd|th)\s+(?:cross|main)(?:\s+road)?|` +
@@ -134,7 +134,7 @@ const name = `([\p{L}][\p{L}\p{M}]*(?:\s\p{Lu}[\p{L}\p{M}]+)?)`
 // PII canary. It is not used to split the address on the order into its
 // house number and the rest (houseTokens).
 var typedLayer = []*detector{
-	// "221 MG Road", "flat 302, Shanti Apartments", "12, 2nd Cross Road"
+	// "221 MG Road", "flat 302, Lotus Apartments", "12, 2nd Cross Road"
 	{
 		re:   regexp.MustCompile(`(?i)` + houseCue + houseNum + `\s*[,\s]\s*(?:` + word + `[\s,]+){0,3}?` + streetWord),
 		kind: KindAddr, prio: 6, accept: streetAccept,

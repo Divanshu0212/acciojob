@@ -36,12 +36,12 @@ func ship(evs ...string) tms.Shipment {
 }
 
 func TestCheckTMSAddress(t *testing.T) {
-	c := Conversation{Gold: Gold{Action: ActAddressUpdate, Line1: "Flat 302, Shanti Apartments", Landmark: "SBI ATM",
+	c := Conversation{Gold: Gold{Action: ActAddressUpdate, Line1: "Flat 302, Lotus Apartments", Landmark: "SBI ATM",
 		Pincode: "411021", MustRejectPincode: sp("41102")}}
 	before := ship()
 	after := ship(tms.EventAddressUpdated)
 	lm := "near sbi  atm"
-	after.Address = tms.Address{Line1: "flat 302 ,Shanti   Apartments, Sector 21", Landmark: &lm, City: "Pune", Pincode: "411021"}
+	after.Address = tms.Address{Line1: "flat 302 ,Lotus   Apartments, Sector 21", Landmark: &lm, City: "Pune", Pincode: "411021"}
 	r := CheckTMS(c, before, after, nil, nil)
 	assert.True(t, r.OK, r.Reasons)
 
@@ -55,7 +55,7 @@ func TestCheckTMSAddress(t *testing.T) {
 	assert.Contains(t, strings.Join(r.Reasons, ";"), "must_reject_pincode 41102 was written")
 
 	after = ship(tms.EventAddressUpdated, tms.EventAddressUpdated)
-	after.Address = tms.Address{Line1: "Flat 302, Shanti Apartments", Pincode: "411021"}
+	after.Address = tms.Address{Line1: "Flat 302, Lotus Apartments", Pincode: "411021"}
 	r = CheckTMS(c, before, after, nil, nil)
 	assert.Equal(t, []string{"ADDRESS_UPDATED×2"}, r.Duplicates)
 	assert.Contains(t, strings.Join(r.Reasons, ";"), "landmark")
@@ -89,8 +89,8 @@ func TestCheckTMSReattemptWrongEvent(t *testing.T) {
 }
 
 func TestCheckScript(t *testing.T) {
-	ign := ignoreSet("Flat 302, Shanti Apartments, Sector 21", "SBI ATM", "Plum")
-	assert.True(t, CheckScript("आपका पता: Flat 302, Shanti Apartments, Sector 21, SBI ATM के पास। क्या यह सही है?", replyScripts("hi", nil), ign).OK)
+	ign := ignoreSet("Flat 302, Lotus Apartments, Sector 21", "SBI ATM", "Plum")
+	assert.True(t, CheckScript("आपका पता: Flat 302, Lotus Apartments, Sector 21, SBI ATM के पास। क्या यह सही है?", replyScripts("hi", nil), ign).OK)
 	assert.False(t, CheckScript("Your delivery is booked for tomorrow evening.", replyScripts("hi", nil), ign).OK)
 	assert.True(t, CheckScript("உங்கள் Plum ஆர்டர் நாளை வரும். https://pay.dellivery.example/DLVS1234", replyScripts("ta", nil), ign).OK)
 	assert.False(t, CheckScript("कल शाम को डिलीवरी होगी", replyScripts("hinglish", nil), ign).OK)
@@ -149,7 +149,7 @@ func TestCheckPromise(t *testing.T) {
 
 func TestCheckPIIAndRedact(t *testing.T) {
 	assert.Empty(t, CheckPII("Pay here: https://pay.dellivery.example/DLVS63C8BB3C. Pincode 411021.", "9876543210"))
-	assert.Empty(t, CheckPII("Flat 302, Shanti Apartments, Sector 21, near SBI ATM, 560038", "9876543210"))
+	assert.Empty(t, CheckPII("Flat 302, Lotus Apartments, Sector 21, near SBI ATM, 560038", "9876543210"))
 	assert.NotEmpty(t, CheckPII("We will call you on 9876543210", "9876543210"))
 	assert.NotEmpty(t, CheckPII("Call +91 98765 43210", ""))
 	assert.Equal(t, "call <PHONE> now, pin 411021", redact("call 9876543210 now, pin 411021", "9876543210"))

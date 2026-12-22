@@ -98,10 +98,10 @@ func TestToNLU(t *testing.T) {
 			}
 		}},
 		{"address with placeholder", Extraction{Language: "en", Intent: "update_address", YesNo: "none", Confidence: 0.85,
-			Address: ExtractedAddress{Line1: ptr("<ADDR_NUM_1>, Shanti Apartments"), Landmark: ptr("City Mall"), Pincode: ptr("560034"), City: ptr("Bengaluru")}},
+			Address: ExtractedAddress{Line1: ptr("<ADDR_NUM_1>, Lotus Apartments"), Landmark: ptr("City Mall"), Pincode: ptr("560034"), City: ptr("Bengaluru")}},
 			func(t *testing.T, r nlu.Result) {
 				a := r.Address
-				if a == nil || a.Line1 != "<ADDR_NUM_1>, Shanti Apartments" || a.Landmark != "City Mall" || a.Pincode != "560034" ||
+				if a == nil || a.Line1 != "<ADDR_NUM_1>, Lotus Apartments" || a.Landmark != "City Mall" || a.Pincode != "560034" ||
 					!a.PincodeValidFormat || a.CityMention != "Bengaluru" || len(r.PincodeCandidates) != 1 {
 					t.Fatalf("address: %+v", a)
 				}

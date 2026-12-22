@@ -117,7 +117,7 @@ Two findings for `discovery.md`:
 | no_promise | 17 | "discount do toh le lunga", "pehle refund do" | none; offer reattempt or return, **never** a discount |
 | opt_out | 15 | `"STOP"` | `opt-out`; confirm once, then silence |
 
-Languages: en 94, Hinglish 88, hi 69, ta 49. Tamil addresses mix scripts (`"B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020"`).
+Languages: en 94, Hinglish 88, hi 69, ta 49. Tamil addresses mix scripts (`"C-24, Lake Garden Extension, Murugan temple அருகில், பின்கோடு 600017"`).
 
 **Design consequences (critical):**
 - **Turn 1 usually contains everything.** The agent must extract all slots in one go and **confirm back immediately**. If it asks an unnecessary follow-up ("and the landmark?"), the next customer turn ("Yes, correct") no longer answers it and the test fails. Rule: *ask only for what is missing; if nothing is missing, confirm.*
@@ -421,7 +421,7 @@ Keep JSON keys ASCII; only `text` is localized. Postgres UTF-8; JSON responses `
 - Seeded per conversation from the NDR record: full name, first and last name tokens, phone (and spaced/+91 variants), address line1, house-number tokens.
 - Regex layer: Indian mobile `(?:\+?91[\s-]?|0)?[6-9]\d{9}`, emails, UPI IDs `\b[\w.-]+@[a-z]{2,}\b`, Aadhaar-like `\d{4}\s?\d{4}\s?\d{4}`, house/flat numbers (`Flat 302`, `House 14`, `B-17`, `Plot 9`) → `<ADDR_NUM_1>`.
 - Pincodes and city **stay** (not personal on their own, and needed for reasoning). Landmarks stay (public places).
-- Placeholders are rehydrated in code (longest placeholder first). The LLM returns `line1: "<ADDR_NUM_1>, Shanti Apartments, Sector 21"`.
+- Placeholders are rehydrated in code (longest placeholder first). The LLM returns `line1: "<ADDR_NUM_1>, Lotus Apartments, Sector 21"`.
 - **Where masking applies**: every LLM payload, every log line (a `slog.Handler` wrapper that masks string attrs and messages before passing them on), every returned `error` string. The DB stores raw text (access-controlled), because the console and TMS need it.
 - **Canary test**: replay all 300 conversations with a recording LLM stub and assert that no seeded name, phone or house number appears in any captured LLM payload or log line.
 
