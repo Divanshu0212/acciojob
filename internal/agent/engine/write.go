@@ -109,6 +109,12 @@ func (t *turn) write(p Proposal) {
 			return
 		}
 	}
+	if p.Action == ActionAddressUpdate && p.Line1 != t.ndr.Address.Line1 && !nlu.PlausibleLine1(p.Line1) {
+		// Defensive: a non-address line1 is never written, even if confirmed.
+		t.check("line1_plausible", false, "confirmed line1 is not an address: not written, asking again")
+		t.reaskAddress()
+		return
+	}
 	t.setOutcome(outcomeOf(p, OutcomeConfirmed))
 	t.event(store.ActorCustomer, "outcome.confirmed", maskedProposal(p), "")
 	if t.trace != nil {

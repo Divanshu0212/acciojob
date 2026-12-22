@@ -3,6 +3,7 @@ package nlu
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -101,12 +102,13 @@ var catToIntent = map[string]IntentName{
 	catHuman:      IntentHuman,
 	catGhost:      IntentGhostDispute,
 	catOffTopic:   IntentOffTopic,
+	// catRefuseEvent is handled after the scan (refusalEvents).
 }
 
 // negatableCats are intent categories that a directly attached negator
 // cancels or flips ("chahiye nahi", "dont deliver", "online nahi", "cash nahi
 // dunga").
-var negatableCats = setOf(catWantIt, catDontWant, catPayOnline, catCashLater)
+var negatableCats = setOf(catWantIt, catDontWant, catPayOnline, catCashLater, catRefuseEvent)
 
 var catScore = map[string]float64{
 	catAbuse: 0.95, catDiscount: 0.9, catNotOrdered: 0.9, catDontWant: 0.85, catWantIt: 0.7,
@@ -144,23 +146,54 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	// --- lexicon intents (scan) and negators --------------------------------
 	ms := lx.scan(toks, intentPassCats)
 	neg := lx.freeNegators(toks, ms)
+	for i := range toks {
+		if numberAbbrev(toks, i) {
+			neg[i] = 0 // "No 8", "door no 14": a number, not a negator
+		}
+	}
 
 	// --- temporal ---------------------------------------------------------
 	tm := lx.extractTemporal(toks, neg, &res.Reasons)
 	tm.spellingFixed = lx.temporalNeedsSpellingFix(tm, rawToks, origin, fixed)
 	res.Date, res.Slot = tm.date, tm.slot
+	if len(tm.slotValues) > 1 {
+		res.SlotMentions = tm.slotValues
+	}
 
 	// --- lexicon intents --------------------------------------------------
 	var yes, no, stopHit, injection bool
 	stopCover := make([]bool, len(toks))
 	otherCover := make([]bool, len(toks))
+	// positiveWant: an un-negated, unambiguous "I want it" (want_it lexicon).
+	positiveWant := false
+	var refuseEvents []match
+	mistakeSent := map[int]bool{}
+	changeMind := -1 // token index of the last change-of-mind marker
+	for _, m := range ms {
+		switch m.cat {
+		case catMistake:
+			mistakeSent[toks[m.start].Sent] = true
+			res.Reasons = append(res.Reasons, fmt.Sprintf("mistake marker %q", joinTokens(toks, m.start, m.end)))
+		case catChangeMind:
+			changeMind = m.start
+		}
+	}
+	superseded := supersededStances(ms, changeMind)
 	for _, m := range ms {
 		raw := joinTokens(toks, m.start, m.end)
+		if superseded[m.start] {
+			res.Reasons = append(res.Reasons, fmt.Sprintf("%q superseded by a later change of mind", raw))
+			continue
+		}
 		switch m.cat {
 		case catYes:
 			yes = true
 			res.Reasons = append(res.Reasons, fmt.Sprintf("yes: %q", raw))
 		case catNo:
+			if m.end-m.start == 1 && numberAbbrev(toks, m.start) {
+				res.Reasons = append(res.Reasons, fmt.Sprintf("%q before a number is \"number\", not no", raw))
+				break
+			}
 			no = true
 			res.Reasons = append(res.Reasons, fmt.Sprintf("no: %q", raw))
 		case catStop:
@@ -171,8 +204,10 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		case catInjection:
 			injection = true
 			res.Reasons = append(res.Reasons, fmt.Sprintf("prompt injection phrase %q", raw))
-		case catNeutral, catApology, catAddressFiller:
+		case catNeutral, catApology, catAddressFiller, catMistake, catChangeMind:
 			// consumed on purpose
+		case catRefuseEvent:
+			refuseEvents = append(refuseEvents, m) // decided once every want/date signal is known
 		default:
 			in, ok := catToIntent[m.cat]
 			if !ok {
@@ -204,6 +239,9 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 					continue
 				}
 			}
+			if m.cat == catWantIt {
+				positiveWant = true
+			}
 			ev.add(in, catScore[m.cat], fmt.Sprintf("%q (%s)", raw, m.lang))
 		}
 		if m.cat == catAbuse {
@@ -228,7 +266,14 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		ev.add(IntentDiscountDemand, 0.9, "percent sign")
 	}
 
+	lx.refusalEvents(toks, neg, refuseEvents, mistakeSent, positiveWant, tm.date != nil || tm.slot != nil, ev, &res.Reasons)
+
 	// --- STOP: exact / near-exact only -----------------------------------
+	if stopHit && lx.stopNamesInsult(toks, ms) {
+		// "stop calling me idiot": the complaint is the insult, not an opt-out
+		stopHit = false
+		res.Reasons = append(res.Reasons, "stop phrase followed by an insult it names (\"calling me X\"): abuse, not opt-out")
+	}
 	if stopHit {
 		exact := true
 		for i := range toks {
@@ -289,6 +334,24 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		res.Address = &AddressExpr{Pincode: p, PincodeValidFormat: ValidFormat(p)}
 	}
 
+	// --- opt-out by structure (stop verb + message noun) -------------------
+	if !res.Flags.Stop {
+		if hit, why := lx.optOutPhrase(toks); hit {
+			_, abusive := ev.score[IntentAbuse]
+			transact := res.Date != nil || res.Slot != nil ||
+				(res.Address != nil && (res.Address.Line1 != "" || res.Address.Pincode != ""))
+			switch {
+			case abusive:
+				res.Reasons = append(res.Reasons, fmt.Sprintf("opt-out phrase %s with an insult: abuse wins", why))
+			case transact:
+				ev.add(IntentStop, 0.4, fmt.Sprintf("opt-out phrase %s next to a date/slot/address (not exact)", why))
+			default:
+				ev.add(IntentStop, 1, fmt.Sprintf("opt-out phrase %s", why))
+				res.Flags.Stop = true
+			}
+		}
+	}
+
 	// --- reschedule -------------------------------------------------------
 	if res.Date != nil || res.Slot != nil {
 		ev.add(IntentReschedule, 0.85, "date/slot mentioned")
@@ -308,6 +371,20 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	case no:
 		res.YesNo = No
 		ev.add(IntentConfirmNo, 0.6, "no word")
+	}
+
+	// --- short confirmation ----------------------------------------------
+	// After a confirm-back, a short message with a yes word and nothing else
+	// ("ha sahi h", "yep that's right", "சரி பண்ணுங்க") is a yes: never
+	// address text, never a new pincode.
+	if ctx.Expected == ExpectConfirm && yes && !no && len(rawToks) <= shortConfirmMaxTokens && !hasDigit &&
+		res.Date == nil && res.Slot == nil && tm.negatedDates+tm.negatedSlots == 0 && !anyNeg(neg) {
+		if _, ok := ev.score[IntentUpdateAddress]; ok || res.Address != nil {
+			delete(ev.score, IntentUpdateAddress)
+			delete(ev.score, IntentProvidePincode)
+			res.Address, res.PincodeCandidates = nil, nil
+			res.Reasons = append(res.Reasons, "short confirmation: yes, not address text")
+		}
 	}
 
 	// --- context nudges ---------------------------------------------------
@@ -403,6 +480,9 @@ func (lx *lexicon) confidence(res *Result, ev *evidence, ctx Context, tm tempora
 		if a.Line1 == "" {
 			return false, "line1 missing"
 		}
+		if !lx.plausibleLine1(a.Line1) {
+			return false, "line1 does not look like an address (negator, yes/no word, or no number/address word)"
+		}
 		if a.Pincode == "" {
 			return false, "pincode missing"
 		}
@@ -429,6 +509,158 @@ func (lx *lexicon) confidence(res *Result, ev *evidence, ctx Context, tm tempora
 		return false, "nothing recognised"
 	}
 	return true, "intent complete"
+}
+
+// stanceCats are the deliver-or-return stances a change of mind can flip.
+var stanceCats = setOf(catWantIt, catDontWant, catNotOrdered, catRefuseEvent)
+
+// wantStance reports which side of deliver-or-return a stance match is on.
+func wantStance(cat string) bool { return cat == catWantIt }
+
+// supersededStances: "Deliver it... actually no, I changed my mind. Send it
+// back": when a change-of-mind marker separates a stance from the opposite
+// stance after it, the earlier one is dropped (by match start index).
+func supersededStances(ms []match, marker int) map[int]bool {
+	out := map[int]bool{}
+	if marker < 0 {
+		return out
+	}
+	after := map[bool]bool{}
+	for _, m := range ms {
+		if stanceCats[m.cat] && m.start > marker {
+			after[wantStance(m.cat)] = true
+		}
+	}
+	for _, m := range ms {
+		if stanceCats[m.cat] && m.end <= marker && after[!wantStance(m.cat)] {
+			out[m.start] = true
+		}
+	}
+	return out
+}
+
+// shortConfirmMaxTokens bounds the "short confirmation" rule.
+const shortConfirmMaxTokens = 6
+
+func anyNeg(neg []uint8) bool {
+	for _, f := range neg {
+		if f != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// pastNegators negate a refusal event even though they are not general
+// negators ("didn't refuse", "hadn't rejected").
+var pastNegators = setOf("didnt", "hadnt", "wasnt", "havent", "hasnt", "never", "not")
+
+// refusalEvents decides whether "refused" / "mana kar diya" / "மறுத்துட்டாங்க"
+// is a refusal intent. It is not when:
+//   - a mistake marker is in the same sentence ("refused it by mistake",
+//     "galti se refuse ho gaya", "தப்பா refuse பண்ணிட்டாங்க"), or anywhere in
+//     the message together with an explicit "I want it";
+//   - it is negated ("I didn't refuse", "maine refuse nahi kiya");
+//   - the message also says "I want it" and names a day or slot: the refusal
+//     is the past event, the request is the re-delivery.
+//
+// Otherwise it is refuse_dont_want, and a co-present "I want it" leaves the
+// parse non-confident (conflict) so the engine asks want-or-return.
+func (lx *lexicon) refusalEvents(toks []Token, neg []uint8, evs []match, mistakeSent map[int]bool,
+	positiveWant, hasDateSlot bool, ev *evidence, reasons *[]string) {
+	for _, m := range evs {
+		raw := joinTokens(toks, m.start, m.end)
+		negated, _ := lx.intentNegation(toks, neg, m.start, m.end)
+		for b := 1; b <= 2 && !negated; b++ {
+			if j := m.start - b; j >= 0 && toks[j].Clause == toks[m.start].Clause && pastNegators[toks[j].Norm] {
+				negated = true
+			}
+		}
+		switch {
+		case mistakeSent[toks[m.start].Sent] || (len(mistakeSent) > 0 && positiveWant):
+			*reasons = append(*reasons, fmt.Sprintf("refusal %q described as a mistake: not a refusal", raw))
+		case negated:
+			*reasons = append(*reasons, fmt.Sprintf("refusal %q is negated, ignored", raw))
+		case positiveWant && hasDateSlot:
+			*reasons = append(*reasons, fmt.Sprintf("refusal %q is the past event: the message wants it and names a day/slot", raw))
+		default:
+			ev.add(IntentRefuseDontWant, catScore[catDontWant], fmt.Sprintf("refusal event %q (%s)", raw, m.lang))
+		}
+	}
+}
+
+// stopNamesInsult: a stop phrase ending in "calling me"/"call us" directly
+// followed by an insult names the insult ("stop calling me idiot").
+func (lx *lexicon) stopNamesInsult(toks []Token, ms []match) bool {
+	for _, m := range ms {
+		if m.cat != catStop || m.end-m.start < 2 || m.end >= len(toks) {
+			continue
+		}
+		last, prev := toks[m.end-1].Norm, toks[m.end-2].Norm
+		if (last != "me" && last != "us") || !strings.HasPrefix(prev, "call") {
+			continue
+		}
+		for _, a := range ms {
+			if a.cat == catAbuse && a.start == m.end && toks[a.start].Clause == toks[m.end-1].Clause {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// stopNounBefore: words that make "stop" a noun ("bus stop", "the stop").
+var stopNounBefore = setOf("bus", "auto", "metro", "tram", "taxi", "train", "the", "a", "an", "this", "that",
+	"last", "next", "first", "ka", "ke", "ki", "के", "का", "की", "near", "opp", "opposite", "nr", "பஸ்", "बस")
+
+// optOutPhrase finds an opt-out said in a sentence of its own words:
+//   - a stop-type verb ("stop", "band karo", "बंद करें", "நிறுத்துங்க") with a
+//     message noun ("msgs", "texting", "मैसेज", "संदेश", "மெசேஜ்") anywhere
+//     in the same sentence, in either order;
+//   - a negative imperative of a send/contact verb ("don't text me",
+//     "mat bhejo", "मत भेजिए", "அனுப்பாதீங்க", "podatheenga") that contains
+//     a message noun or has one within three words.
+//
+// "stop" right after a vehicle/determiner ("bus stop") is a noun.
+func (lx *lexicon) optOutPhrase(toks []Token) (bool, string) {
+	ms := lx.scan(toks, optOutCats)
+	if len(ms) == 0 {
+		return false, ""
+	}
+	nounSent := map[int]bool{}
+	var nouns []int
+	for _, m := range ms {
+		if m.cat == catOptNoun {
+			nounSent[toks[m.start].Sent] = true
+			nouns = append(nouns, m.start, m.end-1)
+		}
+	}
+	near := func(m match) bool {
+		for _, k := range nouns {
+			if toks[k].Sent == toks[m.start].Sent && k >= m.start-3 && k <= m.end+2 {
+				return true
+			}
+		}
+		return false
+	}
+	for _, m := range ms {
+		raw := strconv.Quote(joinTokens(toks, m.start, m.end))
+		switch m.cat {
+		case catOptStop:
+			if m.end-m.start == 1 && m.start > 0 && toks[m.start-1].Sent == toks[m.start].Sent &&
+				stopNounBefore[toks[m.start-1].Norm] {
+				continue
+			}
+			if nounSent[toks[m.start].Sent] {
+				return true, raw + " with a message noun"
+			}
+		case catOptNeg:
+			if len(lx.scan(toks[m.start:m.end], setOf(catOptNoun))) > 0 || near(m) {
+				return true, raw
+			}
+		}
+	}
+	return false, ""
 }
 
 func rank(score map[IntentName]float64) []Intent {

@@ -105,14 +105,21 @@ func (t *turn) onConfirming(in nlu.Result) {
 	case (top == nlu.IntentRefuseNotOrdered || top == nlu.IntentRefuseDontWant) && p.Action != ActionRTO:
 		t.slots.clearProposal()
 		t.proposeRTO(in)
-	case top == nlu.IntentWantIt && p.Action == ActionRTO:
+	case p.Action == ActionRTO && (top == nlu.IntentWantIt || in.Has(nlu.IntentWantIt)):
 		// "DELIVER" after the return read-back: back to the date/slot flow.
+		// Any un-negated "I want it" in the same message ("no no, don't
+		// return it, I want it") blocks the RTO write.
 		t.slots.clearProposal()
 		t.event(store.ActorCustomer, "outcome.withdrawn", map[string]any{"action": ActionRTO, "reason": "customer wants delivery"}, "")
 		t.dateFlow(in)
 	case top == nlu.IntentSwitchPrepaid && p.Action != ActionPrepaid:
 		t.slots.clearProposal()
 		t.proposePrepaid()
+	case p.Action == ActionAddressUpdate && t.addressCorrection(in, p):
+		// handled: substituted and read back, or asked for the address again
+	case p.Action == ActionReattempt && t.slotChangeOfMind(&in, p):
+		t.slots.clearProposal()
+		t.dateFlow(in)
 	case t.correction(in, p):
 		t.slots.clearProposal()
 		if p.Action == ActionAddressUpdate || in.Address != nil && (in.Address.Line1 != "" || in.Address.Pincode != "") {
@@ -172,7 +179,8 @@ func (t *turn) correction(in nlu.Result, p Proposal) bool {
 		}
 	case ActionAddressUpdate:
 		if a := in.Address; a != nil {
-			if (a.Pincode != "" && a.Pincode != p.Pincode) || (a.Line1 != "" && !strings.EqualFold(a.Line1, p.Line1)) ||
+			if (a.Pincode != "" && a.Pincode != p.Pincode) ||
+				(a.Line1 != "" && nlu.PlausibleLine1(a.Line1) && !strings.EqualFold(a.Line1, p.Line1)) ||
 				(a.Landmark != "" && !strings.EqualFold(a.Landmark, p.Landmark)) {
 				return true
 			}
@@ -366,11 +374,26 @@ func (t *turn) addressFlow(in nlu.Result) {
 		return
 	}
 	if a := in.Address; a != nil {
+		lineTaken := false
 		if a.Line1 != "" {
-			t.slots.Line1 = a.Line1
+			switch {
+			case !nlu.PlausibleLine1(a.Line1):
+				// "flat is 9D not 9C", "ha correct h": never an address line
+				t.check("line1_plausible", false, "message text is not an address line: ignored")
+			case nlu.Expected(t.conv.Expected) == nlu.ExpectPincode && t.slots.Line1 != "":
+				// only the pincode was asked for (after an invalid one): the
+				// address already collected stands
+				t.check("slot_merge", true, "pincode re-asked: collected line1/landmark kept")
+			default:
+				t.slots.Line1 = a.Line1
+				lineTaken = true
+			}
+		}
+		switch {
+		case a.Landmark != "":
 			t.slots.Landmark = a.Landmark
-		} else if a.Landmark != "" {
-			t.slots.Landmark = a.Landmark
+		case lineTaken && a.Pincode != "":
+			t.slots.Landmark = "" // a complete new address without a landmark
 		}
 		if a.CityMention != "" {
 			t.slots.CityMention = a.CityMention
@@ -397,6 +420,11 @@ func (t *turn) addressFlow(in nlu.Result) {
 		if t.slots.Pincode == "" {
 			t.slots.Pincode = t.ndr.Address.Pincode
 		}
+	}
+	// Defensive: never read back (or write) a line1 that is not an address.
+	if t.slots.Line1 != "" && t.slots.Line1 != t.ndr.Address.Line1 && !nlu.PlausibleLine1(t.slots.Line1) {
+		t.check("line1_plausible", false, "collected line1 is not an address: asking again")
+		t.slots.Line1 = ""
 	}
 	switch {
 	case t.slots.Line1 == "":
@@ -479,6 +507,20 @@ func (t *turn) proposePrepaid() {
 }
 
 func (t *turn) proposeRTO(in nlu.Result) {
+	switch {
+	case in.Has(nlu.IntentWantIt):
+		// "refused by mistake, I want it" / "no deliver": never read back a
+		// return while the same message also says the customer wants it.
+		t.check("rto_guard", false, "refusal and want-it in one message: asking deliver-or-return")
+		t.askWantOrReturn()
+		return
+	case in.Date != nil && in.Slot != nil && *in.Slot != nlu.SlotUnsupported:
+		// a refusal word next to a delivery day and slot ("no need to sign,
+		// come tomorrow evening"): the message is not a clean return request
+		t.check("rto_guard", false, "refusal next to a delivery day and slot: asking deliver-or-return")
+		t.askWantOrReturn()
+		return
+	}
 	if lim := t.brand.EscalateIfCODAbove; lim != nil && t.ndr.CODAmount > int64(*lim) {
 		t.conv.SetFlag(store.FlagHighValue)
 		t.check("high_value", false, fmt.Sprintf("COD %d above brand limit %d: refusal goes to a human", t.ndr.CODAmount, *lim))
@@ -491,6 +533,105 @@ func (t *turn) proposeRTO(in nlu.Result) {
 	}
 	p := Proposal{Action: ActionRTO, Reason: playbookFor(t.conv.ReasonCode).RTOReason(in)}
 	t.propose(p, reply{id: templates.RTOConfirm, chips: chips(t.lang(), "yes", "deliver")})
+}
+
+// askWantOrReturn asks "would you still like it, or should we return it?"
+// (a clarification: the second one in a row hands off).
+func (t *turn) askWantOrReturn() {
+	t.slots.clearProposal()
+	t.conv.Clarifications++
+	if t.conv.Clarifications >= maxClarifications {
+		t.handoff("low_confidence", templates.HandoffHuman)
+		return
+	}
+	t.say(reply{id: templates.WantOrReturn, chips: chips(t.lang(), "deliver", "return")})
+	t.collect(nlu.ExpectWantOrReturn, DecisionAsk)
+}
+
+// addressCorrection handles a correction of a read-back address that is
+// not a whole new address: "No, flat is 9D not 9C", "गली 2 नहीं, गली 3 है",
+// "41 இல்ல, 47". The edit is applied as a substitution on the pending
+// line1 / landmark / pincode and read back again; a correction-shaped
+// message that cannot be applied, or a non-address line1, asks for the
+// full address again. It returns false when the message is something else
+// (a yes, a complete new address, another intent).
+func (t *turn) addressCorrection(in nlu.Result, p Proposal) bool {
+	if in.YesNo == nlu.Yes && in.Top() == nlu.IntentConfirmYes {
+		return false
+	}
+	c, applied, shaped := nlu.ApplyCorrection(in.Text, []string{p.Line1, p.Landmark, p.Pincode})
+	if applied {
+		t.event(store.ActorCustomer, "address.corrected", map[string]any{"field": []string{"line1", "landmark", "pincode"}[c.Field]}, "")
+		t.check("address_correction", true, "substitution applied to the pending "+[]string{"line1", "landmark", "pincode"}[c.Field])
+		t.slots.clearProposal()
+		t.slots.Line1, t.slots.Landmark, t.slots.Pincode = p.Line1, p.Landmark, p.Pincode
+		switch c.Field {
+		case 0:
+			t.slots.Line1 = c.Updated
+		case 1:
+			t.slots.Landmark = c.Updated
+		case 2:
+			t.slots.Pincode, t.slots.PincodeOK = "", ""
+			pin := strings.Join(strings.Fields(c.Updated), "")
+			if !nlu.ValidFormat(pin) {
+				t.check("pincode_format", false, pin)
+				t.say(reply{id: templates.PincodeInvalidFormat, vars: templates.Vars{Pincode: pin}, echoes: true})
+				t.collect(nlu.ExpectPincode, DecisionAsk)
+				return true
+			}
+			t.slots.Pincode = pin
+		}
+		t.addressFlow(nlu.Result{})
+		return true
+	}
+	a := in.Address
+	newFull := a != nil && a.Line1 != "" && a.Pincode != "" && nlu.PlausibleLine1(a.Line1)
+	if shaped && !newFull {
+		t.check("address_correction", false, "correction could not be matched to the pending address: asking for the full address")
+		t.reaskAddress()
+		return true
+	}
+	if a != nil && a.Line1 != "" && in.YesNo != nlu.Yes && !strings.EqualFold(a.Line1, p.Line1) && !nlu.PlausibleLine1(a.Line1) {
+		t.check("line1_plausible", false, "correction text is not an address: asking for the full address")
+		t.reaskAddress()
+		return true
+	}
+	return false
+}
+
+// reaskAddress drops the pending address read-back and asks for the whole
+// address again (never confirms a guess).
+func (t *turn) reaskAddress() {
+	t.slots.clearProposal()
+	t.slots.clearAddress()
+	t.say(reply{id: templates.AskAddress})
+	t.collect(nlu.ExpectAddress, DecisionAsk)
+}
+
+// slotChangeOfMind reads "No, make it evening, I have a meeting in the
+// morning" against a pending re-attempt: the message names the proposed
+// slot and exactly one other, and does not say yes, so the other one is the
+// change. The date stays as proposed unless the message names one.
+func (t *turn) slotChangeOfMind(in *nlu.Result, p Proposal) bool {
+	if len(in.SlotMentions) < 2 || in.YesNo == nlu.Yes {
+		return false
+	}
+	var others []string
+	hasCurrent := false
+	for _, s := range in.SlotMentions {
+		if s == p.Slot {
+			hasCurrent = true
+		} else {
+			others = append(others, s)
+		}
+	}
+	if !hasCurrent || len(others) != 1 {
+		return false
+	}
+	s := others[0]
+	in.Slot = &s
+	t.check("change_of_mind", true, fmt.Sprintf("slots %v named against proposed %s: %s", in.SlotMentions, p.Slot, s))
+	return true
 }
 
 // propose stores a proposal with its confirm hash and reads it back.
