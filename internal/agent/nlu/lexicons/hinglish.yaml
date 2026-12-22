@@ -82,7 +82,9 @@ phrases:
   change_mind: ["mann badal gaya", "man badal gaya", "mood badal gaya", "irada badal gaya", "soch ke dekha",
                 "socha toh", "ruko ruko"]
   mistake: ["galti se", galti, "galati se", galati, "bhool se", "bhul se", "bina puche", "bina pooche",
-            "anjaane mein", "anjane me", "galti ho gayi", "galti hui"]
+            "anjaane mein", "anjane me", "galti ho gayi", "galti hui",
+            # the person who refused did not know about the order
+            "pata nahi tha", "maloom nahi tha", "malum nahi tha", "bina bataye"]
   dont_want: ["nahi chahiye", "nhi chahiye", "nahin chahiye", "nai chahiye", "nahi chaiye",
               "ab nahi chahiye", "wapas le jao", "wapas le jaiye", "wapas bhej do", "wapas kar do",
               "vapas le jao", "vapas bhej do", "return karo", "return kar do", "cancel karo",

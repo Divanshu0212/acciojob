@@ -96,9 +96,12 @@ phrases:
   not_ordered: ["order pannala", "order panna illa", "naan order pannala", "order pannalai",
                 "order podala", "naan order podala"]
   refuse_event: ["refuse pannitaanga", "refuse panniten", "refuse pannitom", "vendamnu sonnaanga",
-                 "vendamnu sonnen", maruthutaanga, maruthuten, "return pannitaanga"]
+                 "vendamnu sonnen", "vendam nu sollitaanga", "vendam nu sonnaanga", "venaam nu sollitaanga", "venaam nu sonnaanga",
+                 "vendamnu sollitaanga", "venaamnu sollitaanga", maruthutaanga, maruthuten, "return pannitaanga"]
   change_mind: ["manasu maaridichu", "manasu maariduchu", "manasu maaritu", "yosichu paatha"]
-  mistake: [thappa, thappaa, theriyama, theriyaama, theriyamal, kekkama, ketkama]
+  mistake: [thappa, thappaa, theriyama, theriyaama, theriyamal, kekkama, ketkama,
+            # the person who refused did not know about the order
+            theriyadhu, theriyathu, theriyaadhu, theriyala, theriyalai]
   dont_want: ["yaarukkum vendam", "inga yaarukkum vendam", "yaarum vaanga maatanga", "yaarum vaanga maattaanga",
               "veedu maaritanga", "veedu maathitanga", "kaali pannitanga", vendam, venda, "enakku vendam", "thiruppi anuppunga", "thirupi anupunga",
               "return pannunga", "cancel pannunga", "ini vendam", "thevai illa"]

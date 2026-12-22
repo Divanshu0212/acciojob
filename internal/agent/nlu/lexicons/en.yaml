@@ -162,7 +162,10 @@ phrases:
             "no need to message", "no need to text", "no need for a call", "no need of call", "not available", "was not available",
             "couldnt pick", "could not pick", "did not pick", "didnt pick", "not reachable",
             "no money", "dont have money", "not now", "out of station", "was travelling",
-            "was traveling", "no network"]
+            "was traveling", "no network",
+            # the customer comes back, the order does not
+            "return home", "return from work", "return from office", "return from the office", "return from college",
+            "return from school", "return from my office", "return from my work", "return from town", "return from duty"]
   # Opt-out building blocks (rules.go optOut): a stop-type verb anywhere in a
   # sentence with a message noun, or a self-contained negative imperative.
   optout_stop: [stop, stopp, quit, cease, "no more", "enough of", "enough with"]
