@@ -1,0 +1,198 @@
+# Runbook
+
+For engineers running, deploying and operating ndr-rescue. Architecture: [architecture.md](architecture.md).
+
+## 1. Local development
+
+Requirements: Go 1.27+, Docker with Compose v2, GNU make, Node 22 (only to rebuild the SPA).
+
+```bash
+make dev          # creates .env from .env.example, starts Postgres (compose), runs the server on :8080
+curl localhost:8080/healthz      # {"status":"ok"}
+curl localhost:8080/readyz       # checks the database
+open http://localhost:8080/ops   # console; users from OPS_USERS
+```
+
+| Target | Does |
+|---|---|
+| `make dev` | Postgres in Docker, server on the host with `.env` |
+| `make up` / `make down` / `make logs` | Full stack (api + postgres) in Docker; `down` keeps the volume |
+| `make test` | `go test -race ./...` (database tests start Postgres via testcontainers; Docker must run) |
+| `make test-short` | Same without database tests |
+| `make vet` / `make lint` / `make vuln` | `go vet`, golangci-lint, govulncheck |
+| `make web` | Builds the SPA into `web/dist` (embedded by the next `go build`) |
+| `make build` | Static binary in `bin/server` |
+| `make eval` | `go run ./cmd/eval` (see §5) |
+| `make probe` | Re-runs the sandbox probes, writes redacted fixtures |
+
+Frontend only, no backend: `cd web && npm install && npm run dev:mock` (see [web/README.md](../web/README.md)). Against the Go server: `npm run dev` (Vite proxies `/api`).
+
+Migrations are embedded and applied on every start. Add a new `internal/db/migrations/NNNN_name.sql`; never edit a merged one.
+
+## 2. Environment variables
+
+Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses to start on an invalid value and logs non-fatal warnings (e.g. rules-only mode).
+
+| Variable | Default | Required | Purpose |
+|---|---|---|---|
+| `DATABASE_URL` | none | **yes** | pgx DSN (compose overrides it to the `postgres` service) |
+| `APP_SECRET` | none | **yes**, ≥ 32 chars | Session cookies, chat-link tokens, TMS key encryption, phone hashes (see §10) |
+| `HTTP_ADDR` | `:8080` | | Listen address |
+| `PUBLIC_BASE_URL` | empty | for webhooks | External URL: chat links and webhook registration |
+| `LOG_LEVEL` | `info` | | debug, info, warn, error |
+| `EVAL_HOOKS` | `false` | **true on the graded deploy** | Enables `/api/eval/*` (404 otherwise) |
+| `TURN_DEADLINE` | `25s` | | Budget of one synchronous turn (1s–5m) |
+| `TMS_BASE_URL` | sandbox URL | | TMS base |
+| `TMS_API_KEY` | empty | for ingestion | Own tenant for polling/webhook; eval hooks bring their own key |
+| `TMS_RPM` | `24` | | Token bucket per key (1–30) |
+| `CHAOS` | `off` | | `on` enables the chaos transport at boot (defaults p500 0.1, lost 0.2, p429 0.05 if none saved) |
+| `LLM_MODE` | `fallback` | | `off`, `fallback`, `always` |
+| `LLM_PROVIDER` | empty | | `anthropic`, `gemini`, `groq`; empty = rules-only |
+| `LLM_MODEL` | empty | if provider set | e.g. `claude-haiku-5-5` |
+| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` | empty | for that provider | |
+| `REMINDER_DELAY` / `HANDOFF_DELAY` | `2h` / `4h` | | No-reply timers; handoff must be later than reminder. Demo: `60s` / `120s` |
+| `CONTACT_WINDOW` | `08:00-21:00` | | IST window for outbound contact; brand quiet hours override |
+| `OPS_USERS` | empty | to log in | `user:role:password,...`, role `ops` or `lead` |
+| `MSG_COST_INR` / `RTO_COST_INR` | `0.136` / `175` | | Cost meter inputs |
+| `INGEST_ENABLED` | `false` | | Poll `TMS_API_KEY`'s feed and accept `POST /webhooks/tms` |
+| `INGEST_AUTOSTART` | `false` | | Start conversations automatically (priority order, inside the window) |
+| `INGEST_POLL_INTERVAL` | `2m` | | Poll period (10s–24h) |
+| `INGEST_STARTS_PER_MIN` | `6` | | First-contact budget (1–30) |
+| `WEBHOOK_SECRET` | empty | | ≥ 16 chars; then required on the webhook |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `ndr` | compose | Postgres container |
+| `DOMAIN` | `localhost` | prod profile | Hostname Caddy gets a certificate for |
+
+For the **graded deployment**: `EVAL_HOOKS=true`, `INGEST_ENABLED=false`, `CHAOS=off`, short timers (`REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`) so a no-reply case shows reminder then handoff via the `tick` hook, and a paid LLM or `LLM_MODE=off`.
+
+## 3. Deploy: always-free VM (primary)
+
+Oracle Cloud Always Free (ARM) or GCP e2-micro. Open ports 80 and 443.
+
+```bash
+# on the VM
+sudo apt-get install -y docker.io docker-compose-v2 git   # or the distro equivalent
+git clone <repo> ndr-rescue && cd ndr-rescue
+cp .env.example .env
+# edit .env: APP_SECRET (openssl rand -hex 32), POSTGRES_PASSWORD, OPS_USERS passwords,
+# DOMAIN (e.g. ndr-demo.duckdns.org or <ip>.sslip.io), PUBLIC_BASE_URL=https://$DOMAIN,
+# EVAL_HOOKS=true, LLM_* as chosen
+docker compose --profile prod up -d --build
+curl https://$DOMAIN/readyz
+```
+
+The image builds natively for the host arch (the Dockerfile builds the SPA, then a static Go binary, then a distroless non-root image with a built-in healthcheck). Caddy terminates HTTPS and proxies to `api:8080` with `flush_interval -1` so SSE streams are not buffered. Postgres and the API bind to `127.0.0.1` only.
+
+Update: `git pull && docker compose --profile prod up -d --build`. Migrations run on start.
+
+## 4. Deploy: Render + Neon (fallback)
+
+1. Neon free project → copy the pooled connection string (`sslmode=require`).
+2. Render → New Web Service → this repo → Docker runtime. Env: `DATABASE_URL`, `APP_SECRET`, `PUBLIC_BASE_URL=https://<service>.onrender.com`, `EVAL_HOOKS=true`, `OPS_USERS`, LLM vars. Health check path `/healthz`.
+3. Render free sleeps after ~15 idle minutes; keep it warm with an UptimeRobot (or GitHub Actions cron) ping to `/healthz` every 10 minutes. The first request after a sleep can take seconds; graders' hooks should not hit a cold instance.
+
+## 5. Sandbox key and the eval
+
+Create a tenant (each gets its own copy of the 2,000 NDRs and its own AWB prefix):
+
+```bash
+curl -s -X POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants \
+  -H 'content-type: application/json' -d '{"name":"ndr-dev"}'
+# → {"tenant_id": "...", "api_key": "...", "ndr_events": 2000}
+```
+
+Put it in `.env` as `TMS_API_KEY` only if you want ingestion. Never commit keys; the server stores keys encrypted and logs only an 8-char fingerprint.
+
+Start one conversation by hand (what the graders do):
+
+```bash
+AWB=$(curl -s -H "Authorization: Bearer $KEY" "$TMS/v1/ndr?status=open&per_page=1" | jq -r '.data[0].awb')
+curl -s -X POST localhost:8080/api/eval/conversations -H 'content-type: application/json' \
+  -d "{\"awb\":\"$AWB\",\"tms_api_key\":\"$KEY\"}"
+curl -s -X POST localhost:8080/api/eval/conversations/<id>/messages -H 'content-type: application/json' \
+  -d '{"text":"kal shaam mein aa jao"}'
+```
+
+Run the harness (needs `data/pilot/sample_conversations.jsonl` locally; it creates fresh tenants and NDRs on the sandbox, then checks real TMS state):
+
+```bash
+go run ./cmd/eval -server http://localhost:8080 -smoke -tenants 2       # 10 stratified cases
+go run ./cmd/eval -server http://localhost:8080                          # dev split (200)
+go run ./cmd/eval -server https://$DOMAIN -split holdout -min-accuracy 0.97   # at most once a day
+```
+
+Reports land in `eval/reports/`. Expect ~4–5 conversations per minute per tenant (30 req/min per key, shared with the server). Rules, flags and scoring: [eval/README.md](../eval/README.md). Turn chaos off before an eval run: the chaos transport also affects eval traffic.
+
+## 6. Kill switch
+
+Console: Settings → global switch (confirm step) or per-brand switches. API (lead only):
+
+```bash
+# log in first: curl -c cookies -H 'content-type: application/json' -d '{"username":"ritu","password":"…"}' $BASE/api/ops/login
+J='content-type: application/json'
+curl -b cookies -H "$J" -X POST $BASE/api/ops/settings/kill-switch -d '{"enabled": false}'                 # all brands off
+curl -b cookies -H "$J" -X POST $BASE/api/ops/settings/kill-switch -d '{"brand":"boAt","enabled": false}'  # one brand
+```
+
+Effect: new NDRs are queued for ops (timeline `kill_switch`), customer turns and due timers route to ops instead of replying, and the gateway blocks any agent message. Ops replies and actions still work. Re-enable with `"enabled": true`. Every switch is in `audit_log`.
+
+## 7. Chaos switch
+
+Resilience page → Chaos panel (lead only), or `POST /api/ops/settings/chaos` with `{"enabled": true, "p500": 0.1, "p_lost_response": 0.3, "p429": 0.05, "latency_ms": 300}` (probabilities sum ≤ 1, latency ≤ 10,000 ms). It sits in front of the **real** TMS client, so lost responses really commit on the sandbox and then vanish: watch "duplicate writes prevented", reconciliations and retries climb while the TMS timeline keeps exactly one event. Settings persist in `app_settings` across restarts. Switch it off after the demo.
+
+## 8. Approving writes (shadow mode)
+
+Brands page → set autonomy to `approve_writes` (or `draft_only`). The agent still chats and confirms, then parks the write as `AWAITING_APPROVAL` (flag `awaiting_approval`, customer told "confirming"). Workbench → Outcome & Writes → **Approve** sends it through the ledger (`POST /api/ops/conversations/{id}/approve`). In `draft_only` agent replies are stored as drafts and not sent.
+
+## 9. PENDING_RECONCILE writes
+
+Normally nothing to do: the `reconcile` periodic job runs every 30 s, picks open writes (`PENDING`, `SENT`, `AMBIGUOUS`, `PENDING_RECONCILE`) untouched for 30 s and not under a send lease, reads back first, resends with the same key only if absent, and the engine messages the customer when it settles. After 24 h a write gets one last read-back and becomes `FAILED` (handed to ops).
+
+Inspect:
+
+```sql
+SELECT id, action, status, attempts, last_error, updated_at, claimed_until
+FROM tms_writes WHERE status IN ('PENDING','SENT','AMBIGUOUS','PENDING_RECONCILE') ORDER BY updated_at;
+```
+
+If rows are not moving: check the breaker on the Resilience page (open breaker = TMS down; it retries every 30 s), the `reconcile` jobs in `river_job`, and logs for `resolve key` errors (a tenant key that cannot be decrypted, see §10). Restarting the server is safe: leases expire and the job runs on start. Do not edit ledger rows by hand; to finish a write manually, take over the conversation and use a quick action (it goes through the ledger and its guards). A manual "reconcile now" endpoint is **next** (not built).
+
+## 10. Rotating APP_SECRET
+
+`APP_SECRET` keys four things: ops session cookies, customer chat-link tokens, TMS key encryption in `tenants`, and phone hashes in `suppression_list`. After a rotation:
+
+- everyone logs in again; old chat links stop working (new ones appear in the console);
+- **encrypted tenant keys become unreadable**: pending writes for those tenants cannot reconcile and eval conversations started before the rotation cannot continue. Settle or fail open writes first. Reusing an old key after rotation is refused (its stored ciphertext no longer opens), so re-create tenants: use fresh sandbox keys (`POST /v1/sandbox/tenants`), or remove the old `tenants` row and the data that references it;
+- **phone-wide opt-outs stop matching** new hashes; AWB-level opt-outs still hold. Re-hashing existing suppression rows is **next** (not built), so rotate only when necessary and before go-live.
+
+Procedure: drain (kill switch on, wait for open writes to settle), set the new secret, restart, re-create tenants (new keys; update `TMS_API_KEY` if ingestion is on), kill switch off.
+
+## 11. Backups
+
+Compose stores Postgres in the `pgdata` volume. Daily dump (cron on the VM):
+
+```bash
+docker compose exec -T postgres pg_dump -U ndr -Fc ndr > backups/ndr-$(date +%F).dump
+```
+
+Restore into an empty database: `docker compose exec -T postgres pg_restore -U ndr -d ndr --clean < backups/ndr-YYYY-MM-DD.dump`. Copy dumps off the VM; they contain customer data (raw messages, phones), so store them encrypted. Neon has point-in-time restore on its own. An automated off-site backup job is **next**.
+
+## 12. Reading the Resilience page
+
+| Panel | Meaning | Act when |
+|---|---|---|
+| Token gauge per key | Tokens left in the 24/min bucket; lane depths P0 (live turn), P1 (writes/reconcile), P2 (polling) | P0 waiting > 0 for long: polling is too aggressive; raise `INGEST_POLL_INTERVAL` |
+| Paused until | A 429 `Retry-After` paused the key | Repeated: another client shares the key |
+| Breaker | `open` after 5 consecutive transient failures, half-open after 30 s | Open: TMS down; customers get "confirming", reconcile catches up |
+| Calls by status / retries | Every TMS call (`tms_calls`) | 5xx spike without chaos: tell the TMS team |
+| Writes | succeeded, reconciled, pending, rejected, **duplicates prevented** | Pending growing: see §9 |
+| Recent calls | Last calls with lane, attempt, latency | |
+
+## 13. Troubleshooting
+
+- **429 storms**: the limiter runs at 80% of the quota, so 429s mean the key is shared (eval harness, a second server, manual curl). The harness keeps itself to `-tms-rpm 12`; use more tenants (`-tenants`) instead of more speed. The bucket pauses on `Retry-After` by itself.
+- **Breaker open**: the TMS returned 5 transient failures in a row (or chaos is on). Check `/api/ops/settings` for chaos, then the sandbox. Validation errors (4xx) never trip it.
+- **SSE not updating behind a proxy**: the proxy is buffering. Caddy needs `flush_interval -1` (in the repo's Caddyfile); nginx needs `proxy_buffering off` (the server also sends `X-Accel-Buffering: no`); keep idle timeouts above the 15 s heartbeat. The server sets no write timeout for this reason.
+- **Eval hook returns 404**: `EVAL_HOOKS` is not `true`.
+- **Console login fails**: `OPS_USERS` empty or malformed (startup log names the entry, never the password). Cookies are `Secure` behind HTTPS (`X-Forwarded-Proto`).
+- **Replies in English for a Tamil customer**: the customer has not written yet and the NDR language is null; replies follow the customer's script once they write.
+- **No reminder fired**: outside the contact window it moves to the next window start; `POST /api/ops/tick` (console: "Fire due reminders now") fires what is due.
