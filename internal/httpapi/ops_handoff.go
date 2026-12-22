@@ -20,8 +20,10 @@ import (
 )
 
 // The handoff card: three lines on why the conversation is on the desk and a
-// reply to start from. It is built from the record; with an LLM configured
-// and a customer who has written something, the model's summary replaces it.
+// reply to start from. It is built from the record. With an LLM configured,
+// the model retells why and what the customer said while something is open;
+// what is open always comes from the record, because a model that is told to
+// name a blocker invents one.
 
 func needsHandoffCard(s store.ConvSummaryRow) bool {
 	return s.View == store.ViewNeedsHuman || s.Owner == store.OwnerHuman
@@ -62,9 +64,13 @@ func (m *OpsModule) handoff(ctx context.Context, s store.ConvSummaryRow) (*Hando
 	if err != nil {
 		return nil, err
 	}
-	h := recordHandoff(s, v, m.Clock.Now())
-	if m.LLM.Mode != engine.LLMModeOff && v.Conversation.FirstReplyAt != nil {
-		if l := m.llmHandoff(ctx, s.ID); l != nil {
+	var slots engine.Slots
+	if len(s.Slots) > 0 {
+		_ = json.Unmarshal(s.Slots, &slots)
+	}
+	h := recordHandoff(s, v, slots, m.Clock.Now())
+	if m.LLM.Mode != engine.LLMModeOff && v.Conversation.FirstReplyAt != nil && !settled(v, slots) {
+		if l := m.llmHandoff(ctx, s.ID, statusLine(v, slots)); l != nil {
 			h = l
 		}
 	}
@@ -79,7 +85,7 @@ func (m *OpsModule) handoff(ctx context.Context, s store.ConvSummaryRow) (*Hando
 
 // llmHandoff asks the engine for the model-written card; nil when the model
 // did not answer (the engine's own rules summary has no suggested reply).
-func (m *OpsModule) llmHandoff(ctx context.Context, id string) *Handoff {
+func (m *OpsModule) llmHandoff(ctx context.Context, id, status string) *Handoff {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	sum, err := m.Engine.HandoffSummary(ctx, id)
@@ -91,11 +97,12 @@ func (m *OpsModule) llmHandoff(ctx context.Context, id string) *Handoff {
 		return nil
 	}
 	var lines []string
-	for _, l := range []struct{ k, v string }{{"Reason", sum.Reason}, {"Customer said", sum.CustomerSaid}, {"Blocked", sum.Blocked}} {
+	for _, l := range []struct{ k, v string }{{"Reason", sum.Reason}, {"Customer said", sum.CustomerSaid}} {
 		if v := strings.Join(strings.Fields(l.v), " "); v != "" {
 			lines = append(lines, l.k+": "+v)
 		}
 	}
+	lines = append(lines, status)
 	return &Handoff{Summary: strings.Join(lines, "\n"), SuggestedReply: strings.TrimSpace(sum.SuggestedReply), Source: "llm"}
 }
 
@@ -177,16 +184,40 @@ func deskReason(v engine.View) string {
 	return ""
 }
 
-// openPoint is what the conversation is waiting for.
+// settled: the outcome is in the TMS, the customer asked for no change and
+// the agent did not pass the conversation on.
+func settled(v engine.View, slots engine.Slots) bool {
+	return v.Outcome != nil && v.Outcome.Status == engine.OutcomeWritten &&
+		!slots.Amending && slots.Proposal == nil && deskReason(v) == ""
+}
+
+// statusLine is the last line of the card: what is open, and why the agent
+// passed the conversation on.
+func statusLine(v engine.View, slots engine.Slots) string {
+	if d := deskReason(v); d != "" {
+		return "On the desk because " + d + "; " + openPoint(v, slots)
+	}
+	return "Open: " + openPoint(v, slots)
+}
+
+// openPoint is what is in the TMS and what the conversation is waiting for.
 func openPoint(v engine.View, slots engine.Slots) string {
 	if o := v.Outcome; o != nil {
 		switch o.Status {
 		case engine.OutcomeWritten:
-			return "already in the TMS: " + describeAction(o.Action, o.Date, o.Slot)
+			done := "already in the TMS: " + describeAction(o.Action, o.Date, o.Slot)
+			if slots.Amending {
+				return done + ", but the customer wants a change; " + waitingFor(v, slots)
+			}
+			return done
 		case engine.OutcomePendingTMS:
 			return "confirmed, but the TMS has not accepted it yet: " + describeAction(o.Action, o.Date, o.Slot)
 		}
 	}
+	return waitingFor(v, slots)
+}
+
+func waitingFor(v engine.View, slots engine.Slots) string {
 	if p := slots.Proposal; p != nil {
 		if slots.AwaitingApproval {
 			return "the customer said yes to " + describeAction(p.Action, p.Date, p.Slot) + "; it waits for your approval"
@@ -217,7 +248,7 @@ func openPoint(v engine.View, slots engine.Slots) string {
 }
 
 // recordHandoff builds the card from the record alone.
-func recordHandoff(s store.ConvSummaryRow, v engine.View, now time.Time) *Handoff {
+func recordHandoff(s store.ConvSummaryRow, v engine.View, slots engine.Slots, now time.Time) *Handoff {
 	reason := reasonLabels[s.ReasonCode]
 	if reason == "" {
 		reason = strings.ToLower(strings.ReplaceAll(s.ReasonCode, "_", " "))
@@ -233,15 +264,7 @@ func recordHandoff(s store.ConvSummaryRow, v engine.View, now time.Time) *Handof
 			break
 		}
 	}
-	var slots engine.Slots
-	if len(s.Slots) > 0 {
-		_ = json.Unmarshal(s.Slots, &slots)
-	}
-	open := "Open: " + openPoint(v, slots)
-	if d := deskReason(v); d != "" {
-		open = "On the desk because " + d + "; " + openPoint(v, slots)
-	}
-	return &Handoff{Summary: strings.Join([]string{why, said, open}, "\n"), SuggestedReply: suggestReply(s, v, slots, now), Source: "record"}
+	return &Handoff{Summary: strings.Join([]string{why, said, statusLine(v, slots)}, "\n"), SuggestedReply: suggestReply(s, v, slots, now), Source: "record"}
 }
 
 // openQuestion is the reviewed template that asks for what is still open;
@@ -284,7 +307,11 @@ func suggestReply(s store.ConvSummaryRow, v engine.View, slots engine.Slots, now
 		vars.Options = append(vars.Options, o.Date)
 	}
 	id := openQuestion(s, v.Conversation.Expected)
-	switch o := v.Outcome; {
+	o := v.Outcome
+	if slots.Amending { // "Done, it is booked" is no answer to "wrong day"
+		o = nil
+	}
+	switch {
 	case o != nil && o.Status == engine.OutcomeWritten && o.Action == engine.ActionReattempt:
 		id, vars.Date, vars.Slot = templates.ReattemptDone, engine.Proposal{Date: o.Date}.DateTime(), o.Slot
 		if slices.Contains(slots.Written, engine.ActionPrepaid) {

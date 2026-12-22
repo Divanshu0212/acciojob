@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Divanshu0212/acciojob/internal/agent/engine"
 	"github.com/Divanshu0212/acciojob/internal/agent/engine/enginetest"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
 	"github.com/Divanshu0212/acciojob/internal/llm"
@@ -606,9 +608,71 @@ func TestOpsHandoffCard(t *testing.T) {
 	ls = lines(card(ask))
 	assert.Contains(t, ls[2], "asked for a person")
 
+	// Booked, but the customer calls it wrong: not "Done, it is booked".
+	wrong, _ := e.start(tms.ReasonCustomerNotReachable)
+	for _, m := range []string{"tomorrow evening", "yes", "wrong day"} {
+		e.h.Send(wrong, m)
+	}
+	takeover(wrong)
+	h = card(wrong)
+	assert.Contains(t, lines(h)[2], "wants a change")
+	assert.Contains(t, h.Handoff.SuggestedReply, "Which day")
+
 	// Handed back: no card, nothing is waiting for the desk.
 	desk.json("POST", "/api/ops/conversations/"+hi+"/handback", map[string]any{}, nil)
 	assert.Nil(t, card(hi).Handoff)
+}
+
+// inventingLLM writes a handoff card with a blocker that does not exist.
+type inventingLLM struct {
+	engine.NoopFallback
+	asked *atomic.Int32
+}
+
+func (l inventingLLM) Summarize(context.Context, engine.SummaryInput) (engine.Summary, engine.Usage, error) {
+	l.asked.Add(1)
+	return engine.Summary{Reason: "model reason", CustomerSaid: "model quote", Blocked: "invented blocker", SuggestedReply: "model reply"}, engine.Usage{}, nil
+}
+
+// What is open comes from the record, never from the model.
+func TestOpsHandoffCardWithLLM(t *testing.T) {
+	var asked atomic.Int32
+	e := newOpsEnv(t, enginetest.Options{Fallback: inventingLLM{asked: &asked}, LLMMode: engine.LLMModeFallback})
+	e.ops.LLM.Mode = engine.LLMModeFallback
+	desk := e.desk()
+	card := func(id string) httpapi.Handoff {
+		desk.json("POST", "/api/ops/conversations/"+id+"/takeover", map[string]any{}, nil)
+		var h tsHandoff
+		desk.json("GET", "/api/ops/conversations/"+id+"/handoff", nil, &h)
+		require.NotNil(t, h.Handoff)
+		assert.NotContains(t, h.Handoff.Summary, "invented blocker")
+		return httpapi.Handoff{Summary: h.Handoff.Summary, SuggestedReply: h.Handoff.SuggestedReply, Source: h.Handoff.Source}
+	}
+	booked := func() string {
+		id, _ := e.start(tms.ReasonCustomerNotReachable)
+		e.h.Send(id, "tomorrow evening")
+		e.h.Send(id, "yes")
+		return id
+	}
+
+	done := card(booked())
+	assert.Equal(t, "record", done.Source, "nothing is open: the model is not asked")
+	assert.Contains(t, done.Summary, "already in the TMS")
+	assert.Zero(t, asked.Load())
+
+	wrong := booked()
+	e.h.Send(wrong, "wrong day")
+	h := card(wrong)
+	assert.Contains(t, h.Summary, "already in the TMS")
+	assert.Contains(t, h.Summary, "wants a change; delivery day and time still missing")
+
+	open, _ := e.start(tms.ReasonCustomerNotReachable)
+	e.h.Send(open, "tomorrow evening")
+	h = card(open)
+	assert.Equal(t, "llm", h.Source)
+	assert.Contains(t, h.Summary, "model reason")
+	assert.Contains(t, h.Summary, "waiting for the customer's yes")
+	assert.Equal(t, "model reply", h.SuggestedReply)
 }
 
 // ---- human controls -------------------------------------------------------------------
