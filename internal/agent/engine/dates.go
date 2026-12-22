@@ -87,6 +87,23 @@ func (t *turn) takeSlot(slot string) {
 	}
 }
 
+// dateOrSlotKnown: the customer already gave a day or a slot for a delivery
+// that is not booked yet.
+func (t *turn) dateOrSlotKnown() bool {
+	return !contains(t.slots.Written, ActionReattempt) && (t.slots.Date != "" || t.slots.Slot != "")
+}
+
+// resumeDelivery goes back to the delivery day and slot after another topic
+// (a declined return or online payment): what is known stays, only the rest
+// is asked.
+func (t *turn) resumeDelivery() {
+	if contains(t.slots.Written, ActionReattempt) { // the day and slot we hold are booked already
+		t.askDateSlot()
+		return
+	}
+	t.dateFlow(nlu.Result{})
+}
+
 // missingDateSlot asks for the day and slot, or for the one that is missing.
 func (t *turn) missingDateSlot() reply {
 	lang := t.lang()

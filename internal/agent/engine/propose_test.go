@@ -216,6 +216,25 @@ func TestOnlyTheDayIsAsked(t *testing.T) {
 	h.Send(id, "tomorrow")
 	h.Send(id, "yes")
 	assertBooked(t, h, awb, "2026-12-26", "evening")
+
+	// The slot survives a detour through the return question.
+	awb, id = startConv(h, tms.ReasonCustomerNotReachable)
+	h.Send(id, "evening please")
+	h.Send(id, "I don't want it, return it")
+	require.Equal(t, "RTO_CONFIRM", lastTemplate(h.Get(id)))
+	h.Send(id, "no")
+	assert.Equal(t, "ASK_DATE", lastTemplate(h.Get(id)))
+	h.Send(id, "tomorrow")
+	h.Send(id, "yes")
+	assertBooked(t, h, awb, "2026-12-26", "evening")
+
+	// "Nobody came" next to a delivery day: the day is kept.
+	awb, id = startConv(h, tms.ReasonCustomerNotReachable)
+	h.Send(id, "nobody came. send it tomorrow")
+	assert.Equal(t, "ASK_SLOT", lastTemplate(h.Get(id)))
+	h.Send(id, "morning")
+	h.Send(id, "yes")
+	assertBooked(t, h, awb, "2026-12-26", "morning")
 }
 
 // A Sunday named next to a refusal is kept through "deliver or return?".

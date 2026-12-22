@@ -70,8 +70,11 @@ func (t *turn) route(in nlu.Result) {
 		t.addressFlow(in)
 	case top == nlu.IntentGhostDispute || (in.Flags.Ghost && in.Slot == nil && top == nlu.IntentReschedule):
 		// "Nobody came today": the date names the failed attempt, not a
-		// delivery request. Only a full date+slot continues straight on.
-		if in.Date != nil && in.Slot != nil {
+		// delivery request. A full date+slot continues straight on, and so
+		// does "nobody came, send it tomorrow": tomorrow is always a request
+		// (the parser drops "kal" from a past-tense clause), so only the slot
+		// is missing.
+		if in.Date != nil && (in.Slot != nil || in.Date.Offset != nil && *in.Date.Offset == 1) {
 			t.dateFlow(in)
 			return
 		}
@@ -79,8 +82,10 @@ func (t *turn) route(in nlu.Result) {
 		t.say(reply{id: templates.GhostAck, vars: templates.Vars{Options: days}, chips: cs})
 		t.collect(nlu.ExpectDateSlot, DecisionAsk)
 	case top == nlu.IntentCashLater && !hasDate:
-		if t.prepaid() { // already on online payment: no "keep cash ready"
-			t.askDateSlot()
+		if t.prepaid() || t.dateOrSlotKnown() {
+			// already on online payment (no "keep cash ready"), or the day or
+			// slot was given before: ask only for what is missing
+			t.resumeDelivery()
 			return
 		}
 		days, cs := dayChips(t.e.rules, t.now, t.lang(), "")
@@ -171,11 +176,15 @@ func (t *turn) onConfirming(in nlu.Result) {
 			t.say(reply{id: templates.AskAddress})
 			t.collect(nlu.ExpectAddress, DecisionAsk)
 		case ActionPrepaid:
+			if t.dateOrSlotKnown() {
+				t.resumeDelivery()
+				return
+			}
 			days, cs := dayChips(t.e.rules, t.now, t.lang(), "")
 			t.say(reply{id: templates.CashLaterAskSlot, vars: templates.Vars{Options: days}, chips: cs})
 			t.collect(nlu.ExpectDateSlot, DecisionAsk)
 		default: // a "no" to the return read-back: they want it
-			t.askDateSlot()
+			t.resumeDelivery()
 		}
 	case top == nlu.IntentOffTopic:
 		t.redirect(in)
