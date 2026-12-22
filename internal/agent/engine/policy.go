@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/Divanshu0212/acciojob/internal/agent/datewin"
 	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
 	"github.com/Divanshu0212/acciojob/internal/agent/templates"
 	"github.com/Divanshu0212/acciojob/internal/store"
@@ -147,6 +145,9 @@ func (t *turn) onConfirming(in nlu.Result) {
 		t.dateFlow(in)
 	case t.correction(in, p):
 		t.slots.clearProposal()
+		if in.YesNo != nlu.Yes {
+			t.declined = p.Shift
+		}
 		if p.Action == ActionAddressUpdate || in.Address != nil && (in.Address.Line1 != "" || in.Address.Pincode != "") {
 			t.addressFlow(in)
 		} else {
@@ -253,6 +254,7 @@ func (t *turn) afterResolved(in nlu.Result) {
 		t.slots.Amending = true
 		t.event(store.ActorCustomer, "amendment.requested", map[string]any{"action": next, "revision": t.conv.Revision + 1}, "")
 	}
+	t.slots.Shift = nil // what is written is settled; the change starts afresh
 	t.conv.State = store.StateCollecting
 	t.route(in)
 }
@@ -289,115 +291,6 @@ func (t *turn) collect(exp nlu.Expected, decision string) {
 	if t.trace != nil {
 		t.trace.Decision = decision
 	}
-}
-
-func (t *turn) resolveDate(d *nlu.DateExpr) (time.Time, bool) {
-	if d == nil {
-		return time.Time{}, false
-	}
-	if d.Latest {
-		// "the latest you can do": the last valid day of the window. It is
-		// read back in the confirm-back like any other day.
-		valid := t.e.rules.ValidDays(t.now)
-		if len(valid) == 0 {
-			return time.Time{}, false
-		}
-		return valid[len(valid)-1].Date, true
-	}
-	v, err := datewin.Resolve(*d, t.now)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return v, true
-}
-
-func (t *turn) askDateSlot() {
-	days, cs := dayChips(t.e.rules, t.now, t.lang(), "")
-	t.say(reply{id: templates.AskDateSlot, vars: templates.Vars{Options: days}, chips: cs})
-	t.collect(nlu.ExpectDateSlot, DecisionAsk)
-}
-
-// dateFlow collects and validates a re-attempt date + slot, then confirms.
-// It never shifts a date silently: invalid days come back with options.
-func (t *turn) dateFlow(in nlu.Result) {
-	if !t.brand.Allows(ActionReattempt) {
-		t.handoff("action_not_allowed", templates.HandoffHuman)
-		return
-	}
-	lang := t.lang()
-	if in.Date != nil {
-		if d, ok := t.resolveDate(in.Date); ok {
-			t.slots.Date = d.Format("2006-01-02")
-		}
-	}
-	if in.Slot != nil {
-		if *in.Slot == nlu.SlotUnsupported {
-			t.check("slot", false, "unsupported time of day")
-			var d time.Time
-			if t.slots.Date != "" {
-				d = Proposal{Date: t.slots.Date}.DateTime()
-			}
-			t.say(reply{id: templates.SlotUnsupported, vars: templates.Vars{Date: d}, chips: slotChips(lang, datewin.Slots)})
-			t.collect(nlu.ExpectDateSlot, DecisionAsk)
-			return
-		}
-		t.slots.Slot = *in.Slot
-	}
-	if t.slots.Date != "" {
-		d := Proposal{Date: t.slots.Date}.DateTime()
-		if p := datewin.Validate(d, t.slots.Slot, t.now, t.e.rules); p != nil {
-			t.check("date_window", false, fmt.Sprintf("%s %s %s", p.Kind, t.slots.Date, t.slots.Slot))
-			t.dateProblem(p)
-			return
-		}
-		t.check("date_window", true, t.slots.Date)
-	}
-	switch {
-	case t.slots.Date != "" && t.slots.Slot != "":
-		p := Proposal{Action: ActionReattempt, Date: t.slots.Date, Slot: t.slots.Slot}
-		t.propose(p, reply{id: templates.ReattemptConfirm, vars: templates.Vars{Date: p.DateTime(), Slot: p.Slot},
-			chips: chips(lang, "yes")})
-	case t.slots.Date != "":
-		d := Proposal{Date: t.slots.Date}.DateTime()
-		t.say(reply{id: templates.AskSlot, vars: templates.Vars{Date: d}, chips: slotChips(lang, t.e.rules.SlotsAvailable(d, t.now))})
-		t.collect(nlu.ExpectDateSlot, DecisionAsk)
-	case t.slots.Slot != "":
-		days, cs := dayChips(t.e.rules, t.now, lang, t.slots.Slot)
-		t.say(reply{id: templates.AskDate, vars: templates.Vars{Options: days}, chips: cs})
-		t.collect(nlu.ExpectDateSlot, DecisionAsk)
-	default:
-		t.askDateSlot()
-	}
-}
-
-func (t *turn) dateProblem(p *datewin.Problem) {
-	lang := t.lang()
-	opts := optionDays(p.Suggestions)
-	cs := dateChips(opts, lang)
-	switch p.Kind {
-	case datewin.ProblemSunday:
-		t.slots.Date = ""
-		t.say(reply{id: templates.DateSunday, vars: templates.Vars{Options: opts}, chips: cs})
-	case datewin.ProblemSlotPassed:
-		slot := t.slots.Slot
-		t.slots.clearDate()
-		if slot == "" {
-			// today is over: the options are other days
-			t.say(reply{id: templates.AskDate, vars: templates.Vars{Options: opts}, chips: cs})
-		} else {
-			t.say(reply{id: templates.SlotPassed, vars: templates.Vars{Slot: slot, Options: opts}, chips: cs})
-		}
-	default: // before today / beyond the window
-		t.slots.Date = ""
-		valid := t.e.rules.ValidDays(t.now)
-		var maxDay time.Time
-		if len(valid) > 0 {
-			maxDay = valid[len(valid)-1].Date
-		}
-		days := optionDays(valid)
-		t.say(reply{id: templates.DateOutOfWindow, vars: templates.Vars{MaxDay: maxDay, Options: days}, chips: dateChips(days, lang)})
-	}
-	t.collect(nlu.ExpectDateSlot, DecisionAsk)
 }
 
 // addressFlow collects line1 + pincode (+ optional landmark), validates the
@@ -691,6 +584,9 @@ func maskedProposal(p Proposal) map[string]any {
 	switch p.Action {
 	case ActionReattempt:
 		m["date"], m["slot"] = p.Date, p.Slot
+		if s := p.Shift; s != nil { // what the customer asked for first
+			m["requested_date"], m["requested_slot"], m["shift_reason"] = s.RequestedDate, s.RequestedSlot, s.Reason
+		}
 	case ActionAddressUpdate:
 		m["city"], m["pincode"], m["has_landmark"] = p.City, p.Pincode, p.Landmark != ""
 	case ActionRTO:
@@ -756,13 +652,9 @@ func (t *turn) noPromiseThen(in nlu.Result) {
 // needs no repeat. Nothing is proposed or written from them without a
 // confirm-back.
 func (t *turn) retain(in nlu.Result) {
-	if in.Date != nil {
-		if d, ok := t.resolveDate(in.Date); ok && datewin.Validate(d, "", t.now, t.e.rules) == nil {
-			t.slots.Date = d.Format("2006-01-02")
-		}
-	}
+	t.takeDate(in) // an unbookable day too: dateFlow then proposes the alternative
 	if in.Slot != nil && *in.Slot != nlu.SlotUnsupported {
-		t.slots.Slot = *in.Slot
+		t.takeSlot(*in.Slot)
 	}
 	if a := in.Address; a != nil {
 		if a.Line1 != "" && nlu.PlausibleLine1(a.Line1) {
@@ -857,8 +749,7 @@ func (t *turn) pendingReply() (reply, bool) {
 	}
 	switch nlu.Expected(t.conv.Expected) {
 	case nlu.ExpectDateSlot:
-		days, cs := dayChips(t.e.rules, t.now, lang, "")
-		return reply{id: templates.AskDateSlot, vars: templates.Vars{Options: days}, chips: cs}, true
+		return t.missingDateSlot(), true
 	case nlu.ExpectAddress:
 		return reply{id: templates.AskAddress}, true
 	case nlu.ExpectPincode:

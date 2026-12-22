@@ -43,21 +43,28 @@ type turn struct {
 	// disagree is set by maybeLLM when rules and LLM name different
 	// dates/slots: the turn asks with chips instead of acting.
 	disagree *disagreement
+	// declined is the shift behind a proposal this message answered without a
+	// yes. Asking for the same unbookable day or slot again gets the list of
+	// options, not the same offer twice.
+	declined *DateShift
 }
 
 // TraceStep is the Decision Trace for one customer turn (api-contract).
 type TraceStep struct {
-	MessageID  string         `json:"message_id"`
-	At         time.Time      `json:"at"`
-	MaskedText string         `json:"masked_text"`
-	Rules      TraceRules     `json:"rules"`
-	LLM        *TraceLLM      `json:"llm,omitempty"`
-	Validation []TraceCheck   `json:"validation"`
-	Decision   string         `json:"decision"`
-	TemplateID string         `json:"template_id,omitempty"`
-	TMSCalls   []TraceTMSCall `json:"tms_calls"`
-	State      string         `json:"state,omitempty"`
-	Language   string         `json:"language,omitempty"`
+	MessageID  string       `json:"message_id"`
+	At         time.Time    `json:"at"`
+	MaskedText string       `json:"masked_text"`
+	Rules      TraceRules   `json:"rules"`
+	LLM        *TraceLLM    `json:"llm,omitempty"`
+	Validation []TraceCheck `json:"validation"`
+	// DateProposal is set when the day or slot asked for could not be booked
+	// and another one was offered.
+	DateProposal *TraceDateProposal `json:"date_proposal,omitempty"`
+	Decision     string             `json:"decision"`
+	TemplateID   string             `json:"template_id,omitempty"`
+	TMSCalls     []TraceTMSCall     `json:"tms_calls"`
+	State        string             `json:"state,omitempty"`
+	Language     string             `json:"language,omitempty"`
 }
 
 // TraceRules is what the rules NLU found.
@@ -86,6 +93,16 @@ type TraceLLM struct {
 	Mode       string         `json:"mode,omitempty"`    // LLM_MODE at the time
 	Error      string         `json:"error,omitempty"`   // masked; the rules result was used
 	Skipped    string         `json:"skipped,omitempty"` // why no call was made (turn budget)
+}
+
+// TraceDateProposal is the day and slot the customer asked for next to the
+// ones the agent offered. ProposedSlot is empty while the slot is being asked.
+type TraceDateProposal struct {
+	Reason        string `json:"reason"`
+	RequestedDate string `json:"requested_date"`
+	RequestedSlot string `json:"requested_slot,omitempty"`
+	ProposedDate  string `json:"proposed_date"`
+	ProposedSlot  string `json:"proposed_slot,omitempty"`
 }
 
 // TraceCheck is one validator result.
@@ -312,6 +329,9 @@ func mergeVars(base, v templates.Vars) templates.Vars {
 	}
 	if v.Options != nil {
 		base.Options = v.Options
+	}
+	if v.SlotOptions != nil {
+		base.SlotOptions = v.SlotOptions
 	}
 	if v.Line1 != "" {
 		base.Line1 = v.Line1

@@ -868,7 +868,7 @@ Baseline from the desk's last 4 weeks; **holdout cohort** (10% manual) for attri
 | 3 | How graders observe the no-reply reminder | Short `REMINDER_DELAY` on the graded deploy, `GET /api/eval/conversations/{id}` exposes state, console shows "handed to ops" |
 | 4 | Turn latency with LLM + TMS retries vs grader timeout | Rules-first (most turns skip the LLM), 25s deadline, P0 lane, pending-reconcile fallback |
 | 5 | Free LLM tier rate limits / outages | `LLM_MODE=off` still passes the sample distribution; paid Haiku 5.5 on the graded deploy |
-| 6 | Grader runs on a day where "day after tomorrow" is Sunday | Validator offers the nearest valid day with chips; never shift silently; documented |
+| 6 | Grader runs on a day where "day after tomorrow" is Sunday | The one valid alternative is proposed as a confirm-back (reason, exact weekday, date, slot), other days as chips; only a "yes" writes it, never a silent shift; guarded by the weekday suite (`weekday_test.go`) |
 | 7 | Tamil/Hindi template quality | Native-speaker review on Day 4; LLM-generated variants never used for transactional text |
 | 8 | "Not ordered" → instant RTO might be wrong (family member ordered) | The confirm-back includes "reply DELIVER if someone at home ordered it"; then RTO on yes. Matches the kickoff: "If they insist, we mark RTO. Don't fight" |
 | 9 | Free VM signup friction (card verification) | Fallback to Render + Neon + keep-alive on Day 1 evening |

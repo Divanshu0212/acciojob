@@ -208,11 +208,12 @@ func TestDayCountReschedule(t *testing.T) {
 			assert.Equal(t, tms.NextAttempt{Date: c.date, Slot: c.slot}, *sh.NextAttempt, c.text)
 		}
 	}
-	// beyond the window: asked again, never shifted
+	// beyond the window: the last day is proposed, never shifted silently
 	n := h.NewNDR(tms.ReasonFutureDeliveryRequested, "en")
 	id, _ := h.Start(n.AWB)
-	h.Send(id, "five days later, morning")
-	assert.Equal(t, "DATE_OUT_OF_WINDOW", lastTemplate(h.Get(id)))
+	r := h.Send(id, "five days later, morning")
+	assert.Equal(t, "PROPOSE_LAST_DAY", lastTemplate(h.Get(id)))
+	assert.Contains(t, enginetest.Join(r), "25 Dec")
 	assert.Zero(t, h.WriteEvents(n.AWB))
 }
 

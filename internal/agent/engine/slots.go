@@ -51,6 +51,9 @@ type Proposal struct {
 	City     string `json:"city,omitempty"`
 	Pincode  string `json:"pincode,omitempty"`
 	Reason   string `json:"reason,omitempty"` // RTO machine code
+	// Shift is set when Date/Slot are the agent's alternative to what the
+	// customer asked for. It is not part of the ledger payload or its hash.
+	Shift *DateShift `json:"shift,omitempty"`
 }
 
 // Payload is the ledger payload for p.
@@ -82,12 +85,15 @@ func (p Proposal) DateTime() time.Time {
 // Slots is the engine's per-conversation working memory (slots_json).
 type Slots struct {
 	// collected so far
-	Date        string `json:"date,omitempty"`
-	Slot        string `json:"slot,omitempty"`
-	Line1       string `json:"line1,omitempty"`
-	Landmark    string `json:"landmark,omitempty"`
-	CityMention string `json:"city_mention,omitempty"`
-	Pincode     string `json:"pincode,omitempty"`
+	Date string `json:"date,omitempty"`
+	Slot string `json:"slot,omitempty"`
+	// Shift: Date (and maybe Slot) is the agent's alternative, not the
+	// customer's own words.
+	Shift       *DateShift `json:"shift,omitempty"`
+	Line1       string     `json:"line1,omitempty"`
+	Landmark    string     `json:"landmark,omitempty"`
+	CityMention string     `json:"city_mention,omitempty"`
+	Pincode     string     `json:"pincode,omitempty"`
 	// PincodeOK is the last pincode the TMS confirmed valid+serviceable.
 	PincodeOK string `json:"pincode_ok,omitempty"`
 
@@ -131,7 +137,7 @@ func (s Slots) lastWritten() string {
 	return s.Written[len(s.Written)-1]
 }
 
-func (s *Slots) clearDate() { s.Date, s.Slot = "", "" }
+func (s *Slots) clearDate() { s.Date, s.Slot, s.Shift = "", "", nil }
 
 func (s *Slots) clearAddress() {
 	s.Line1, s.Landmark, s.Pincode, s.CityMention, s.PincodeOK = "", "", "", "", ""

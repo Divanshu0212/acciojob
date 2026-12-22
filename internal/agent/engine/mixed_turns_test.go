@@ -250,11 +250,11 @@ func TestLatestDayIsOfferedInTheConfirmBack(t *testing.T) {
 	if assert.NotNil(t, sh.NextAttempt) {
 		assert.Equal(t, tms.NextAttempt{Date: "2026-12-25", Slot: "evening"}, *sh.NextAttempt)
 	}
-	// four days on: out of the window, never shifted
+	// four days on: out of the window, the last day is proposed
 	n2 := h.NewNDR(tms.ReasonFutureDeliveryRequested, "ta")
 	id2, _ := h.Start(n2.AWB)
 	h.Send(id2, "நாலு நாள் கழிச்சு காலை")
-	assert.Equal(t, "DATE_OUT_OF_WINDOW", lastTemplate(h.Get(id2)))
+	assert.Equal(t, "PROPOSE_LAST_DAY", lastTemplate(h.Get(id2)))
 	assert.Zero(t, h.WriteEvents(n2.AWB))
 }
 

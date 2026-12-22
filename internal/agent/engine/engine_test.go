@@ -96,11 +96,13 @@ func TestSundayAndWindow(t *testing.T) {
 	r := h.Send(id, "day after tomorrow evening") // Sunday 27 Dec
 	require.Len(t, r, 1)
 	assert.Contains(t, r[0].Text, "Sunday")
+	assert.Contains(t, r[0].Text, "Mon, 28 Dec")
 	assert.Zero(t, h.WriteEvents(n.AWB), "never shift silently")
 
 	r = h.Send(id, "next week")
 	require.Len(t, r, 1)
-	assert.Contains(t, r[0].Text, "up to")
+	assert.Contains(t, r[0].Text, "latest day")
+	assert.Zero(t, h.WriteEvents(n.AWB))
 
 	r = h.Send(id, "tomorrow evening")
 	assert.Contains(t, r[0].Text, "Sat, 26 Dec")
@@ -117,10 +119,9 @@ func TestSlotPassed(t *testing.T) {
 	id, _ := h.Start(n.AWB)
 	r := h.Send(id, "today morning")
 	require.Len(t, r, 1)
-	st := h.Get(id)
-	assert.Equal(t, "SLOT_PASSED", st.Messages[len(st.Messages)-1].TemplateID)
-	r = h.Send(id, "today evening")
-	assert.Contains(t, r[0].Text, "Tue, 22 Dec", "evening is still open today")
+	assert.Equal(t, "PROPOSE_SLOT_OVER", lastTemplate(h.Get(id)))
+	assert.Contains(t, r[0].Text, "Tue, 22 Dec, in the evening", "evening is still open today")
+	assert.Zero(t, h.WriteEvents(n.AWB))
 	h.Send(id, "Yes")
 	assert.Equal(t, 1, h.Events(n.AWB, tms.EventReattemptScheduled))
 }
