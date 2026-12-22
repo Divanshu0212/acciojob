@@ -12,12 +12,16 @@
 //
 // Masked: the customer's full name and name tokens (>= 3 runes), phone
 // numbers (seeded and any Indian mobile), emails, UPI ids, Aadhaar-like
-// 12-digit ids, PAN, the seeded address line1, and house/flat/plot/door
-// numbers in English, Hinglish, Hindi and Tamil.
+// 12-digit ids, PAN, the seeded address line1, house/flat/plot/door numbers
+// in English, Hinglish, Hindi and Tamil, and what a customer types that is
+// not on the order: a numbered street or building ("221 MG Road", "302,
+// Shanti Apartments") and a name they introduce ("mera naam Rahul hai",
+// "my brother Rahul"), see typed.go.
 //
-// Deliberately NOT masked: 6-digit pincodes, city names and landmarks. They
-// are not personal on their own, and the agent and the LLM need them to
-// reason about serviceability and to read an address back. Digit runs longer
+// Deliberately NOT masked: 6-digit pincodes, city names, landmarks and an
+// area named without a number. They are not personal on their own, and the
+// agent and the LLM need them to reason about serviceability and to read an
+// address back. Digit runs longer
 // than 12 digits, AWBs (DLV46F8100000), ISO timestamps and hex/UUID
 // identifiers are left alone so logs stay debuggable.
 //
@@ -31,6 +35,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -265,7 +270,8 @@ func leadingNumAccept(s string, start, end int) bool {
 	return !notHouseContext[prevASCIIWord(s, start)]
 }
 
-// regexLayer is shared by every Vault and by LogMasker.
+// regexLayer holds the identifiers and house numbers; textLayer (typed.go)
+// adds what customers type and is what the Vault, LogMasker and Detect use.
 var regexLayer = []*detector{
 	// Emails before UPI: an email is the longer span and wins the overlap.
 	{
@@ -647,7 +653,7 @@ type Vault struct {
 // NewVault builds a vault seeded with the conversation's known PII.
 func NewVault(seed Seed) *Vault {
 	dets := seedDetectors(seed)
-	dets = append(dets, regexLayer...)
+	dets = append(dets, textLayer...)
 	return &Vault{
 		dets:    dets,
 		forward: map[string]string{},
@@ -885,7 +891,7 @@ func LogMasker() func(string) string {
 		if s == "" {
 			return s
 		}
-		spans := resolve(scan(s, regexLayer))
+		spans := resolve(scan(s, textLayer))
 		if len(spans) == 0 {
 			return s
 		}
@@ -903,7 +909,7 @@ func LogMasker() func(string) string {
 
 // Detect lists the PII found in text by the regex layer plus any seeds.
 func Detect(text string, seeds ...Seed) []Finding {
-	dets := append([]*detector(nil), regexLayer...)
+	dets := slices.Clone(textLayer)
 	for _, s := range seeds {
 		dets = append(seedDetectors(s), dets...)
 	}

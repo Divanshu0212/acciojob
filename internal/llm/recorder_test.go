@@ -3,6 +3,7 @@ package llm_test
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -30,11 +31,12 @@ func TestRecorderCapturesMaskedPrompts(t *testing.T) {
 	vault := safety.NewVault(seed)
 	raw := "Ravi Kumar here, Flat 302 Shanti Apartments near City Mall, 122001. kal shaam bhej do"
 	masked := vault.Mask(raw)
+	address := regexp.MustCompile(`<ADDR[A-Z_]*_[0-9]+>`).FindString(masked) // what a model copies from its prompt
 
 	fake := llmfake.New().OnExtract("kal shaam", llm.Extraction{
 		Language: "hinglish", Intent: "reschedule", YesNo: "none", Confidence: 0.9,
 		Date: llm.ExtractedDate{Offset: ptr(1)}, Slot: ptr("evening"),
-		Address: llm.ExtractedAddress{Line1: ptr("<ADDR_NUM_1> Shanti Apartments")},
+		Address: llm.ExtractedAddress{Line1: &address},
 	})
 	sink := &memSink{}
 	rec := llm.Wrap(fake, llm.Options{Sink: sink, RecorderSize: 4}, 0)

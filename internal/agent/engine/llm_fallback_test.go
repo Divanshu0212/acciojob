@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -427,6 +428,44 @@ func TestLLMPromptsMasked(t *testing.T) {
 		assert.NotContains(t, r.MaskedPrompt, strings.Fields(enginetest.CustomerName)[0])
 	}
 	assert.Empty(t, enginetest.Canary.Leaks())
+}
+
+// What the customer types about themselves is on no order, so the vault has no
+// seed for it: another name, a new address and another phone number still never
+// reach the provider, nor the trace and the parse kept for the console.
+func TestTypedPersonalDataIsMasked(t *testing.T) {
+	const typedName, typedStreet, typedPhone = "Fakir", "Testwala Road", "9876500001"
+	f := llmfake.New().Add(llmfake.Rule{Kind: llm.KindExtract, Extract: ext("hinglish", "unknown", "", "", 0.2)})
+	h := enginetest.New(t, enginetest.Options{LLM: f, LLMMode: engine.LLMModeFallback})
+	n := h.NewNDR(tms.ReasonAddressIssue, "hinglish")
+	id, _ := h.Start(n.AWB)
+	h.Send(id, "yaar office se lautte lautte andhera ho jata hai, mera naam "+typedName+" hai, ghar 221 "+typedStreet+", number "+typedPhone+", uske hisaab se dekh lo")
+	h.Send(id, "hmm dekho kya ho sakta hai")
+	calls := f.Calls()
+	require.GreaterOrEqual(t, len(calls), 2, "the second prompt carries the first message as history")
+	secrets := []string{typedName, "221", typedStreet, typedPhone}
+	for _, c := range calls {
+		for _, s := range secrets {
+			assert.NotContains(t, c.Prompt, s)
+		}
+	}
+	for _, tr := range traces(t, h, id) {
+		raw, err := json.Marshal(tr)
+		require.NoError(t, err)
+		for _, s := range secrets {
+			assert.NotContains(t, string(raw), s, "trace")
+		}
+	}
+	rows, err := h.Pool.Query(t.Context(), `SELECT r.result_json::text FROM nlu_results r JOIN messages m ON m.id = r.message_id WHERE m.conversation_id = $1`, id)
+	require.NoError(t, err)
+	kept, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.NotEmpty(t, kept)
+	for _, raw := range kept {
+		for _, s := range secrets {
+			assert.NotContains(t, raw, s, "nlu_results")
+		}
+	}
 }
 
 // The handoff card comes from the LLM when available, unmasked for ops.

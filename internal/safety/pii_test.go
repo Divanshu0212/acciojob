@@ -60,19 +60,19 @@ func TestVaultRegexLayer(t *testing.T) {
 		{"pay to testkumar@okaxis", "pay to <UPI_1>"},
 		{"aadhaar 2345 6789 0123", "aadhaar <ID_1>"},
 		{"PAN ABCDE1234F", "PAN <ID_2>"},
-		{"Flat 12, Fake Residency", "<ADDR_NUM_1>, Fake Residency"},
-		{"House 14 gali", "<ADDR_NUM_2> gali"},
-		{"H.No. 5, Fake Nagar", "<ADDR_NUM_3>, Fake Nagar"},
-		{"Plot 9 near park", "<ADDR_NUM_4> near park"},
-		{"B-17, Green Park Extension", "<ADDR_NUM_5>, Green Park Extension"},
-		{"#12 2nd cross", "<ADDR_NUM_6> 2nd cross"},
-		{"No. 4, Fake Street", "<ADDR_NUM_7>, Fake Street"},
-		{"Door No 7 Fake Street", "<ADDR_NUM_8> Fake Street"},
-		{"108, Fake Lines", "<ADDR_NUM_9>, Fake Lines"},
-		{"मकान नं 12, शिव मंदिर के पास", "<ADDR_NUM_10>, शिव मंदिर के पास"},
-		{"फ्लैट 302", "<ADDR_NUM_11>"},
-		{"கதவு எண் 15, கோயில் அருகில்", "<ADDR_NUM_12>, கோயில் அருகில்"},
-		{"வீட்டு எண் ௧௬", "<ADDR_NUM_13>"},
+		{"Flat 12, Fake Residency", "<ADDR_1>"},
+		{"House 14 gali", "<ADDR_2>"},
+		{"H.No. 5, Fake Nagar", "<ADDR_3>"},
+		{"Plot 9 near park", "<ADDR_NUM_1> near park"},
+		{"B-17, Green Park Extension", "<ADDR_NUM_2>, Green Park Extension"},
+		{"#12 2nd cross", "#<ADDR_4>"},
+		{"No. 4, Fake Street", "No. <ADDR_5>"},
+		{"Door No 7 Fake Street", "<ADDR_6>"},
+		{"108, Fake Lines", "<ADDR_NUM_3>, Fake Lines"},
+		{"मकान नं 12, शिव मंदिर के पास", "<ADDR_NUM_4>, शिव मंदिर के पास"},
+		{"फ्लैट 302", "<ADDR_NUM_5>"},
+		{"கதவு எண் 15, கோயில் அருகில்", "<ADDR_NUM_6>, கோயில் அருகில்"},
+		{"வீட்டு எண் ௧௬", "<ADDR_NUM_7>"},
 		{"pincode 600020 Chennai near Hanuman temple", "pincode 600020 Chennai near Hanuman temple"},
 		{"Sector 21, Noida", "Sector 21, Noida"},
 		{"attempt #2 failed", "attempt #2 failed"},
@@ -181,7 +181,7 @@ func TestLogMaskerPreservesIdentifiers(t *testing.T) {
 		assert.Equal(t, s, m(s))
 	}
 	assert.Equal(t, `customer text="call <PHONE> or <EMAIL>"`, m(`customer text="call +91 98765 00001 or test@example.com"`))
-	assert.Equal(t, "line1=<ADDR_NUM>, Fake Residency", m("line1=Flat 12, Fake Residency"))
+	assert.Equal(t, "line1=<ADDR>", m("line1=Flat 12, Fake Residency"))
 }
 
 func TestLogMaskerWithLoggingHandler(t *testing.T) {

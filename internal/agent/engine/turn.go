@@ -277,7 +277,13 @@ func (t *turn) pipeline(text string) {
 }
 
 func (t *turn) recordRules(in nlu.Result) {
-	tr := TraceRules{Reasons: in.Reasons, Confident: in.Confident}
+	// The reasons quote the message ("address: landmark ... number 98..."),
+	// so they are masked like the message itself.
+	reasons := make([]string, len(in.Reasons))
+	for i, r := range in.Reasons {
+		reasons[i] = t.vault.Mask(r)
+	}
+	tr := TraceRules{Reasons: reasons, Confident: in.Confident}
 	for _, i := range in.Intents {
 		tr.Intents = append(tr.Intents, string(i.Name))
 	}
@@ -292,15 +298,16 @@ func (t *turn) recordRules(in nlu.Result) {
 		tr.Slot = *in.Slot
 	}
 	if a := in.Address; a != nil {
-		tr.Address = map[string]string{"line1": t.vault.Mask(a.Line1), "landmark": a.Landmark, "pincode": a.Pincode}
+		tr.Address = map[string]string{"line1": t.vault.Mask(a.Line1), "landmark": t.vault.Mask(a.Landmark), "pincode": a.Pincode}
 	}
 	t.trace.Rules = tr
 	if t.inbound != nil {
 		masked := in
+		masked.Reasons = reasons
 		masked.Text = t.vault.Mask(in.Text)
 		if masked.Address != nil {
 			a := *masked.Address
-			a.Line1 = t.vault.Mask(a.Line1)
+			a.Line1, a.Landmark = t.vault.Mask(a.Line1), t.vault.Mask(a.Landmark)
 			masked.Address = &a
 		}
 		b, _ := json.Marshal(masked)
