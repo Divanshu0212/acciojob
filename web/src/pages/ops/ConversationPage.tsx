@@ -1,8 +1,8 @@
-import { ArrowLeft, Bot, ExternalLink, Hand, Loader2, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeft, Bot, ExternalLink, FileSearch, Hand, Loader2, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useAction, useBrands, useConversation, useHandback, useHandoff, useMe, useReply, useStartCall, useTakeover, useTmsTimeline } from "@/api/hooks";
-import type { ConversationDetail, ConversationSummary } from "@/api/types";
+import type { ConversationDetail, ConversationSummary, Slot } from "@/api/types";
 import { FlagIcons, LangBadge, ReasonBadge, StateBadge } from "@/components/badges";
 import { ErrorBox, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +67,9 @@ function Header({ detail }: { detail: ConversationDetail }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
+          <Link to={`/ops/c/${c.id}/incident`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <FileSearch /> What happened?
+          </Link>
           <a href={c.chat_url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ExternalLink /> Open customer chat
           </a>
@@ -149,6 +152,9 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
   const me = useMe();
   const tms = useTmsTimeline(c.id);
   const [draft, setDraft] = useState("");
+  // The incident report sends people here with ?reschedule=<day>&slot=<time>.
+  const [params] = useSearchParams();
+  const wanted = params.get("reschedule");
   const human = c.owner === "human";
   const brand = brands.data?.find((b) => b.brand === c.brand);
   const awaiting = detail.writes.find((w) => w.status === "AWAITING_APPROVAL");
@@ -227,6 +233,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
                 reset={() => action.reset()}
                 defaultCity={city}
                 allowed={brand?.allowed_actions ?? null}
+                reschedule={wanted === null ? null : { date: wanted, slot: (params.get("slot") as Slot | null) ?? undefined }}
               />
               <form onSubmit={send} className="mt-2 flex items-end gap-2">
                 <label htmlFor="ops-reply" className="sr-only">

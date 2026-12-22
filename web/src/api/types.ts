@@ -271,6 +271,74 @@ export interface Handoff {
   source: "record" | "llm";
 }
 
+/** Where the shipment stands: ok = no mistake found, check = somebody has to ask first. */
+export type IncidentVerdict = "ok" | "fixed" | "open" | "check" | "waiting";
+
+export interface IncidentStep {
+  kind: "asked" | "understood" | "read_back" | "answered" | "written" | "objected";
+  at: string;
+  who: string;
+  title: string;
+  value?: string;
+  /** Exact words, with names, phones and addresses hidden. */
+  quote?: string;
+  /** Why there is no quote. */
+  hidden?: string;
+  note?: string;
+  /** Departs from what the customer asked for. */
+  wrong: boolean;
+}
+
+export interface IncidentPeer {
+  conversation_id: string;
+  awb: string;
+  brand: string;
+  at: string;
+  verdict: IncidentVerdict;
+  text: string;
+}
+
+/** "What happened?": one conversation explained by rules from the record. No customer PII. */
+export interface Incident {
+  conversation_id: string;
+  awb: string;
+  brand: string;
+  generated_at: string;
+  verdict: IncidentVerdict;
+  headline: string;
+  summary: string;
+  steps: IncidentStep[];
+  /** The customer said yes to something else than they had asked for. */
+  mismatch: { asked: string; confirmed: string; text: string } | null;
+  cause: { code: string; trigger: string; title: string; evidence: { at: string | null; text: string }[]; also: string[] };
+  others: {
+    state: "compared" | "not_needed" | "not_possible";
+    text: string;
+    checked: number;
+    count: number;
+    open: number;
+    items: IncidentPeer[];
+    from: string;
+    to: string;
+    capped: boolean;
+    related_text: string;
+    related_count: number;
+    related: IncidentPeer[];
+  };
+  next: {
+    action: "none" | "reschedule" | "ask" | "approve" | "wait" | "tms";
+    text: string;
+    can_reschedule: boolean;
+    valid_days: { date: string; slots: Slot[] }[];
+    suggested_date?: string;
+    suggested_slot?: Slot;
+    engineering: string;
+    message_id?: string;
+  };
+  tms: { state: "same" | "differs" | "moved_on" | "not_read" | "no_answer" | "not_needed"; read_at: string | null; text: string };
+  share_text: string;
+}
+
 export interface ConversationDetail {
   conversation: ConversationDetailConversation;
   messages: Message[];

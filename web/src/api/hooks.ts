@@ -12,6 +12,7 @@ import type {
   ConversationListResponse,
   ConversationSummary,
   Handoff,
+  Incident,
   Insights,
   Kpis,
   Me,
@@ -98,6 +99,36 @@ export function useHandoff(id: string, enabled: boolean) {
     queryFn: async () => (await api.get<{ handoff: Handoff | null }>(`/api/ops/conversations/${enc(id)}/handoff`)).handoff,
     enabled,
   });
+}
+
+/**
+ * The "What happened?" report. It comes from our own records at once; when we
+ * hold no current copy of the shipment, the TMS is read next and the report is
+ * replaced, because the TMS may show something else. Nothing is kept after the
+ * page closes: each opening is a request, and so an audit entry.
+ */
+export function useIncident(id: string) {
+  const path = `/api/ops/conversations/${enc(id)}/incident`;
+  const own = useQuery<Incident, ApiError>({
+    queryKey: keys.incident(id),
+    queryFn: () => api.get<Incident>(path),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const tms = useQuery<Incident, ApiError>({
+    queryKey: keys.incidentTms(id),
+    queryFn: () => api.get<Incident>(`${path}?tms=read`),
+    enabled: own.data?.tms.state === "not_read",
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  return {
+    report: tms.data ?? own.data,
+    error: own.error,
+    checkingTms: tms.isFetching,
+    tmsError: tms.error,
+    checkAgain: () => void tms.refetch(),
+  };
 }
 
 // ---------- waiting queue ----------

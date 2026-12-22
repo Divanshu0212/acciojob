@@ -24,6 +24,8 @@ export const keys = {
   conversation: (id: string) => ["conversation", id] as const,
   tmsTimeline: (id: string) => ["tms-timeline", id] as const,
   handoff: (id: string) => ["handoff", id] as const,
+  incident: (id: string) => ["incident", id] as const,
+  incidentTms: (id: string) => ["incident", id, "tms"] as const,
   queueStatus: (f: ConversationFilters) => ["queue-status", f] as const,
   queueStatusAll: ["queue-status"] as const,
   metrics: (p: Record<string, string | undefined>) => ["metrics", p] as const,

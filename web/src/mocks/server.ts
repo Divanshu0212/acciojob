@@ -22,6 +22,7 @@ import {
   starting,
   type MockConv,
 } from "./db";
+import { mockIncident } from "./incident";
 import { computeMetrics } from "./metrics";
 import { emitChat } from "./sse";
 
@@ -182,6 +183,10 @@ export async function handle(method: Method, fullPath: string, body: unknown): P
     if (m[2] === "tms-timeline") return { entries: [...c.tms_timeline], read_at: new Date().toISOString(), stale: false };
     const wanted = c.summary.owner === "human" || c.summary.view === "needs_human";
     return { handoff: wanted ? (c.handoff ?? makeHandoff(c, "nothing agreed with the customer yet")) : null };
+  }
+
+  if ((m = path.match(/^\/api\/ops\/conversations\/([^/]+)\/incident$/)) && method === "GET") {
+    return mockIncident(conv(decodeURIComponent(m[1])), query.get("tms") === "read");
   }
 
   if ((m = path.match(/^\/api\/ops\/conversations\/([^/]+)$/)) && method === "GET") {

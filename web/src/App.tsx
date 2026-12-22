@@ -10,6 +10,7 @@ const ChatPage = lazy(() => import("./pages/chat/ChatPage"));
 const LoginPage = lazy(() => import("./pages/ops/LoginPage"));
 const QueuePage = lazy(() => import("./pages/ops/QueuePage"));
 const ConversationPage = lazy(() => import("./pages/ops/ConversationPage"));
+const IncidentPage = lazy(() => import("./pages/ops/conversation/IncidentPage"));
 const MetricsPage = lazy(() => import("./pages/ops/MetricsPage"));
 const ResiliencePage = lazy(() => import("./pages/ops/ResiliencePage"));
 const InsightsPage = lazy(() => import("./pages/ops/InsightsPage"));
@@ -43,6 +44,7 @@ export function App() {
               <Route path="/ops" element={<OpsLayout />}>
                 <Route index element={<QueuePage />} />
                 <Route path="c/:id" element={<ConversationPage />} />
+                <Route path="c/:id/incident" element={<IncidentPage />} />
                 <Route path="metrics" element={<MetricsPage />} />
                 <Route path="resilience" element={<ResiliencePage />} />
                 <Route path="insights" element={<InsightsPage />} />

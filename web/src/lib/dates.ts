@@ -37,6 +37,14 @@ export function formatDay(date: string, lang: Lang = "en"): string {
   return new Intl.DateTimeFormat(LOCALE[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(d);
 }
 
+const istTime = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" });
+
+/** "Tue 22 Dec, 14:05": an instant in IST, whatever zone the browser is in. */
+export function formatIST(at: string): string {
+  const p = Object.fromEntries(istTime.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute}`;
+}
+
 /** Label for a day chip relative to today: "Today", "Tomorrow", else the formatted day. */
 export function relativeDayLabel(date: string, now: Date = new Date()): string {
   const diff = Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(istDate(now) + "T00:00:00Z")) / DAY_MS);

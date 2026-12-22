@@ -31,11 +31,17 @@ function ActionDialog({ trigger, title, description, children, open, onOpenChang
   );
 }
 
+/** A day and time to start the reschedule dialog from (the incident report links here with them). */
+export interface Suggested {
+  date?: string;
+  slot?: Slot;
+}
+
 /** Day chips only for valid dates (today..+3 IST, no Sunday) plus a slot select. */
-export function RescheduleForm({ now, onSubmit, pending, error }: { now?: Date; onSubmit: (b: { date: string; slot: Slot }) => void; pending?: boolean; error?: ApiError | null }) {
+export function RescheduleForm({ now, suggested, onSubmit, pending, error }: { now?: Date; suggested?: Suggested; onSubmit: (b: { date: string; slot: Slot }) => void; pending?: boolean; error?: ApiError | null }) {
   const dates = validReattemptDates(now ?? new Date());
-  const [date, setDate] = useState(dates[0] ?? "");
-  const [slot, setSlot] = useState<Slot>("morning");
+  const [date, setDate] = useState(suggested?.date && dates.includes(suggested.date) ? suggested.date : (dates[0] ?? ""));
+  const [slot, setSlot] = useState<Slot>(suggested?.slot ?? "morning");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (date) onSubmit({ date, slot });
@@ -135,8 +141,8 @@ function AddressForm({ defaultCity, onSubmit, pending, error }: { defaultCity: s
   );
 }
 
-export function QuickActions({ onAction, pending, error, defaultCity, allowed, reset }: { onAction: Submit; pending: boolean; error: ApiError | null; defaultCity: string; allowed: string[] | null; reset: () => void }) {
-  const [open, setOpen] = useState<null | "reattempt" | "address" | "prepaid" | "rto">(null);
+export function QuickActions({ onAction, pending, error, defaultCity, allowed, reset, reschedule }: { onAction: Submit; pending: boolean; error: ApiError | null; defaultCity: string; allowed: string[] | null; reset: () => void; reschedule?: Suggested | null }) {
+  const [open, setOpen] = useState<null | "reattempt" | "address" | "prepaid" | "rto">(reschedule ? "reattempt" : null);
   const [rtoReason, setRtoReason] = useState("");
   const set = (k: typeof open) => (o: boolean) => {
     reset();
@@ -157,7 +163,7 @@ export function QuickActions({ onAction, pending, error, defaultCity, allowed, r
           </Button>
         }
       >
-        <RescheduleForm pending={pending} error={error} onSubmit={(b) => onAction({ kind: "reattempt", ...b }, close)} />
+        <RescheduleForm suggested={reschedule ?? undefined} pending={pending} error={error} onSubmit={(b) => onAction({ kind: "reattempt", ...b }, close)} />
       </ActionDialog>
       <ActionDialog
         open={open === "address"}

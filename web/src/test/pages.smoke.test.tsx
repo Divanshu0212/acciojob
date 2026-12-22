@@ -73,6 +73,23 @@ describe("routes render in mock mode", () => {
     expect(screen.getByRole("button", { name: /Hand back/ })).toBeInTheDocument();
   });
 
+  it("one click from the conversation to the report, which then checks the TMS", async () => {
+    await visit("/ops/c/c-1008");
+    await userEvent.click(await screen.findByRole("link", { name: "What happened?" }));
+    expect(await screen.findByRole("heading", { name: "What happened?" })).toBeInTheDocument();
+    const result = screen.getByRole("region", { name: "Result" });
+    await waitFor(() => expect(within(result).getByText("Not fixed yet")).toBeInTheDocument()); // the mock TMS shows a return
+    expect(window.location.pathname).toBe("/ops/c/c-1008/incident");
+  });
+
+  it("a rescheduling link opens the dialog on that day once somebody has taken over", async () => {
+    const days = (await import("@/lib/dates")).validReattemptDates();
+    await visit(`/ops/c/c-1003?reschedule=${days[1]}&slot=evening`);
+    const dialog = await screen.findByRole("dialog", { name: "Reschedule delivery" });
+    expect(within(dialog).getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")).toHaveAttribute("data-date", days[1]);
+    expect(within(dialog).getByLabelText("Slot")).toHaveValue("evening");
+  });
+
   it.each([
     ["/ops/metrics", /Rescue funnel/],
     ["/ops/resilience", /Duplicate writes prevented/],
