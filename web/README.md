@@ -68,7 +68,7 @@ Theme: light/dark follows `prefers-color-scheme`. Fonts: Noto Sans, Noto Sans De
 - Chat POST `{messages}` holds agent replies only. The customer's own message comes back over SSE `message` (`direction:"in"`) and replaces the optimistic bubble with the same text. Everything is deduplicated by `id`.
 - SSE: the backend should send `id:` lines. If the connection is closed for good, the client reconnects with `?last_event_id=` (a new EventSource cannot set headers).
 - Privacy: `llm_calls[].raw_prompt` is an optional extension. Without it, the page shows the raw customer messages next to the masked prompts.
-- Drift: a written outcome expects these TMS events: `REATTEMPT_SCHEDULED`, `ADDRESS_UPDATED`, `PAYMENT_MODE_CHANGED`, `RTO_INITIATED`, `OPTED_OUT`. Any other later event, or no event at all, is flagged.
+- Drift (`detectDrift` in `TimelineTab.tsx`): a written outcome expects its TMS event as the latest meaningful one: reattempt → `REATTEMPT_SCHEDULED`, prepaid → `PAYMENT_LINK_SENT`, rto → `RTO_CONFIRMED`. Any other later event, or no event at all, is flagged (`NDR`, `OUT_FOR_DELIVERY`, `PICKED_UP`, `IN_TRANSIT` are neutral). Address updates and opt-outs are not checked here: they are verified from shipment state (`address`, `opted_out`) on the backend.
 - Speech languages: `hi → hi-IN`, `ta → ta-IN`, `en/hinglish/tanglish → en-IN`, so that Roman text comes back for the rules NLU.
 
 ## Demo screenshot checklist
