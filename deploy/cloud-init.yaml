@@ -1,0 +1,58 @@
+#cloud-config
+# One paste, one public HTTPS deployment. Use it as "user data" / "cloud-init script" when
+# creating an Ubuntu 22.04 or 24.04 VM, x86-64 or ARM64 (Oracle Always Free A1 or
+# E2.1.Micro, GCP e2-micro, or any other provider).
+#
+# Before: open TCP 80 and 443 in the cloud firewall. After about 5 minutes with the
+# prebuilt image (up to 20 when it has to build): https://<public ip with dashes>.sslip.io
+# Progress: ssh in, then `tail -f /var/log/cloud-init-output.log`
+#
+# Contains no secrets: deploy/vm-up.sh generates them on the VM, in /opt/ndr-rescue/.env.
+# Docker starts on boot and restarts the containers, so the site survives a reboot.
+
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+  - docker.io
+  - docker-compose-v2
+  - git
+  - openssl
+
+# The free x86 shapes have 1 GB of RAM, too little to build the image without swap.
+swap:
+  filename: /swapfile
+  size: 2147483648
+  maxsize: 2147483648
+
+write_files:
+  - path: /etc/ndr-rescue.conf
+    permissions: "0644"
+    content: |
+      REPO_URL=https://github.com/Divanshu0212/acciojob.git
+      BRANCH=main
+      # Your own host name, already pointing at this VM. Empty: <public ip>.sslip.io
+      DOMAIN=
+  # Update later with: sudo ndr-update
+  - path: /usr/local/sbin/ndr-update
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Clone on first use, else fast-forward; then (re)start the stack.
+      set -euo pipefail
+      set -a; . /etc/ndr-rescue.conf; set +a
+      dir=/opt/ndr-rescue
+      if [ -d "$dir/.git" ]; then
+        git -C "$dir" pull --ff-only
+      else
+        for i in 1 2 3 4 5; do
+          git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$dir" && break
+          [ "$i" -lt 5 ] || exit 1
+          sleep 10
+        done
+      fi
+      exec "$dir/deploy/vm-up.sh"
+
+runcmd:
+  - [systemctl, enable, --now, docker]
+  - [/usr/local/sbin/ndr-update]

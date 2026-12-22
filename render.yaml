@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+#
+# Render Blueprint: free Docker web service + a free Neon Postgres. Steps: docs/deploy.md.
+# One click: https://render.com/deploy?repo=https://github.com/Divanshu0212/acciojob
+#
+# Render asks for the three `sync: false` values once, when the Blueprint is created. Every
+# other variable is explained in deploy/env.prod.example. To enable the LLM fallback later,
+# add LLM_PROVIDER and its keys and models under Environment in the Render dashboard.
+#
+# Free plan: the service sleeps after 15 minutes without a request, and waking takes about
+# a minute. .github/workflows/keepalive.yml keeps it awake while graders need it.
+services:
+  - type: web
+    name: ndr-rescue
+    runtime: docker
+    plan: free
+    region: singapore # closest to India; create the Neon database in Singapore too
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /readyz # also checks the database
+    autoDeployTrigger: checksPass # a commit with red CI is never deployed
+    envVars:
+      # Neon connection string, the DIRECT one (no "-pooler" in the host).
+      - key: DATABASE_URL
+        sync: false
+      # Console logins, e.g. ritu:lead:<password>,fatima:ops:<password>
+      - key: OPS_USERS
+        sync: false
+      # Our own sandbox tenant, whose NDRs fill the console queue (docs/deploy.md has the command).
+      - key: TMS_API_KEY
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET # without it anybody could post NDRs to /webhooks/tms
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        fromService: # this service's own https://....onrender.com address
+          type: web
+          name: ndr-rescue
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: PORT # tells Render which port the server listens on
+        value: "8080"
+      - key: HTTP_ADDR
+        value: ":8080"
+      - key: EVAL_HOOKS
+        value: "true"
+      - key: REMINDER_DELAY
+        value: 60s
+      - key: HANDOFF_DELAY
+        value: 120s
+      - key: INGEST_ENABLED
+        value: "true"
+      - key: INGEST_AUTOSTART
+        value: "false"
