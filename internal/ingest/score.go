@@ -7,73 +7,14 @@ import (
 
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/config"
+	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 )
 
-// ---- ₹-at-risk priority (docs/PLANNING.md §7.5) ------------------------------
-//
-//	priority = cod_amount × P(rescue | reason, attempt_no) × boost
-//	P(rescue | reason, attempt_no) = reasonPrior(reason) × attemptFactor(attempt_no)
-//	boost = 1.3 when attempt_no == 2 (the last cheap chance before RTO), else 1
-//
-// Reason priors are hand-set from the pilot pack (sample_conversations gold
-// actions per reason: FUTURE_DELIVERY almost always ends in a reattempt;
-// REFUSED mostly in RTO) and are meant to be re-fit from outcomes:
-//
-//	FUTURE_DELIVERY_REQUESTED 0.75   ADDRESS_ISSUE 0.60   COD_NOT_READY 0.60
-//	CUSTOMER_NOT_REACHABLE    0.55   CUSTOMER_REFUSED 0.25   unknown 0.40
-//
-// attemptFactor: 1st attempt 1.0, 2nd 0.9, 3rd+ 0.8 (each failed attempt
-// lowers the odds a little). So a ₹1,000 2nd-attempt FUTURE_DELIVERY scores
-// 1000 × 0.75 × 0.9 × 1.3 = 877.5, and a ₹1,000 1st-attempt REFUSED 250.
-
-// reasonPriors maps a reason family to P(rescue).
-var reasonPriors = []struct {
-	match string // substring of the upper-cased reason code
-	p     float64
-}{
-	{"FUTURE", 0.75},
-	{"ADDRESS", 0.60},
-	{"COD", 0.60},
-	{"REACH", 0.55}, // CUSTOMER_NOT_REACHABLE / NOT_REACHABLE
-	{"REFUS", 0.25},
-}
-
-// UnknownReasonPrior is P(rescue) for a reason code we do not recognise.
-const UnknownReasonPrior = 0.40
-
-// SecondAttemptBoost multiplies the priority of 2nd attempts.
-const SecondAttemptBoost = 1.3
-
-// ReasonPrior returns P(rescue | reason).
-func ReasonPrior(reason string) float64 {
-	r := strings.ToUpper(reason)
-	for _, x := range reasonPriors {
-		if strings.Contains(r, x.match) {
-			return x.p
-		}
-	}
-	return UnknownReasonPrior
-}
-
-// AttemptFactor scales P(rescue) by attempt number.
-func AttemptFactor(attemptNo int) float64 {
-	switch {
-	case attemptNo <= 1:
-		return 1.0
-	case attemptNo == 2:
-		return 0.9
-	}
-	return 0.8
-}
-
-// Priority is the ₹-at-risk score of an NDR (2 decimals).
+// Priority is the ₹-at-risk score of an NDR (2 decimals). The formula lives
+// in internal/store (priority.go) because the queue also computes it in SQL.
 func Priority(codAmount int, reason string, attemptNo int) float64 {
-	p := float64(max(codAmount, 0)) * ReasonPrior(reason) * AttemptFactor(attemptNo)
-	if attemptNo == 2 {
-		p *= SecondAttemptBoost
-	}
-	return math.Round(p*100) / 100
+	return store.ScorePriority(int64(codAmount), reason, attemptNo).Score
 }
 
 // ---- Ghost-attempt radar (docs/PLANNING.md §7.3) -----------------------------

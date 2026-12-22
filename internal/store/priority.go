@@ -3,8 +3,107 @@ package store
 import (
 	"context"
 	"fmt"
+	"math"
+	"strings"
 	"time"
 )
+
+// ---- ₹-at-risk score (docs/PLANNING.md §7.5) ---------------------------------
+//
+//	score = cod_amount × P(rescue | reason) × attempt weight
+//
+// The ingestor stores the score with every NDR it sees. Conversations opened
+// another way (eval hooks, manual start) have no stored score, so the queue
+// computes the same formula in SQL: every row of the live queue is ordered on
+// one scale. The formula is defined once, below, and rendered to SQL from the
+// same table.
+//
+// The reason priors are hand-set from the pilot pack (sample_conversations
+// gold actions per reason: FUTURE_DELIVERY almost always ends in a reattempt,
+// REFUSED mostly in RTO) and are meant to be re-fit from outcomes.
+//
+// Attempt weight: 1st 1.0; 2nd 0.9 × 1.3 (slightly worse odds, but the last
+// cheap chance before RTO); 3rd and later 0.8. So a ₹1,000 2nd-attempt
+// FUTURE_DELIVERY scores 1000 × 0.75 × 0.9 × 1.3 = 877.5, and a ₹1,000
+// 1st-attempt REFUSED 250.
+
+// reasonPriors maps a reason family (substring of the upper-cased reason
+// code, first match wins) to P(rescue).
+var reasonPriors = []struct {
+	match string
+	p     float64
+}{
+	{"FUTURE", 0.75},
+	{"ADDRESS", 0.60},
+	{"COD", 0.60},
+	{"REACH", 0.55}, // CUSTOMER_NOT_REACHABLE / NOT_REACHABLE
+	{"REFUS", 0.25},
+}
+
+const (
+	// UnknownReasonPrior is P(rescue) for a reason code we do not recognise.
+	UnknownReasonPrior = 0.40
+	// SecondAttemptBoost multiplies the priority of 2nd attempts.
+	SecondAttemptBoost = 1.3
+
+	secondAttemptFactor = 0.9
+	laterAttemptFactor  = 0.8
+)
+
+// ReasonPrior returns P(rescue | reason).
+func ReasonPrior(reason string) float64 {
+	r := strings.ToUpper(reason)
+	for _, x := range reasonPriors {
+		if strings.Contains(r, x.match) {
+			return x.p
+		}
+	}
+	return UnknownReasonPrior
+}
+
+// AttemptFactor scales P(rescue) by attempt number.
+func AttemptFactor(attemptNo int) float64 {
+	switch {
+	case attemptNo <= 1:
+		return 1.0
+	case attemptNo == 2:
+		return secondAttemptFactor
+	}
+	return laterAttemptFactor
+}
+
+// PriorityFactors is why a row sits where it does in the queue: Score is
+// the product of the other three (2 decimals).
+type PriorityFactors struct {
+	CODINR        int64   `json:"cod_inr"`
+	RescueOdds    float64 `json:"rescue_odds"`
+	AttemptWeight float64 `json:"attempt_weight"`
+	Score         float64 `json:"-"`
+}
+
+// ScorePriority computes the ₹-at-risk score and its factors.
+func ScorePriority(codAmount int64, reason string, attemptNo int) PriorityFactors {
+	f := PriorityFactors{CODINR: max(codAmount, 0), RescueOdds: ReasonPrior(reason), AttemptWeight: AttemptFactor(attemptNo)}
+	if attemptNo == 2 {
+		f.AttemptWeight = math.Round(f.AttemptWeight*SecondAttemptBoost*1e4) / 1e4
+	}
+	f.Score = math.Round(float64(f.CODINR)*f.RescueOdds*f.AttemptWeight*100) / 100
+	return f
+}
+
+// PriorityExpr is the queue priority of an ndr_events row aliased n: the
+// stored score when there is one, else the same formula in SQL.
+var PriorityExpr = func() string {
+	var b strings.Builder
+	b.WriteString("coalesce(n.priority_score, round((greatest(n.cod_amount, 0) * CASE")
+	for _, x := range reasonPriors {
+		fmt.Fprintf(&b, " WHEN upper(n.reason_code) LIKE '%%%s%%' THEN %g", x.match, x.p)
+	}
+	fmt.Fprintf(&b, " ELSE %g END", UnknownReasonPrior)
+	fmt.Fprintf(&b, " * CASE WHEN n.attempt_no <= 1 THEN 1 WHEN n.attempt_no = 2 THEN %g ELSE %g END)::numeric, 2)::float8)",
+		ScorePriority(1, "", 2).AttemptWeight, laterAttemptFactor)
+	return b.String()
+}()
 
 // Reasons an NDR is not started automatically (ndr_events.contact_skipped).
 const (

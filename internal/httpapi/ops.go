@@ -289,7 +289,7 @@ func encodeCursor(c *store.ConvCursor) *string {
 	if c == nil {
 		return nil
 	}
-	raw := strconv.FormatFloat(c.Priority, 'g', -1, 64) + "|" + c.LastActivity.UTC().Format(time.RFC3339Nano) + "|" + c.ID
+	raw := strconv.FormatFloat(c.Key, 'g', -1, 64) + "|" + c.LastActivity.UTC().Format(time.RFC3339Nano) + "|" + c.ID
 	s := base64.RawURLEncoding.EncodeToString([]byte(raw))
 	return &s
 }
@@ -314,7 +314,7 @@ func decodeCursor(s string) (*store.ConvCursor, error) {
 	if len(parts[2]) != 36 {
 		return nil, errors.New("bad cursor id")
 	}
-	return &store.ConvCursor{Priority: p, LastActivity: t, ID: parts[2]}, nil
+	return &store.ConvCursor{Key: p, LastActivity: t, ID: parts[2]}, nil
 }
 
 func (m *OpsModule) list(w http.ResponseWriter, r *http.Request) {
