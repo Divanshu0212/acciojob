@@ -192,3 +192,37 @@ func TestChaosLedgerExactlyOnce(t *testing.T) {
 	assert.LessOrEqual(t, wc.DuplicatesPrevented, wc.Reconciled)
 	fmt.Fprintf(io.Discard, "%+v %+v\n", stats, wc)
 }
+
+// Graded eval traffic is never faulted unless CHAOS_INCLUDE_EVAL=true.
+func TestTransportSkipsEvalTraffic(t *testing.T) {
+	srv, hits := counting(t)
+	tr := chaos.New(nil)
+	tr.Set(chaos.Faults{Enabled: true, P500: 1, Latency: 50 * time.Millisecond})
+	evalPost := func() (*http.Response, time.Duration) {
+		req, err := http.NewRequestWithContext(chaos.WithEval(context.Background()), "POST", srv.URL+"/v1/shipments/A/reattempt", strings.NewReader(`{}`))
+		require.NoError(t, err)
+		start := time.Now()
+		resp, err := (&http.Client{Transport: tr}).Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp, time.Since(start)
+	}
+	assert.False(t, chaos.IsEval(context.Background()))
+	assert.True(t, chaos.IsEval(chaos.WithEval(context.Background())))
+
+	resp, took := evalPost()
+	assert.Equal(t, 200, resp.StatusCode, "eval request passes through")
+	assert.Less(t, took, 50*time.Millisecond, "no injected latency either")
+	assert.EqualValues(t, 1, hits.Load())
+	assert.EqualValues(t, 1, tr.Stats().SkippedEval)
+
+	resp, err := post(t, tr, srv.URL+"/v1/shipments/A/reattempt")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, 500, resp.StatusCode, "non-eval traffic is still faulted")
+
+	tr.SetIncludeEval(true)
+	resp, _ = evalPost()
+	assert.Equal(t, 500, resp.StatusCode, "CHAOS_INCLUDE_EVAL=true faults eval traffic")
+	assert.EqualValues(t, 1, hits.Load())
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Divanshu0212/acciojob/internal/agent/engine"
+	"github.com/Divanshu0212/acciojob/internal/chaos"
 	"github.com/Divanshu0212/acciojob/internal/store"
 )
 
@@ -46,6 +47,13 @@ func (m *EvalModule) Mount(r chi.Router) {
 		m.Logger = slog.New(slog.DiscardHandler)
 	}
 	r.Route("/api/eval", func(r chi.Router) {
+		// Graded traffic: the chaos transport leaves it alone unless
+		// CHAOS_INCLUDE_EVAL=true (the engine marks eval turns too).
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				next.ServeHTTP(w, r.WithContext(chaos.WithEval(r.Context())))
+			})
+		})
 		r.Post("/conversations", m.start)
 		r.Post("/conversations/{id}/messages", m.message)
 		r.Get("/conversations/{id}", m.get)

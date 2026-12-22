@@ -13,6 +13,11 @@
 // [p429,p429+p500) → 500, then p_lost_response → lost. Faults are changed
 // at runtime from the ops console (POST /api/ops/settings/chaos) and
 // persisted in app_settings; the transport is off by default.
+//
+// Graded eval traffic is never faulted by default: requests whose context
+// carries the eval marker (WithEval, set by the eval hooks and the engine
+// for eval-channel conversations) pass straight through unless
+// CHAOS_INCLUDE_EVAL=true (Transport.SetIncludeEval).
 package chaos
 
 import (
@@ -69,6 +74,9 @@ func Validate(c store.ChaosSettings) error {
 // Stats counts what the transport injected.
 type Stats struct {
 	Requests, Injected500, InjectedLost, Injected429 uint64
+	// SkippedEval: requests passed through untouched because they served
+	// an eval conversation (chaos enabled, CHAOS_INCLUDE_EVAL=false).
+	SkippedEval uint64
 }
 
 // ErrLostResponse is returned (wrapped in a timeout net-style error) when a
@@ -83,17 +91,43 @@ func (lostError) Timeout() bool   { return true }
 func (lostError) Temporary() bool { return true }
 func (lostError) Unwrap() error   { return ErrLostResponse }
 
+type evalKey struct{}
+
+// WithEval marks ctx as serving a graded eval conversation. The chaos
+// transport skips such requests unless eval traffic is included.
+func WithEval(ctx context.Context) context.Context {
+	if IsEval(ctx) {
+		return ctx
+	}
+	return context.WithValue(ctx, evalKey{}, true)
+}
+
+// IsEval reports whether ctx carries the eval marker.
+func IsEval(ctx context.Context) bool {
+	v, _ := ctx.Value(evalKey{}).(bool)
+	return v
+}
+
 // Transport injects faults in front of Base. Safe for concurrent use.
 type Transport struct {
 	Base http.RoundTripper
 	// Exempt requests are never faulted (default: sandbox tenant creation).
 	Exempt func(*http.Request) bool
 
-	mu     sync.Mutex
-	faults Faults
-	rng    *rand.Rand
+	mu          sync.Mutex
+	faults      Faults
+	includeEval bool
+	rng         *rand.Rand
 
-	requests, i500, iLost, i429 atomic.Uint64
+	requests, i500, iLost, i429, skippedEval atomic.Uint64
+}
+
+// SetIncludeEval lets faults hit eval-marked requests too
+// (CHAOS_INCLUDE_EVAL=true). Default false: eval traffic is never faulted.
+func (t *Transport) SetIncludeEval(on bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.includeEval = on
 }
 
 // New returns a disabled transport over base (nil = http.DefaultTransport).
@@ -134,7 +168,8 @@ func (t *Transport) Seed(seed uint64) {
 
 // Stats returns injection counters.
 func (t *Transport) Stats() Stats {
-	return Stats{Requests: t.requests.Load(), Injected500: t.i500.Load(), InjectedLost: t.iLost.Load(), Injected429: t.i429.Load()}
+	return Stats{Requests: t.requests.Load(), Injected500: t.i500.Load(), InjectedLost: t.iLost.Load(), Injected429: t.i429.Load(),
+		SkippedEval: t.skippedEval.Load()}
 }
 
 type kind int
@@ -151,6 +186,10 @@ func (t *Transport) pick(r *http.Request) (kind, time.Duration) {
 	defer t.mu.Unlock()
 	f := t.faults
 	if !f.Enabled || (t.Exempt != nil && t.Exempt(r)) {
+		return none, 0
+	}
+	if !t.includeEval && IsEval(r.Context()) {
+		t.skippedEval.Add(1)
 		return none, 0
 	}
 	x := t.rng.Float64()
