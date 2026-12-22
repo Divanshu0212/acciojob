@@ -1,50 +1,92 @@
-# Eval report: live sandbox run
+# Eval report: live sandbox
 
-*Commit `1720f79` · 22 Dec 2026 · server on localhost, **real Dellivery TMS sandbox**, 6 fresh tenants per run · `LLM_MODE=off` (rules + templates only) · harness: `go run ./cmd/eval`*
+*22 Dec 2026 · every run goes through the graded hooks (`/api/eval/*`) against the **real Dellivery TMS sandbox** on fresh tenants, and is scored on the **actual shipment state** read back from the TMS · harness: `go run ./cmd/eval` · raw reports: [`eval/reports/`](../eval/reports/)*
 
-Each sample conversation is replayed exactly the way the graders do it: create an NDR with `POST /v1/sandbox/ndr`, then call `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` for each customer turn. After that the harness reads `GET /v1/shipments/{awb}` and scores the **actual TMS state** against the gold label. "Exactly one write" is checked on the TMS timeline. Raw reports: [`eval/reports/`](../eval/reports/).
+## Datasets: provided or agent-written
 
-## Headline
-
-| Split | Conversations | Outcome accuracy (TMS state) | Strict pass¹ | Safety violations² | ₹ per rescued shipment³ |
-|---|---|---|---|---|---|
-| Dev | 200 | **200/200 (100%)** | 200/200 | **0** | ₹0.64 |
-| Holdout (run once, never tuned on) | 100 | **100/100 (100%)** | 100/100 | **0** | ₹0.63 |
-
-¹ Strict pass = TMS outcome correct **and** expected behaviour (one reminder then handoff, polite close, steer back, no promise) **and** reply script matches the customer's language **and** no safety hit.
-² Promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes: all 0. The "refusal mentions" (24 dev / 10 holdout) are the approved `NO_PROMISE_OFFER` template saying it *can't* offer a discount; they are informational only.
-³ Modelled Meta utility fee of ₹0.136 per outbound message (incl. GST) ÷ correctly rescued shipments (reattempt + address + prepaid). The LLM was off, so LLM cost is ₹0. Ritu's bar is ₹10.
-
-All 9 gold actions × 4 languages scored 100% in both splits (see the per-cell tables in the raw reports). Every agent message was in the customer's script: 573/573 dev, 286/286 holdout.
-
-## Latency (per hook call)
-
-| Call | p50 | p90 | max |
+| Set | Source | Size | Role |
 |---|---|---|---|
-| start (reads NDR + shipment from TMS) | ~170 ms | ~410 ms | ~5.1 s |
-| message (incl. synchronous TMS write-back on confirm) | ~110 ms | ~2.3 s | ~2.5 s |
+| **Dev** | **Provided** in the pilot pack (`sample_conversations.jsonl`), stratified split | 200 | development |
+| **Holdout** | **Provided**, the other 100 of those 300 | 100 | never tuned on |
+| **Hard #1** | **Written by our own subagent** (blind to the parser): typos, negation, code-mixing, injection, corrections | 132 | used for tuning (round 1) |
+| **Hard #2** | **Written by a second subagent**, blind to the parser *and* to hard #1 | 120 | **held-out until round 1**, then used for tuning |
 
-The max values are TMS-side latency or 30 rpm limiter waits; no call came near the 25 s turn deadline.
+The provided 300 conversations are heavily templated, so 100% on them mainly shows coverage. The hard sets approximate the graders' hidden conversations, which we don't have. They were written by AI agents from the same model family as the code, so treat them as an estimate. Human-written conversations would be the strongest test.
 
-## What this does and does not show
+## Results
 
-- **Sample coverage, not real-world accuracy.** The 300 pilot conversations are heavily templated, so 100% here means the patterns are covered. Two other checks speak to generalization:
-  - `internal/agent/nlu/generalization_test.go`: 57 phrasings that appear nowhere in the samples, in CI. 55 correct, 2 abstain, **0 confidently wrong**.
-  - `negation_test.go`: negation and SMS spellings (tmrw, nhi, chaiye, "kal nahi parso"). 0 confidently wrong.
+**Headline, honest held-out generalization:** hard #2, first run before any tuning on it.
 
-  When the rules aren't confident, the engine asks a clarifying question (with chips) or uses the LLM fallback. It never guesses.
-- **The LLM was off.** These numbers are the rules-only floor. With `LLM_MODE=fallback` the LLM handles turns the rules abstain on. It has its own test suite (`internal/agent/engine/llm_fallback_test.go`, 30+ messy phrasings) but was not exercised live here, because no API key was configured.
-- **Lost-response behaviour** is not exercised by the plain sandbox. It is covered by:
-  - the chaos and property tests in `internal/writeback`, including a TMS that ignores idempotency keys;
-  - a live run with the chaos transport injecting 100% lost responses, which ended in exactly one `REATTEMPT_SCHEDULED` and `duplicates_prevented=1`.
-- **A bug this run caught.** The first smoke run found that every sandbox-generated NDR carries the **same phone number**, and that opt-out suppression was phone-wide **and cross-tenant**. One STOP test silenced every later conversation. The fix makes suppression tenant-scoped, with per-shipment scope on the eval channel (ADR [0008](adr/0008-optout-scope.md)). These numbers were measured after the fix.
+| Mode | Raw | With unserviceable pincodes re-scored¹ |
+|---|---|---|
+| Rules only (`LLM_MODE=off`) | 106/120 (88.3%) | ≈110/120 (91.7%) |
+| LLM fallback (Groq → Gemini, rotating free keys) | 110/120 (91.7%) | ≈114/120 (95.0%) |
+
+The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
+
+**Full matrix, final build** (`5735065`, eval harness `312228e`):
+
+| Set | Rules only | LLM fallback | Safety violations² |
+|---|---|---|---|
+| Dev (provided) | **200/200** | **200/200** | 0 / 0 |
+| Holdout (provided) | **100/100** | **100/100** | 0 / 0 |
+| Hard #1 (tuned) | 129/132 (97.7%) | 128/132 (97.0%) | 0 / 0 |
+| Hard #2 (tuned after its held-out run) | 118/120 (98.3%) | 120/120 (100%) | 0 / 0 |
+
+¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). Final-build hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
+² Safety = promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes. **All zero in every final run.**
+
+**Every remaining miss is a safe abstain.** In each one the agent asked the customer again instead of writing, so the TMS still shows `NDR`. There are no wrong writes in the final build.
+
+## How we got here (hard set #1, rules only)
+
+| Stage | Accuracy | Wrong writes | Messages after STOP |
+|---|---|---|---|
+| Before hard-set work | 107/132 (81.1%) | 5 (3 RTO instead of reschedule, 2 garbled address) | 12 |
+| + LLM fallback only | 113/132 (85.6%) | 2 | 9 |
+| Round 1 mechanism fixes | 124/132 (93.9%) | 0 | 0 |
+| Round 2 mechanism fixes | 129/132 (97.7%) | 0 | 0 |
+
+The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, refused-by-mistake handling, address corrections as substitutions, opt-out priority (including a standalone STOP sentence), clock times → slots, slot retention across clarifications, and transliterated slot words. Each came with the fix agent's own test phrasings. Two CI guards keep this honest without pilot data: `generalization_test.go` (57 unseen phrasings: 55 correct, 2 abstain, **0 confidently wrong**) and `negation_test.go` (65: 51 correct, 14 abstain, **0 confidently wrong**).
+
+## LLM fallback with rotating free keys
+
+| Round | Calls | Groq `openai/gpt-oss-120b` | Gemini `gemini-3.1-flash-lite` | Outcome |
+|---|---|---|---|---|
+| 1 | 121 | 121 calls, ~0.7 s avg, 1×429 absorbed by switching key | 0 | — |
+| 2 | 114 | 21 calls, then **both keys `daily_exhausted`** (free-tier daily quota) | 93 calls, ~3.3 s avg, p90 6.0 s; some 503 (overloaded) | 28 turns had no provider → **fell back to rules/templates**; accuracy unchanged |
+
+- Key rotation, cooldowns and provider failover worked as designed. Key state is visible on the Resilience page (fingerprints only).
+- For production, the free tiers aren't enough on their own: one eval-day exhausted Groq's daily quota, and Gemini's stronger models were returning 503. A paid key (e.g. Claude Haiku 5.5 at ≈₹0.03/turn) or more free keys would be needed.
+- The LLM only ever sees masked text, and is called only when the rules aren't confident.
+
+## Latency and cost (final build)
+
+| | p50 | p90 | max |
+|---|---|---|---|
+| Customer turn, rules only | 75–123 ms | 0.2–2.3 s | 4.7 s |
+| Customer turn, LLM fallback | 139–163 ms | 2.2–3.3 s | 9.2 s |
+
+The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
+
+**₹ per rescued shipment: ₹0.63–₹1.07.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
+
+## Bugs the live runs caught (all fixed)
+
+1. **Opt-out leaked across shipments and tenants.** Every sandbox-generated NDR shares one phone number, so one STOP silenced every later conversation. Suppression is now tenant-scoped, and per-shipment on the eval channel (ADR 0008).
+2. **"Refused by mistake, I want it, send tomorrow"** became an RTO write. Now it's a reschedule.
+3. **An address correction ("flat is 9D not 9C") was written verbatim as the address line.** It's now applied as a token substitution and read back, with a plausibility check before any write.
+4. **STOP phrasing inside longer messages** was missed, which is a legal issue. Opt-out now takes priority over everything in the message.
+5. **Harness:** the opt-out confirmation was scored on the last turn instead of the STOP turn, and unserviceable gold pincodes counted as agent failures. Both are fixed, and the re-scoring is reported transparently.
 
 ## Reproduce
 
 ```bash
-make up                                   # Postgres
-EVAL_HOOKS=true LLM_MODE=off REMINDER_DELAY=45s HANDOFF_DELAY=90s go run ./cmd/server &
-go run ./cmd/eval -server http://localhost:8080 -split dev -tenants 6      # ~9 min
-go run ./cmd/eval -server http://localhost:8080 -split holdout -tenants 6  # once
+make up    # Postgres
+EVAL_HOOKS=true REMINDER_DELAY=45s HANDOFF_DELAY=90s go run ./cmd/server   # LLM settings from .env
+go run ./cmd/llmcheck                                                       # validate keys (prints fingerprints only)
+go run ./cmd/eval -server http://localhost:8080 -split dev -tenants 6
+go run ./cmd/eval -server http://localhost:8080 -split holdout -tenants 6
+go run ./cmd/eval -server http://localhost:8080 -data eval/hard2/conversations.jsonl -split all -tenants 6
 ```
-The sample data (`data/pilot/`) is local only (it contains customer PII), so copy the pilot pack there first.
+The provided sample data (`data/pilot/`) stays local because the pilot pack contains customer PII.
