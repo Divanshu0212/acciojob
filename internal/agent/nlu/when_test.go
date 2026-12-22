@@ -15,7 +15,7 @@ func TestATimeIsNotAnAddress(t *testing.T) {
 		ctx := nlu.Context{Expected: exp, ReasonCode: nlu.ReasonAddressIssue}
 		for _, text := range []string{
 			"come tomorrow after 5 pm", "tomorrow after 6", "come to my house tomorrow after 5 pm", "deliver tomorrow at 11 am",
-			"Friday 4 pm works", "between 4 and 6 tomorrow", "send it on 26th evening", "after 2 days in the evening",
+			"Friday 4 pm works", "between 4 and 6 tomorrow", "free tomorrow post 6ish", "send it on 26th evening", "after 2 days in the evening",
 			"kal 6 baje ke baad aana", "kal shaam 5 baje bhejo", "main kal 5 baje milunga",
 			"कल शाम 6 बजे के बाद आइए", "परसों 11 बजे भेजिए",
 			"நாளைக்கு 6 மணிக்கு மேல வாங்க", "naalaiku 6 mani ku mela vaanga",

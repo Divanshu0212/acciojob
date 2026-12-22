@@ -18,8 +18,9 @@ func (lx *lexicon) whenOf(toks []Token) whenTokens {
 // ordinalDay: "26th" next to a time of day is a date, not a house number.
 var ordinalDay = regexp.MustCompile(`^([12]?\d|3[01])(st|nd|rd|th)$`)
 
-// bareHour is a number that can be an hour when a day stands next to it.
-var bareHour = regexp.MustCompile(`^(0?[1-9]|1[0-2])$`)
+// bareHour is a number that can be an hour when a day stands next to it ("4",
+// "6ish").
+var bareHour = regexp.MustCompile(`^(0?[1-9]|1[0-2])[a-z]*$`)
 
 // saysWhen reports whether bytes from..to of the message only say when to
 // come ("come tomorrow after 5 pm", "kal 6 baje aana", "நாளைக்கு 6 மணிக்கு

@@ -266,6 +266,12 @@ func (t *turn) afterResolved(in nlu.Result) {
 			t.redirect(in)
 			return
 		}
+		if in.YesNo == nlu.Yes && t.conv.Expected == string(nlu.ExpectDateSlot) && t.dayKept() {
+			// "yes" to our own "what time on Thursday?" (offerKeptDay)
+			t.say(t.missingDateSlot())
+			t.trace.Decision = DecisionAsk
+			return
+		}
 		t.check("resolved", true, "nothing actionable after resolution: no reply")
 		t.trace.Decision = DecisionNone
 		return

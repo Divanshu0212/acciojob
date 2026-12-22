@@ -249,6 +249,28 @@ func TestOfferedDayAfterTheAddressIsOptional(t *testing.T) {
 	}
 }
 
+// Only the day was given before the address: the time of day is asked for
+// after it, and a yes to that question is not met with silence.
+func TestKeptDayWithoutATimeIsAskedFor(t *testing.T) {
+	h := onFriday(t)
+	n, id := startAddress(h, "en")
+	h.Send(id, "tomorrow")
+	require.Equal(t, "ASK_SLOT", lastTemplate(h.Get(id)))
+	h.Send(id, "Shop 3, Gandhi Chowk, near the bus stand, "+n.Address.Pincode)
+	h.Send(id, "yes")
+	assert.Equal(t, "ASK_SLOT", lastTemplate(h.Get(id)))
+	assert.Len(t, h.Send(id, "yes"), 1, "asked again")
+	assert.Equal(t, "RESOLVED", h.Get(id).State)
+	h.Send(id, "evening")
+	require.Equal(t, "REATTEMPT_CONFIRM", lastTemplate(h.Get(id)))
+	h.Send(id, "yes")
+	sh, _ := h.Fake.Shipment(n.AWB)
+	if assert.NotNil(t, sh.NextAttempt) {
+		assert.Equal(t, tms.NextAttempt{Date: "2026-12-26", Slot: "evening"}, *sh.NextAttempt)
+	}
+	assert.Equal(t, 2, h.WriteEvents(n.AWB))
+}
+
 // The other reasons book a day as before, and STOP wins over the question.
 func TestAddressQuestionOnlyWhereItBelongs(t *testing.T) {
 	h := onFriday(t)
