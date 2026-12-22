@@ -19,6 +19,7 @@ describe("Decision Trace checks", () => {
   it("reads a guard that stepped in as handled, and only real problems as failed", () => {
     expect(checkTone({ check: "promise", ok: false })).toBe("handled");
     expect(checkTone({ check: "human_owned", ok: false })).toBe("handled");
+    expect(checkTone({ check: "address_first", ok: false })).toBe("handled");
     expect(checkTone({ check: "llm", ok: false })).toBe("skipped");
     expect(checkTone({ check: "pincode_tms", ok: false, detail: "skipped (TMS error)" })).toBe("skipped");
     for (const check of ["pincode_format", "date_window", "tms_validation", "tms_write", "some_new_check"]) {

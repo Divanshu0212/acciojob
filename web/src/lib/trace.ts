@@ -19,6 +19,8 @@ const GUARDS: Record<string, string> = {
   high_value: "sent to a person",
   rules_vs_llm: "no guess",
   llm_confidence: "rules kept",
+  llm_language: "language kept",
+  address_first: "address first",
 };
 
 /** Optional steps with a fallback: ok=false means the fallback was used. */
