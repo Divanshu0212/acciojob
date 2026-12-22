@@ -423,3 +423,16 @@ func TestRTOConfirmDeliverReply(t *testing.T) {
 	assert.True(t, r.Confident)
 	assert.True(t, r.Has(IntentWantIt))
 }
+
+// Tapping a day chip sends its label: every weekday must parse in Tamil too.
+func TestTamilWeekdayChips(t *testing.T) {
+	for text, want := range map[string]time.Weekday{
+		"திங்கள், 28 டிசம்பர்": time.Monday, "செவ்வாய், 22 டிசம்பர்": time.Tuesday, "புதன், 23 டிசம்பர்": time.Wednesday,
+		"வியாழன், 24 டிசம்பர்": time.Thursday, "வெள்ளி, 25 டிசம்பர்": time.Friday, "சனி மாலை": time.Saturday,
+	} {
+		r := Parse(text, Context{Expected: ExpectDateSlot, ReasonCode: ReasonNotReachable})
+		if assert.NotNil(t, r.Date, text) && assert.NotNil(t, r.Date.Weekday, text) {
+			assert.Equal(t, want, *r.Date.Weekday, text)
+		}
+	}
+}
