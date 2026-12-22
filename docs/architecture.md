@@ -22,7 +22,7 @@ flowchart LR
         ENG[agent/engine<br/>turn pipeline, playbooks, timers]
         NLU[agent/nlu + datewin<br/>rules, IST dates]
         LLM[llm<br/>guarded fallback]
-        TPL[agent/templates<br/>en, hinglish, hi, ta]
+        TPL[agent/templates<br/>en, hinglish, hi, ta, tanglish]
         SAFE[safety<br/>PII vault, promise guard,<br/>injection, suppression]
         GW[channels.Gateway<br/>last gate before a customer]
         WB[writeback ledger<br/>verify, read-back, reconcile]
@@ -99,6 +99,16 @@ sequenceDiagram
     H-->>C: messages (after the write is settled)
 ```
 
+## Reply language
+
+Templates and LLM replies use one language per conversation (`conversations.language`): English, Hinglish, Hindi, Tamil or Tanglish. It starts as the order's `preferred_language` (English if none) and changes only when the customer writes.
+
+- **Script first.** Devanagari means Hindi, Tamil letters mean Tamil. For Latin letters, `nlu.Detect` weighs marker words from `internal/agent/nlu/lexicons/*.yaml`. Loanwords ("evening", "online payment") are counted apart, because Tamil and Hindi speakers use them too. Names and places ("Anna Nagar", "Panna Lal") never decide alone.
+- **Hinglish and Tanglish are never swapped on a guess.** As much evidence of one as of the other means "unknown", and the conversation keeps its language. After the customer has written one of them, only a clear majority of the other changes it.
+- **What does not change it:** "ok", "yes", "STOP", numbers, emoji, and, once the customer has written, addresses and messages made only of loanwords. The LLM's reading of the language is held to the same rules.
+- Rules: `followable` and `keepLanguage` in `engine/slots.go`, `followLLMLanguage` in `engine/llm.go`. Tests: `engine/tanglish_test.go`, `nlu/language_test.go`.
+- Limits: the chat page's own buttons and labels stay English for Tanglish, and browser speech uses `en-IN`. A Tanglish message whose words are all unknown to the lexicon keeps the current language.
+
 ## Package map
 
 | Package | One line |
@@ -115,9 +125,9 @@ sequenceDiagram
 | `internal/tms/tmsfake` | In-process TMS reproducing sandbox semantics plus fault injection |
 | `internal/chaos` | Runtime fault-injecting `RoundTripper` behind the live TMS client |
 | `internal/writeback` | Exactly-once write ledger, guards, response verification, reconciliation |
-| `internal/agent/nlu` | Rules NLU in 4 languages: tokenizer, lexicons, SMS-spelling normalization, negation, dates, slots, address, pincode |
+| `internal/agent/nlu` | Rules NLU in 4 languages plus Tanglish (best effort: spellings vary): tokenizer, lexicons, SMS-spelling normalization, negation, dates, slots, address, pincode |
 | `internal/agent/datewin` | Relative date → IST date; re-attempt window, Sunday and passed-slot checks with suggestions |
-| `internal/agent/templates` | Approved replies in en / hinglish / hi / ta, three tones, locale formatting |
+| `internal/agent/templates` | Approved replies in en / hinglish / hi / ta / tanglish, three tones, locale formatting |
 | `internal/agent/engine` | Conversation engine: turn pipeline, per-reason playbooks, confirm-back, writes, takeover, approvals, timers, Decision Trace |
 | `internal/llm` | Provider interface (Anthropic SDK, Gemini, Groq), guard, prompts, schema, pricing, call recorder |
 | `internal/safety` | PII vault and log masker, promise guard, injection detector, opt-out hashing and send gate |
@@ -173,7 +183,7 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 ## How safety works
 
 - **PII vault** (`safety/pii.go`): per conversation, seeded from the NDR (name and name tokens, phone variants, address line1) plus regex (Indian mobiles, email, UPI, Aadhaar-like, PAN, house/flat/plot/door numbers in 4 languages). Pincodes, cities and landmarks stay. Every LLM prompt is masked; `llm.Guard` refuses to send a prompt that still contains a phone, email, UPI or ID pattern. Placeholders are restored in code. Logs go through `logging.MaskingHandler`. The DB keeps raw text for the console and TMS. Canary tests: `safety/safetytest`, `httpapi/eval_test.go` `TestPIICanaryLogs`.
-- **Promise guard** (`safety/promiseguard.go`): multilingual lexicon (refund, discount, % off, cashback, free delivery, guarantee, exact times; Hindi, Hinglish, Tamil forms) plus brand `forbidden_phrases`. Templates are pre-approved; all free text (LLM steer-backs, ops replies) is scanned at the gateway and blocked on a hit. `NO_PROMISE_OFFER` is allow-listed by id because it refuses a discount.
+- **Promise guard** (`safety/promiseguard.go`): multilingual lexicon (refund, discount, % off, cashback, free delivery, guarantee, exact times; Hindi, Hinglish, Tamil, Tanglish forms) plus brand `forbidden_phrases`. Templates are pre-approved; all free text (LLM steer-backs, ops replies) is scanned at the gateway and blocked on a hit. `NO_PROMISE_OFFER` is allow-listed by id because it refuses a discount.
 - **STOP gateway**: a STOP-lexicon match (4 languages) writes `opt-out` through the ledger, inserts an AWB row (plus a phone-wide row in `OPTOUT_SCOPE=phone`; the eval channel is always per shipment) into `suppression_list` for that tenant, sends one acknowledgement, cancels timers. `channels.Gateway.Send` re-checks suppression (fail-closed), ownership (`FOR SHARE`, so a takeover and an agent send cannot interleave), closed state and the kill switch before every message, including reminders, voice and ops replies.
 - **Injection** (`safety/injection.go`): "ignore previous instructions" style probes in English and Hinglish are flagged; customer text is data in the prompt, and the LLM never picks TMS actions.
 - **Kill switch**: global and per brand. New NDRs queue for ops; in-flight turns and timers route to ops instead of replying.

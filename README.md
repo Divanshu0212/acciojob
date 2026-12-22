@@ -1,6 +1,6 @@
 # NDR Rescue Agent
 
-Chats with customers whose cash-on-delivery shipment failed, in English, Hinglish, Hindi or Tamil, and agrees a fix: a new slot, a corrected address, paying online, or a return.
+Chats with customers whose cash-on-delivery shipment failed, in English, Hinglish, Hindi, Tamil or Tanglish (Tamil in Latin letters), and agrees a fix: a new slot, a corrected address, paying online, or a return.
 It writes that fix to Dellivery's TMS **exactly once**, even when the TMS times out or loses responses, and it stays correct with the LLM switched off.
 The desk gets one console to watch every conversation, see why the agent did what it did, take over, and switch it off.
 
@@ -16,13 +16,13 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 |---|---|---|
 | M1 Discovery | 2-page note: economics, users, metrics with formulas, guardrails, scope, findings, rollout | [docs/discovery.md](docs/discovery.md) |
 | M2 TMS integration | Per-key token bucket (24/min) with priority lanes (live turn > writes > polling), jittered backoff honouring `Retry-After`, circuit breaker, resumable paginator, typed errors, pincode cache, call log; no silent POST resends | [internal/tms](internal/tms) |
-| M3 Conversation | Rules-first NLU in 4 languages (Unicode tokenizer, lexicons, SMS-spelling normalization, clause-level negation, IST relative dates, address + pincode), playbooks per reason, confirm-back, one reminder then handoff, guarded LLM fallback | [internal/agent](internal/agent) |
+| M3 Conversation | Rules-first NLU in 4 languages plus Tanglish (Unicode tokenizer, lexicons, SMS-spelling normalization, clause-level negation, IST relative dates, address + pincode), playbooks per reason, confirm-back, one reminder then handoff, guarded LLM fallback | [internal/agent](internal/agent) |
 | M4 Write-back | Exactly-once ledger: payload-hashed idempotency key, response verification, read-back before resend, `PENDING_RECONCILE` + reconcile job, terminal-state and amendment guards; merged local + TMS timeline | [internal/writeback](internal/writeback) |
 | M5 Ops console | Live queue (SSE), workbench with transcript, Timeline, Decision Trace, Outcome & Writes, takeover / handback / quick actions, handoff card, approvals; Metrics, Resilience, Insights, Brands, Settings, Privacy | [web/](web), [internal/httpapi](internal/httpapi) |
 | M6 Safety | PII vault on every LLM prompt + masked logs + canary tests; promise guard; STOP enforced at the send gateway; injection detector; kill switch | [internal/safety](internal/safety), [internal/channels](internal/channels) |
 | G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and ₹ | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
 | G2 Brand config | 10 pilot brand profiles: tone, languages, allowed actions, autonomy (`auto` / `approve_writes` / `draft_only`), timers, quiet hours, amendment and escalation limits | [internal/brands](internal/brands) |
-| Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's script | [internal/agent/templates](internal/agent/templates) |
+| Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
 | Bonus: voice | Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
 | Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, ₹-at-risk priority with quiet hours, ₹ cost meter | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
@@ -123,8 +123,8 @@ What is covered:
 - **Race**: whole suite under `-race`; concurrent ledger executes, takeover racing an agent reply, concurrent turns with one idempotency key.
 - **Fuzz**: `FuzzParse` (NLU never panics on arbitrary Unicode).
 - **Generalization**: unseen phrasings in 4 languages must parse ≥ 90% correctly with no confident misparse (`internal/agent/nlu/generalization_test.go`); negation cases (`negation_test.go`); dev/holdout sample checks that skip without the pilot pack.
-- **Safety**: PII mask round-trip property, canary over LLM payloads and logs, promise guard in 4 languages, injection, suppression.
-- **Templates**: every message id in all 4 languages, Indic script purity, confirm-backs restate details; review sheet kept in sync (`REVIEW.md`).
+- **Safety**: PII mask round-trip property, canary over LLM payloads and logs, promise guard in 4 languages plus Tanglish, injection, suppression.
+- **Templates**: every message id in all 5 languages, script purity, Hinglish and Tanglish never mixed, confirm-backs restate details, every reply a message asks for is understood by the NLU; review sheet kept in sync (`REVIEW.md`).
 - **Web**: Vitest + Testing Library (SSE cache reducers, chips, reschedule dates, pay card, route smoke).
 
 CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-lint, govulncheck, SPA build, Docker build. Web unit tests and the live eval smoke are run locally, not in CI yet.
@@ -141,7 +141,7 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - [x] Foundation: config, clock, masked logging, migrations, store, router, Docker, CI
 - [x] TMS client (lanes, limiter, retries, breaker, paginator) + fake TMS + sandbox fixtures
 - [x] Write ledger with read-back reconciliation (property test: no duplicates under chaos)
-- [x] Conversation engine, rules NLU (negation, SMS spelling), playbooks, 4-language templates
+- [x] Conversation engine, rules NLU (negation, SMS spelling), playbooks, templates in 4 languages plus Tanglish
 - [x] Eval hooks (`/api/eval/*`) and eval harness (`cmd/eval`)
 - [x] Safety: PII vault + log masking, promise guard, STOP gateway, injection detector, kill switch
 - [x] LLM fallback (masked, structured output, cost recorded)
@@ -151,7 +151,7 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - [x] Docs: discovery, architecture, runbook, demo script, ADRs
 - [ ] Deploy to the free VM and fill in the live URL
 - [ ] Recorded eval report (dev + holdout) with ₹ per rescue
-- [ ] Native-speaker review of Hindi/Tamil templates (sheet: `internal/agent/templates/REVIEW.md`)
+- [ ] Native-speaker review of the Hindi, Tamil and Tanglish templates (sheet: `internal/agent/templates/REVIEW.md`)
 - [ ] Next: WhatsApp/Telegram channel adapter, persona simulator + red-team runner, Playwright smoke, delivery-outcome feed for re-attempt success, manual reconcile endpoint, `APP_SECRET` re-keying tool
 
 ## Licence
