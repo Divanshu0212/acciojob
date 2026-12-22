@@ -173,11 +173,15 @@ func (b *addrBuilder) piece(text string, forcedLandmark bool) {
 		return
 	}
 	toks := Tokenize(text)
-	// strip leading prefixes/apologies/filler: "It is", "Full address", "Sorry", "माफ़ कीजिए"
+	// strip leading prefixes/apologies/filler/yes-no: "It is", "Full address",
+	// "Sorry", "माफ़ कीजिए", "yes", "haan" (but "No 8" is a door number)
 	for len(toks) > 0 {
-		ms := b.lx.scan(toks, setOf(catAddressPrefix, catApology, catAddressFiller))
+		ms := b.lx.scan(toks, setOf(catAddressPrefix, catApology, catAddressFiller, catYes, catNo))
 		if len(ms) == 0 || ms[0].start != 0 {
 			break
+		}
+		if yn := ms[0].cat == catYes || ms[0].cat == catNo; yn && (numberAbbrev(toks, 0) || utf8.RuneCountInString(toks[0].Text) < 2) {
+			break // "No 8" is a door number; "K Block" is a block letter
 		}
 		end := ms[0].end
 		if end >= len(toks) {
