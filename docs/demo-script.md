@@ -6,7 +6,7 @@ Live path through every rubric area and bonus, then the walkthrough role-play an
 
 Server env: `EVAL_HOOKS=true`, `REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`, `CHAOS=off`, an LLM provider (or `LLM_MODE=off` to show rules-only), `OPS_USERS` with a `lead` user. Optional for Insights: `TMS_API_KEY=<demo tenant>`, `INGEST_ENABLED=true`, `INGEST_AUTOSTART=false` (pulls the tenant's 2,000 NDRs in a few minutes on the P2 lane; nothing is sent).
 
-Create demo conversations on a fresh sandbox tenant (synthetic names only):
+Create demo conversations on a fresh sandbox tenant (synthetic names only; needs `jq`):
 
 ```bash
 TMS=https://d2fx6o52qv8n2b.cloudfront.net; BASE=https://<host>
@@ -45,26 +45,36 @@ If something is slow, skip the voice call and show the eval report instead (`eva
 
 ## 2. Role-play: "Your bot rescheduled a shipment to the wrong day"
 
-| Step | Say | Do on screen |
-|---|---|---|
-| 1. Own it, fix first | "That's on us. Let me fix this shipment now, then show you what happened." | Queue → search the AWB → workbench → **Take over** → **Reschedule delivery** (dialog offers only valid days, no Sunday) → message the customer in their language |
-| 2. Facts | "Here is exactly what the customer wrote, what we read, what we showed them and what they confirmed." | **Decision Trace** for each turn (masked text, rules date/slot, checks, decision, template) → transcript shows the confirm-back with weekday and date and the customer's yes → **Outcome & Writes**: key, attempts, status → **Timeline**: TMS event with our tag and time |
-| 3. Classify | "Misparse, customer confusion despite confirm-back, window/policy issue, lost-response/duplicate, or a human override?" | Trace shows which; `audit_log` shows any human action |
-| 4. Blast radius | "Same signature in the last 7 days:" | SQL below |
-| 5. Structural fix + lock | "Confirm-back already shows absolute weekday + date. For this pattern: require chip confirmation (e.g. relative dates after midnight), add the transcript to the eval set, ship behind `approve_writes`." | Brands → set the brand to `approve_writes` for 48 h |
-| 6. Why not switch it off? | "You can, per brand, in one click. But it rescues N/day at ₹X each; approve-writes keeps the rescues and puts a human on every write." | Settings kill switch; Metrics ₹ per rescue |
+Prepare three real misreadings before the call. The rules are confident about A and B, so they come out the same with or without an LLM; with an LLM, C may be read correctly, which does not change the story. `mk` is from section 0; `DAY` is a weekday two or three days ahead, not Sunday:
 
-```sql
--- relative dates parsed between 00:00 and 04:00 IST in the last 7 days
-SELECT awb, at, masked_payload_json->'rules'->>'date' AS date_expr,
-       masked_payload_json->>'decision' AS decision
-FROM timeline_events
-WHERE type = 'turn.trace' AND at > now() - interval '7 days'
-  AND extract(hour FROM at AT TIME ZONE 'Asia/Kolkata') < 4
-  AND masked_payload_json->'rules'->>'date' IS NOT NULL;
+```bash
+say() { curl -s -X POST $BASE/api/eval/conversations/$1/messages -H 'content-type: application/json' -d "{\"text\":\"$2\"}" | jq -r '.messages[].text'; }
+DAY=friday
+A=$(mk CUSTOMER_NOT_REACHABLE en); say $A "any time after tomorrow, in the evening"; say $A yes; say $A "$DAY evening please"   # the incident, left open
+B=$(mk CUSTOMER_NOT_REACHABLE en); say $B "any time after tomorrow, in the evening"; say $B yes; say $B "wrong day"            # same cause, same trigger
+C=$(mk CUSTOMER_NOT_REACHABLE hinglish); say $C "parso shaam ko, kal ghar pe nahi rahunga"; say $C haan; say $C "maine parso bola tha"   # another trigger: not counted
 ```
 
-Good to know: the ops reschedule is a **correction**, not a customer amendment. It works even if the customer already used their amendment (`max_amendments`, default 1), takes the next revision (new idempotency key, so it lands exactly once; a double click replays), and shows up as `ops.override` (actor `ops:<you>`) on the Timeline and in `audit_log`. Still refused: an opted-out customer, a write still `PENDING_RECONCILE`, and a re-attempt after our own RTO unless sent with `override: true`. The "midnight chip confirmation" rule is **next**, not built.
+On a Saturday "after tomorrow" is after a Sunday, so the agent offers Monday and nothing goes wrong; use C's wording for A and B then.
+
+Everything is on one page. Queue → search the AWB → open conversation A → **What happened?**
+
+| Step | Say | On the page |
+|---|---|---|
+| 1. Own it | "That's on us. We booked the wrong day, and it is not fixed yet." | **Result**: the first sentence says what went wrong and whether it is fixed. The line below it is what the TMS shows right now |
+| 2. Facts | "They wrote 'any time after tomorrow'. We read back tomorrow, and they said yes to it. The yes does not make it right." | The yellow box: **They asked for / They said yes to**. Below it every message with time and exact words, the wrong steps in red |
+| 3. Why | "The agent took the day after the word 'after' as the delivery day. That is a reading error, not the customer changing their mind." | **Why**: one cause, by rules from stored facts, with the evidence. No LLM writes this page |
+| 4. Who else | "We compared every booking of the last 7 days. One other has the same cause and the same trigger, and it is still open." | **Who else is affected**: count, what was compared, links. C is not in the list: it is a misreading too, but for another reason |
+| 5. Fix it now | "I'll correct this one while we talk." | **Take over and reschedule** opens the dialog on the day the customer asked for → **Schedule re-attempt** → tell the customer in the chat → **What happened?** again: **Fixed**, and the TMS shows the new day |
+| 6. For the brand | "You can forward this." | **Copy for email**: no customer name, phone or address, no other brand's shipments, no staff names |
+| 7. Structural fix + lock | "Such a message should get a question with buttons, not a read-back. Until that ships, a person approves every write for this brand." | **Follow-up for engineering**; Brands → `approve_writes` |
+| 8. Why not switch it off? | "You can, per brand, in one click. But it rescues N/day at ₹X each; approve-writes keeps the rescues and puts a human on every write." | Settings kill switch; Metrics ₹ per rescue |
+
+If Ritu asks about another conversation, press the same button. It also says "Nothing went wrong, as far as our records show", "the customer changed their mind", "our desk changed it", or "we cannot tell from our records", and why. Do not argue with a "cannot tell": it means somebody has to ask the customer.
+
+If she wants the raw data: **Decision Trace** on the conversation has every turn (masked text, rules, checks, decision, template, TMS calls with idempotency keys).
+
+Good to know: the ops reschedule is a **correction**, not a customer amendment. It works even if the customer already used their amendment (`max_amendments`, default 1), takes the next revision (new idempotency key, so it lands exactly once; a double click replays), and shows up as `ops.override` (actor `ops:<you>`) on the Timeline and in `audit_log`. Still refused: an opted-out customer, a write still `PENDING_RECONCILE`, and a re-attempt after our own RTO unless sent with `override: true`. Opening the report is audited too (`incident.open`). Asking with buttons when a message names a limit or two days is **next**, not built.
 
 ## 3. Scoping trade-offs (ADRs in `docs/adr/`)
 
