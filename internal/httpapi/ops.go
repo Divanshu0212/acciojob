@@ -98,9 +98,9 @@ type OpsModule struct {
 }
 
 type tmsCached struct {
-	at      time.Time
-	updated time.Time // conversation updated_at when fetched
-	entries []TMSTimelineEntry
+	at       time.Time
+	updated  time.Time // conversation updated_at when fetched
+	shipment tms.Shipment
 }
 
 type hoCached struct {
@@ -149,6 +149,7 @@ func (m *OpsModule) Mount(r chi.Router) {
 		r.Get("/api/ops/conversations/{id}", m.detail)
 		r.Get("/api/ops/conversations/{id}/tms-timeline", m.tmsTimeline)
 		r.Get("/api/ops/conversations/{id}/handoff", m.handoffCard)
+		r.Get("/api/ops/conversations/{id}/incident", m.incident)
 		r.Post("/api/ops/conversations/{id}/takeover", m.takeover)
 		r.Post("/api/ops/conversations/{id}/handback", m.handback)
 		r.Post("/api/ops/conversations/{id}/reply", m.reply)
@@ -476,42 +477,47 @@ func (m *OpsModule) tmsTimeline(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *OpsModule) readTMSTimeline(ctx context.Context, s store.ConvSummaryRow) TMSTimeline {
+	c, fresh := m.shipment(ctx, s, true)
+	out := TMSTimeline{Entries: make([]TMSTimelineEntry, 0, len(c.shipment.Timeline)), Stale: !fresh}
+	if !c.at.IsZero() {
+		out.ReadAt = utcPtr(&c.at)
+	}
+	for _, e := range c.shipment.Timeline {
+		out.Entries = append(out.Entries, TMSTimelineEntry{At: e.At.UTC(), Event: e.Event, Detail: e.Detail})
+	}
+	return out
+}
+
+// shipment is the conversation's shipment as the TMS has it: the cached copy
+// while it is current, else a new read when wait is set. fresh is false when
+// neither is there; c is then the last copy, or empty when there never was one.
+func (m *OpsModule) shipment(ctx context.Context, s store.ConvSummaryRow, wait bool) (c tmsCached, fresh bool) {
 	m.tmsMu.Lock()
 	c, ok := m.tmsCache[s.ID]
 	m.tmsMu.Unlock()
-	out := TMSTimeline{Entries: []TMSTimelineEntry{}}
-	if ok {
-		out.Entries, out.ReadAt = c.entries, utcPtr(&c.at)
+	if ok && m.Clock.Now().Sub(c.at) < m.TMSTimelineTTL && c.updated.Equal(s.UpdatedAt) {
+		return c, true
 	}
-	if ok && time.Since(c.at) < m.TMSTimelineTTL && c.updated.Equal(s.UpdatedAt) {
-		return out
-	}
-	if m.Shipments == nil {
-		out.Stale = true
-		return out
+	if !wait || m.Shipments == nil {
+		return c, false
 	}
 	tctx, cancel := context.WithTimeout(ctx, m.TMSTimelineTimeout)
 	defer cancel()
 	sh, err := m.Shipments(tctx, s.TenantID, s.AWB)
 	if err != nil {
 		if ctx.Err() == nil { // not just a closed tab
-			m.Logger.Warn("tms timeline unavailable", "conversation_id", s.ID, "err", err)
+			m.Logger.Warn("tms shipment read failed", "conversation_id", s.ID, "err", err)
 		}
-		out.Stale = true
-		return out
+		return c, false
 	}
-	now := time.Now().UTC()
-	out = TMSTimeline{Entries: make([]TMSTimelineEntry, 0, len(sh.Timeline)), ReadAt: &now}
-	for _, e := range sh.Timeline {
-		out.Entries = append(out.Entries, TMSTimelineEntry{At: e.At.UTC(), Event: e.Event, Detail: e.Detail})
-	}
+	c = tmsCached{at: m.Clock.Now(), updated: s.UpdatedAt, shipment: sh}
 	m.tmsMu.Lock()
 	if len(m.tmsCache) > 2000 {
 		m.tmsCache = map[string]tmsCached{}
 	}
-	m.tmsCache[s.ID] = tmsCached{at: now, updated: s.UpdatedAt, entries: out.Entries}
+	m.tmsCache[s.ID] = c
 	m.tmsMu.Unlock()
-	return out
+	return c, true
 }
 
 func (m *OpsModule) invalidateTMS(id string) {
