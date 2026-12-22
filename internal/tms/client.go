@@ -464,7 +464,10 @@ func (c *Client) do(ctx context.Context, cl call) error {
 		attempts int
 	)
 	for attempt := 1; attempt <= c.retry.MaxAttempts; attempt++ {
-		if c.breaker.state() == BreakerOpen {
+		// The breaker keeps background work off a failing TMS. A live turn
+		// (P0) goes through: its customer is waiting, it has less time than
+		// the breaker stays open, and the limiter and ctx still bound it.
+		if cl.lane != P0 && c.breaker.state() == BreakerOpen {
 			c.record(cl, attempt, 0, 0, ErrCircuitOpen)
 			lastErr = ErrCircuitOpen
 			break
@@ -484,7 +487,11 @@ func (c *Client) do(ctx context.Context, cl call) error {
 
 		start := time.Now()
 		var wrote atomic.Bool // the request was fully written to the connection
-		res, err := c.breaker.execute(func() (*attemptResult, error) { return c.attempt(ctx, cl, payload, &wrote) })
+		send := func() (*attemptResult, error) { return c.attempt(ctx, cl, payload, &wrote) }
+		res, err := c.breaker.execute(send)
+		if cl.lane == P0 && errors.Is(err, ErrCircuitOpen) { // rejected without sending
+			res, err = send()
+		}
 		latency := time.Since(start)
 		status := 0
 		if res != nil {

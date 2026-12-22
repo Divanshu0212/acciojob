@@ -311,11 +311,33 @@ func TestBreakerOpensAndShortCircuits(t *testing.T) {
 		require.ErrorIs(t, err, tms.ErrTransient)
 	}
 	assert.Equal(t, tms.BreakerOpen, e.client.BreakerState())
-	before := e.fake.Chaos().Stats().Requests
-	_, err := e.client.GetShipment(ctx, tms.P0, e.awb(0))
-	assert.ErrorIs(t, err, tms.ErrCircuitOpen)
-	assert.Equal(t, before, e.fake.Chaos().Stats().Requests, "short-circuited: nothing sent")
+	for _, lane := range []tms.Lane{tms.P1, tms.P2} {
+		before := e.fake.Chaos().Stats().Requests
+		_, err := e.client.GetShipment(ctx, lane, e.awb(0))
+		assert.ErrorIs(t, err, tms.ErrCircuitOpen)
+		assert.Equal(t, before, e.fake.Chaos().Stats().Requests, "short-circuited: nothing sent")
+	}
 	assert.Equal(t, tms.BreakerOpen, e.client.Stats().Breaker)
+}
+
+// A customer waiting for an answer has less time than the breaker stays open:
+// background failures must not cost them their turn.
+func TestOpenBreakerNeverBlocksALiveTurn(t *testing.T) {
+	pol := fastPolicy
+	pol.MaxAttempts = 1
+	e := newEnv(t, tmsfake.Config{Faults: tmsfake.Faults{P500: 1, Seed: 1}}, tms.WithRetryPolicy(pol))
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		_, _ = e.client.GetShipment(ctx, tms.P2, e.awb(0))
+	}
+	require.Equal(t, tms.BreakerOpen, e.client.BreakerState())
+	e.fake.Chaos().Set(tmsfake.Faults{})
+
+	sh, err := e.client.GetShipment(ctx, tms.P0, e.awb(0))
+	require.NoError(t, err)
+	assert.Equal(t, e.awb(0), sh.AWB)
+	_, err = e.client.GetShipment(ctx, tms.P2, e.awb(0))
+	assert.ErrorIs(t, err, tms.ErrCircuitOpen, "background work still waits for the breaker")
 }
 
 func TestBreakerHalfOpenRecovers(t *testing.T) {
