@@ -94,7 +94,7 @@ function resilienceTick() {
     } else if (roll < 0.02) status = 429;
     else if (roll < 0.03) status = 503;
     const attempt = status === 200 ? 1 : 1 + Math.floor(rand() * 2);
-    const key = status === 0 ? "lost" : String(status);
+    const key = status === 0 ? "error" : String(status);
     r.calls.by_status[key] = (r.calls.by_status[key] ?? 0) + 1;
     r.calls.total += 1;
     if (status !== 200) r.calls.retries += 1;
@@ -114,7 +114,7 @@ function resilienceTick() {
   }
   r.recent = r.recent.slice(0, 50);
   for (const k of r.keys) {
-    k.tokens = Math.max(0, Math.min(30, k.tokens + Math.round(rand() * 8 - 4 - (chaos.enabled ? 2 : 0))));
+    k.tokens = Math.max(0, Math.min(k.burst, k.tokens + Math.round(rand() * 2 - 1 - (chaos.enabled ? 0.5 : 0))));
     k.waiting = { p0: rand() < 0.2 ? 1 : 0, p1: Math.floor(rand() * 3), p2: Math.floor(rand() * (chaos.enabled ? 12 : 5)) };
     const fails = chaos.enabled ? chaos.p500 + chaos.p429 : 0;
     k.breaker = fails > 0.4 ? "open" : fails > 0.2 ? (rand() < 0.5 ? "half-open" : "closed") : "closed";

@@ -124,8 +124,32 @@ export interface Me {
   role: Role;
 }
 
+/** Every queue row is in exactly one view; the server decides which. */
+export type QueueView = "waiting" | "scheduled" | "in_progress" | "needs_human" | "done";
+export type QueueSort = "priority" | "sla" | "oldest" | "recent";
+
+/** Why a row ranks where it does: priority = cod_inr × rescue_odds × attempt_weight. */
+export interface PriorityFactors {
+  cod_inr: number;
+  rescue_odds: number;
+  attempt_weight: number;
+}
+
+/** Set on rows that are NDRs nobody has contacted yet (no conversation). */
+export interface QueueRow {
+  contact_at: string;
+  source: string;
+  ghost_signals: string[];
+  language_known: boolean;
+  starting: boolean;
+  start_failed: boolean;
+}
+
 export interface ConversationSummary {
+  /** Conversation id, or the NDR event id while `queue` is set. */
   id: string;
+  ndr_event_id: string;
+  view: QueueView;
   awb: string;
   brand: string;
   reason_code: ReasonCode;
@@ -137,6 +161,7 @@ export interface ConversationSummary {
   cod_amount: number;
   attempt_no: number;
   priority: number;
+  priority_factors?: PriorityFactors;
   flags: Flag[];
   attempted_at: string;
   opened_at: string | null;
@@ -145,12 +170,39 @@ export interface ConversationSummary {
   sla_due_at: string | null;
   resolved_at: string | null;
   chat_url: string;
+  queue?: QueueRow;
 }
 
 export interface ConversationListResponse {
   items: ConversationSummary[];
   next_cursor: string | null;
   total: number;
+}
+
+export interface QueueStatus {
+  counts: {
+    waiting: number;
+    scheduled: number;
+    in_progress: number;
+    needs_human: number;
+    done: number;
+    not_contacted_cod_inr: number;
+  };
+  starting: number;
+  skipped: Record<string, number>;
+  intake: { enabled: boolean; autostart: boolean; starts_per_min: number };
+  window: { open: boolean; hours: string; opens_at: string } | null;
+}
+
+export interface StartBatchResponse {
+  accepted: string[];
+  starts_per_min: number;
+}
+
+export interface QueueUpdate {
+  added: ConversationSummary[];
+  starting: string[];
+  stopped: { id: string; reason: string; removed: boolean }[];
 }
 
 export interface Write {
@@ -177,6 +229,7 @@ export interface TraceStep {
     slot?: string;
     address?: Record<string, string>;
     reasons: string[];
+    confident?: boolean;
   };
   llm?: {
     provider: string;
@@ -205,19 +258,25 @@ export interface TmsTimelineEntry {
   detail: string;
 }
 
+export interface TmsTimeline {
+  entries: TmsTimelineEntry[];
+  /** When the TMS last answered; null = never for this shipment. */
+  read_at: string | null;
+  stale: boolean;
+}
+
 export interface Handoff {
   summary: string;
   suggested_reply: string;
+  source: "record" | "llm";
 }
 
 export interface ConversationDetail {
   conversation: ConversationDetailConversation;
   messages: Message[];
   timeline: TimelineEvent[];
-  tms_timeline: TmsTimelineEntry[];
   writes: Write[];
   trace: TraceStep[];
-  handoff: Handoff | null;
 }
 
 export interface ActionResponse {
@@ -270,6 +329,8 @@ export type BreakerState = "closed" | "open" | "half-open";
 export interface ResilienceKey {
   key_fp: string;
   tokens: number;
+  burst: number;
+  rpm: number;
   waiting: { p0: number; p1: number; p2: number };
   paused_until: string | null;
   breaker: BreakerState;
@@ -305,11 +366,13 @@ export interface Resilience {
 
 export interface Insights {
   ghost: {
-    by_hour: { hour: number; ndrs: number; disputed: number }[];
-    by_pincode: { pincode: string; city: string; ndrs: number; night_share: number; disputed: number }[];
+    /** One sentence computed from the data. */
+    finding: string;
+    by_hour: { hour: number; ndrs: number; replied: number; disputed: number }[];
+    by_pincode: { pincode: string; city: string; ndrs: number; night_share: number; replied: number; disputed: number }[];
   };
   address_hotspots: { pincode: string; city: string; address_ndrs: number; landmark_needed: number }[];
-  recommendations: { title: string; detail: string; impact_inr?: number }[];
+  recommendations: { title: string; detail: string; impact_inr?: number; shipments?: number }[];
 }
 
 export type BrandAction = "reattempt" | "address_update" | "prepaid" | "rto";
@@ -338,6 +401,8 @@ export interface Settings {
   llm: { mode: string; provider: string; model: string };
   reminder_delay_s: number;
   handoff_delay_s: number;
+  rto_cost_inr: number;
+  msg_cost_inr: number;
 }
 
 export interface Privacy {
@@ -351,6 +416,7 @@ export interface Privacy {
 
 export type OpsStreamEvent =
   | { type: "conversation.updated"; data: ConversationSummary }
+  | { type: "queue.updated"; data: QueueUpdate }
   | { type: "message.created"; data: { conversation_id: string; message: Message } }
   | { type: "timeline.appended"; data: { conversation_id: string; event: TimelineEvent } }
   | { type: "metrics.tick"; data: Kpis }
@@ -362,6 +428,9 @@ export type ChatStreamEvent =
   | { type: "call"; data: CallEvent };
 
 export interface ConversationFilters {
+  view?: QueueView;
+  sort?: QueueSort;
+  resolved_from?: string;
   state?: string;
   reason?: string;
   language?: string;

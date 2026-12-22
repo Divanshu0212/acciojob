@@ -1,5 +1,5 @@
-import { useCallback } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, qs } from "./client";
 import { applyOpsEvent, keys, type ListData } from "./cache";
 import { useEventStream } from "./sse";
@@ -11,6 +11,7 @@ import type {
   ConversationFilters,
   ConversationListResponse,
   ConversationSummary,
+  Handoff,
   Insights,
   Kpis,
   Me,
@@ -18,9 +19,12 @@ import type {
   Metrics,
   OpsStreamEvent,
   Privacy,
+  QueueStatus,
   Resilience,
   Settings,
   Slot,
+  StartBatchResponse,
+  TmsTimeline,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -75,6 +79,61 @@ export function useConversation(id: string) {
   return useQuery<ConversationDetail, ApiError>({
     queryKey: keys.conversation(id),
     queryFn: () => api.get<ConversationDetail>(`/api/ops/conversations/${enc(id)}`),
+  });
+}
+
+/** The shipment's history as the TMS has it; loads on its own so a slow TMS never holds up the page. */
+export function useTmsTimeline(id: string) {
+  return useQuery<TmsTimeline, ApiError>({
+    queryKey: keys.tmsTimeline(id),
+    queryFn: () => api.get<TmsTimeline>(`/api/ops/conversations/${enc(id)}/tms-timeline`),
+    refetchInterval: (q) => (q.state.data?.stale ? 20_000 : false),
+  });
+}
+
+/** The handoff card; asked for only while a person has, or should take, the conversation. */
+export function useHandoff(id: string, enabled: boolean) {
+  return useQuery<Handoff | null, ApiError>({
+    queryKey: keys.handoff(id),
+    queryFn: async () => (await api.get<{ handoff: Handoff | null }>(`/api/ops/conversations/${enc(id)}/handoff`)).handoff,
+    enabled,
+  });
+}
+
+// ---------- waiting queue ----------
+
+/** Tab counts and intake status, for the filters every tab shares. */
+export function useQueueStatus(f: Pick<ConversationFilters, "reason" | "language" | "brand" | "q">) {
+  const { reason, language, brand, q } = f;
+  return useQuery<QueueStatus, ApiError>({
+    queryKey: keys.queueStatus({ reason, language, brand, q }),
+    queryFn: () => api.get<QueueStatus>(`/api/ops/queue${qs({ reason, language, brand, q })}`),
+    refetchInterval: 60_000, // the contact window opens and closes without an event
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Errors after which the row is no longer in the queue. */
+const LEFT_QUEUE = new Set(["closed_in_tms", "opted_out", "not_found", "not_waiting"]);
+
+export function useStartOne() {
+  const qc = useQueryClient();
+  return useMutation<ConversationSummary, ApiError, { row: ConversationSummary; outside_window?: boolean }>({
+    mutationFn: ({ row, outside_window }) => api.post<ConversationSummary>(`/api/ops/queue/${enc(row.id)}/start`, { outside_window }),
+    onSuccess: (s) => applyOpsEvent(qc, { type: "conversation.updated", data: s }),
+    onError: (e, { row }) => {
+      if (LEFT_QUEUE.has(e.code)) {
+        applyOpsEvent(qc, { type: "queue.updated", data: { added: [], starting: [], stopped: [{ id: row.id, reason: e.code, removed: true }] } });
+      }
+    },
+  });
+}
+
+export function useStartBatch() {
+  const qc = useQueryClient();
+  return useMutation<StartBatchResponse, ApiError, { ids: string[]; outside_window?: boolean }>({
+    mutationFn: (body) => api.post<StartBatchResponse>("/api/ops/queue/start", body),
+    onSuccess: (r) => applyOpsEvent(qc, { type: "queue.updated", data: { added: [], starting: r.accepted, stopped: [] } }),
   });
 }
 
@@ -216,7 +275,7 @@ export function usePrivacy(id: string) {
 
 // ---------- live stream ----------
 
-const OPS_EVENTS = ["conversation.updated", "message.created", "timeline.appended", "metrics.tick", "resilience.tick"];
+const OPS_EVENTS = ["conversation.updated", "queue.updated", "message.created", "timeline.appended", "metrics.tick", "resilience.tick"];
 
 export function useOpsStream(enabled: boolean) {
   const qc = useQueryClient();
@@ -224,5 +283,15 @@ export function useOpsStream(enabled: boolean) {
     (type: string, data: unknown) => applyOpsEvent(qc, { type, data } as OpsStreamEvent),
     [qc],
   );
-  return useEventStream(enabled ? "/api/ops/stream" : null, OPS_EVENTS, onEvent);
+  const status = useEventStream(enabled ? "/api/ops/stream" : null, OPS_EVENTS, onEvent);
+  // After a gap the server replays what it still has; refetch in case it could not.
+  const lost = useRef(false);
+  useEffect(() => {
+    if (status === "reconnecting") lost.current = true;
+    if (status === "open" && lost.current) {
+      lost.current = false;
+      for (const queryKey of [keys.conversationsAll, keys.queueStatusAll, ["conversation"]]) void qc.invalidateQueries({ queryKey });
+    }
+  }, [status, qc]);
+  return status;
 }

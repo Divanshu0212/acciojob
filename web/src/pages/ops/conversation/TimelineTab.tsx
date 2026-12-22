@@ -1,6 +1,7 @@
 import { format } from "date-fns";
-import { AlertTriangle, Bot, Cog, Headset, Server, User } from "lucide-react";
-import type { ConversationDetail, OutcomeAction } from "@/api/types";
+import { AlertTriangle, Bot, Cog, Headset, Loader2, RefreshCw, Server, User } from "lucide-react";
+import type { ConversationDetail, OutcomeAction, TmsTimeline } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // Event names observed on the Dellivery sandbox (internal/tms/testdata/fixtures).
@@ -23,19 +24,25 @@ interface Row {
   drift?: boolean;
 }
 
-/** TMS drift: we wrote outcome X but the TMS's latest meaningful event says something else (or nothing). */
-export function detectDrift(d: ConversationDetail): { drift: boolean; expected?: string; actual?: string } {
+/**
+ * TMS drift: we wrote outcome X but the TMS's latest meaningful event says
+ * something else (or nothing). Only judged on a history read after the
+ * write: a TMS that did not answer is not evidence of drift.
+ */
+export function detectDrift(d: ConversationDetail, tms: TmsTimeline | undefined): { drift: boolean; expected?: string; actual?: string } {
   const o = d.conversation.outcome;
-  if (!o || o.status !== "written") return { drift: false };
+  if (!o || o.status !== "written" || !tms?.read_at || tms.stale) return { drift: false };
   const expected = EXPECTED_TMS[o.action];
   if (!expected) return { drift: false };
-  const meaningful = d.tms_timeline.filter((e) => !NEUTRAL_TMS.has(e.event));
+  const written = d.writes.filter((w) => w.action === o.action).at(-1);
+  if (written && Date.parse(tms.read_at) < Date.parse(written.updated_at)) return { drift: false };
+  const meaningful = tms.entries.filter((e) => !NEUTRAL_TMS.has(e.event));
   const actual = meaningful.at(-1)?.event;
   return { drift: actual !== expected, expected, actual };
 }
 
-export function mergeTimeline(d: ConversationDetail): Row[] {
-  const drift = detectDrift(d);
+export function mergeTimeline(d: ConversationDetail, tms: TmsTimeline | undefined): Row[] {
+  const drift = detectDrift(d, tms);
   const rows: Row[] = [
     ...d.timeline.map((e) => ({
       key: `l-${e.id}`,
@@ -48,7 +55,7 @@ export function mergeTimeline(d: ConversationDetail): Row[] {
         .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
         .join(" · "),
     })),
-    ...d.tms_timeline.map((e, i) => ({
+    ...(tms?.entries ?? []).map((e, i) => ({
       key: `t-${i}`,
       at: e.at,
       source: "tms" as const,
@@ -70,16 +77,40 @@ function ActorIcon({ actor }: { actor: string }) {
   return <Cog className={cls} aria-label="system" />;
 }
 
-export function TimelineTab({ detail }: { detail: ConversationDetail }) {
-  const rows = mergeTimeline(detail);
-  const drift = detectDrift(detail);
+/** Whether the TMS rows below are there, on their way, or missing. */
+function TmsStatus({ tms, loading, onRetry }: { tms: TmsTimeline | undefined; loading: boolean; onRetry: () => void }) {
+  if (!tms || tms.stale) {
+    const text = loading
+      ? "Reading the shipment's history from the TMS…"
+      : tms?.read_at
+        ? `The TMS is not answering. Its entries below are from ${format(new Date(tms.read_at), "HH:mm:ss")}.`
+        : "The TMS is not answering, so its entries are missing below.";
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+        {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+        {text}
+        {loading ? null : (
+          <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={onRetry}>
+            <RefreshCw /> Try again
+          </Button>
+        )}
+      </div>
+    );
+  }
+  return null;
+}
+
+export function TimelineTab({ detail, tms, loading, onRetry }: { detail: ConversationDetail; tms: TmsTimeline | undefined; loading: boolean; onRetry: () => void }) {
+  const rows = mergeTimeline(detail, tms);
+  const drift = detectDrift(detail, tms);
   return (
     <div className="flex flex-col gap-2">
+      <TmsStatus tms={tms} loading={loading} onRetry={onRetry} />
       {drift.drift ? (
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            TMS drift: we expect <b>{drift.expected}</b>, TMS shows <b>{drift.actual ?? "nothing yet"}</b>. The reconciler will re-check; escalate if it persists.
+            TMS drift: after our write we expect <b>{drift.expected}</b>, but the latest entry in the TMS is <b>{drift.actual ?? "none"}</b>. Check the shipment in the TMS before promising the customer anything.
           </span>
         </div>
       ) : null}

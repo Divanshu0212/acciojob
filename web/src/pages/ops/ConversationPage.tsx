@@ -1,8 +1,8 @@
-import { ArrowLeft, Bot, ExternalLink, Hand, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeft, Bot, ExternalLink, Hand, Loader2, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { useAction, useBrands, useConversation, useHandback, useMe, useReply, useStartCall, useTakeover } from "@/api/hooks";
-import type { ConversationDetail } from "@/api/types";
+import { useAction, useBrands, useConversation, useHandback, useHandoff, useMe, useReply, useStartCall, useTakeover, useTmsTimeline } from "@/api/hooks";
+import type { ConversationDetail, ConversationSummary } from "@/api/types";
 import { FlagIcons, LangBadge, ReasonBadge, StateBadge } from "@/components/badges";
 import { ErrorBox, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +89,56 @@ function Header({ detail }: { detail: ConversationDetail }) {
   );
 }
 
+/** Why this is on the desk and a reply to start from: shown as soon as a person has, or should take, the conversation. */
+function HandoffCard({ c, onUse }: { c: ConversationSummary; onUse: (text: string) => void }) {
+  const human = c.owner === "human";
+  const wanted = human || c.view === "needs_human";
+  const q = useHandoff(c.id, wanted);
+  if (!wanted || (q.isSuccess && !q.data)) return null;
+  const h = q.data;
+  return (
+    <section aria-label="Handoff card" className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-3">
+      <h2 className="mb-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+        <Sparkles className="size-4 text-orange-600" aria-hidden /> Handoff summary
+        {h ? <span className="text-xs font-normal text-muted-foreground">{h.source === "llm" ? "written by the LLM from masked text" : "from the record"}</span> : null}
+      </h2>
+      {h ? (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <ul className="flex flex-col gap-1 text-sm">
+            {h.summary.split("\n").map((l) => (
+              <li key={l} lang={scriptLang(l)}>
+                {l}
+              </li>
+            ))}
+          </ul>
+          {h.suggested_reply ? (
+            <div className="rounded-lg border border-border bg-card p-2 text-sm">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Suggested reply</div>
+              <p className="whitespace-pre-line" lang={scriptLang(h.suggested_reply)}>
+                {h.suggested_reply}
+              </p>
+              <Button size="sm" variant="outline" className="mt-2" disabled={!human} onClick={() => onUse(h.suggested_reply)} title={human ? undefined : "Take over first"}>
+                Use
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : q.isError ? (
+        <p role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
+          The summary could not be loaded.
+          <Button size="sm" variant="outline" onClick={() => void q.refetch()}>
+            Try again
+          </Button>
+        </p>
+      ) : (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Writing the summary…
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Workbench({ detail }: { detail: ConversationDetail }) {
   const c = detail.conversation;
   const takeover = useTakeover(c.id);
@@ -97,6 +147,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
   const action = useAction(c.id);
   const brands = useBrands();
   const me = useMe();
+  const tms = useTmsTimeline(c.id);
   const [draft, setDraft] = useState("");
   const human = c.owner === "human";
   const brand = brands.data?.find((b) => b.brand === c.brand);
@@ -152,25 +203,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
         ) : null}
       </section>
 
-      {detail.handoff && (human || c.flags.includes("needs_human")) ? (
-        <section aria-label="Handoff card" className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-3">
-          <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
-            <Sparkles className="size-4 text-orange-600" aria-hidden /> Handoff summary
-          </h2>
-          <ul className="list-disc pl-5 text-sm">
-            {detail.handoff.summary.split("\n").map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-          <div className="mt-2 rounded-lg border border-border bg-card p-2 text-sm">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Suggested reply</div>
-            <p lang={scriptLang(detail.handoff.suggested_reply)}>{detail.handoff.suggested_reply}</p>
-            <Button size="sm" variant="outline" className="mt-2" disabled={!human} onClick={() => setDraft(detail.handoff!.suggested_reply)} title={human ? undefined : "Take over first"}>
-              Use
-            </Button>
-          </div>
-        </section>
-      ) : null}
+      <HandoffCard c={c} onUse={setDraft} />
 
       <div className="grid min-h-0 gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section aria-label="Conversation" className="flex min-h-[420px] flex-col rounded-xl border border-border bg-card lg:h-[calc(100vh-15rem)]">
@@ -226,7 +259,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
               </TabsTrigger>
             </TabsList>
             <TabsContent value="timeline">
-              <TimelineTab detail={detail} />
+              <TimelineTab detail={detail} tms={tms.data} loading={tms.isFetching} onRetry={() => void tms.refetch()} />
             </TabsContent>
             <TabsContent value="trace">
               <TraceTab trace={detail.trace} />

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { ChatConversationResponse, ConversationDetail, ConversationListResponse, Me, Metrics, MessagesResponse, Resilience } from "@/api/types";
+import type { ChatConversationResponse, ConversationDetail, ConversationListResponse, Me, Metrics, MessagesResponse, Resilience, TmsTimeline } from "@/api/types";
 import { handle, setLatency } from "@/mocks/server";
 import { subscribe } from "@/mocks/sse";
+import { detectDrift } from "@/pages/ops/conversation/TimelineTab";
 
 describe("mock API smoke", () => {
   beforeAll(() => setLatency(0));
@@ -40,7 +41,9 @@ describe("mock API smoke", () => {
     expect(ta.conversation.language).toBe("ta");
     expect(ta.trace.some((t) => t.validation.some((v) => v.check === "pincode_format" && !v.ok))).toBe(true);
     const drift = (await handle("GET", "/api/ops/conversations/c-1008", undefined)) as ConversationDetail;
-    expect(drift.tms_timeline.at(-1)?.event).toBe("RTO_CONFIRMED");
+    const tms = (await handle("GET", "/api/ops/conversations/c-1008/tms-timeline", undefined)) as TmsTimeline;
+    expect(tms.entries.at(-1)?.event).toBe("RTO_CONFIRMED");
+    expect(detectDrift(drift, tms)).toMatchObject({ drift: true, expected: "REATTEMPT_SCHEDULED", actual: "RTO_CONFIRMED" });
     expect(drift.conversation.outcome?.action).toBe("reattempt");
     const all = (await handle("GET", "/api/ops/conversations?limit=1000", undefined)) as ConversationListResponse;
     expect(all.items.some((i) => i.outcome?.payment_link)).toBe(true);

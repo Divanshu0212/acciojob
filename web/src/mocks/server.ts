@@ -1,7 +1,7 @@
 // Mock implementation of every endpoint in docs/api-contract.md.
 import { ApiError, type Method } from "@/api/client";
-import type { BrandConfig, Chaos, ConversationFilters, Me, Slot } from "@/api/types";
-import { matchesFilters } from "@/api/cache";
+import type { BrandConfig, Chaos, ConversationFilters, Me, QueueStatus, Slot } from "@/api/types";
+import { matchesFilters, sortKey } from "@/api/cache";
 import { formatDay, validReattemptDates } from "@/lib/dates";
 import {
   activeCalls,
@@ -13,10 +13,13 @@ import {
   db,
   detailOf,
   executeWrite,
+  makeHandoff,
   opsSay,
   performWrite,
   publish,
   seed,
+  startConversation,
+  starting,
   type MockConv,
 } from "./db";
 import { computeMetrics } from "./metrics";
@@ -124,16 +127,61 @@ export async function handle(method: Method, fullPath: string, body: unknown): P
 
   if (path === "/api/ops/conversations" && method === "GET") {
     const f: ConversationFilters = Object.fromEntries(
-      ["state", "reason", "language", "brand", "flag", "outcome", "q"].map((k) => [k, query.get(k) ?? undefined]),
+      ["view", "sort", "resolved_from", "state", "reason", "language", "brand", "flag", "outcome", "q"].map((k) => [k, query.get(k) ?? undefined]),
     );
     const all = db.order
       .map((id) => db.convs.get(id)!.summary)
       .filter((s) => matchesFilters(s, f))
-      .sort((a, b2) => b2.priority - a.priority);
+      .sort((a, b2) => sortKey(b2, f.sort) - sortKey(a, f.sort));
     const limit = Number(query.get("limit") ?? 100);
     const start = Number(query.get("cursor") ?? 0);
     const items = all.slice(start, start + limit).map((s) => ({ ...s }));
     return { items, next_cursor: start + limit < all.length ? String(start + limit) : null, total: all.length };
+  }
+
+  if (path === "/api/ops/queue" && method === "GET") {
+    const f: ConversationFilters = Object.fromEntries(["reason", "language", "brand", "q"].map((k) => [k, query.get(k) ?? undefined]));
+    const counts = { waiting: 0, scheduled: 0, in_progress: 0, needs_human: 0, done: 0, not_contacted_cod_inr: 0 };
+    for (const c of db.convs.values()) {
+      if (!matchesFilters(c.summary, f)) continue;
+      counts[c.summary.view] += 1;
+      if (c.summary.queue) counts.not_contacted_cod_inr += c.summary.cod_amount;
+    }
+    const status: QueueStatus = {
+      counts,
+      starting: starting.size,
+      skipped: { closed_in_tms: 2 },
+      intake: { enabled: true, autostart: false, starts_per_min: 6 },
+      window: { open: true, hours: "08:00-21:00", opens_at: new Date().toISOString() },
+    };
+    return status;
+  }
+  if (path === "/api/ops/queue/start" && method === "POST") {
+    lead();
+    const accepted = ((b.ids as string[] | undefined) ?? []).filter((id) => db.convs.get(id)?.summary.queue && !starting.has(id));
+    accepted.forEach((id, i) => {
+      starting.add(id);
+      setTimeout(() => {
+        starting.delete(id);
+        const c = conv(id);
+        if (!c.summary.queue) return;
+        startConversation(c, new Date());
+        publish(c);
+      }, 800 * (i + 1));
+    });
+    return { accepted, starts_per_min: 6 };
+  }
+  if ((m = path.match(/^\/api\/ops\/queue\/([^/]+)\/start$/)) && method === "POST") {
+    const c = conv(decodeURIComponent(m[1]));
+    if (c.summary.queue) startConversation(c, new Date());
+    return { ...c.summary };
+  }
+
+  if ((m = path.match(/^\/api\/ops\/conversations\/([^/]+)\/(tms-timeline|handoff)$/)) && method === "GET") {
+    const c = conv(decodeURIComponent(m[1]));
+    if (m[2] === "tms-timeline") return { entries: [...c.tms_timeline], read_at: new Date().toISOString(), stale: false };
+    const wanted = c.summary.owner === "human" || c.summary.view === "needs_human";
+    return { handoff: wanted ? (c.handoff ?? makeHandoff(c, "nothing agreed with the customer yet")) : null };
   }
 
   if ((m = path.match(/^\/api\/ops\/conversations\/([^/]+)$/)) && method === "GET") {
@@ -234,7 +282,6 @@ export async function handle(method: Method, fullPath: string, body: unknown): P
       lead();
       const next = b as unknown as BrandConfig;
       if (!next.languages?.length) throw err(422, "VALIDATION", "at least one language is required");
-      if (next.reminder_delay_s < 30) throw err(422, "VALIDATION", "reminder delay must be ≥ 30s");
       db.brands.set(name, { ...next, brand: name });
       db.settings.killed_brands = [...db.brands.values()].filter((x) => !x.agent_enabled).map((x) => x.brand);
       return { ...db.brands.get(name)! };

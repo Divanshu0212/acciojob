@@ -7,11 +7,14 @@ import type {
   ConversationDetail,
   ConversationSummary,
   Flag,
+  Handoff,
   Insights,
   Lang,
   Message,
   OpsStreamEvent,
   OutcomeAction,
+  QueueRow,
+  QueueView,
   ReasonCode,
   Resilience,
   Settings,
@@ -118,7 +121,7 @@ export interface MockConv {
   tms_timeline: TmsTimelineEntry[];
   writes: Write[];
   trace: TraceStep[];
-  handoff: ConversationDetail["handoff"];
+  handoff: Handoff | null;
   stage: Stage;
   pend: { date?: string; slot?: Slot; addr?: { line1: string; landmark: string; pincode: string } };
   chipMap: Record<string, ChipMeaning>;
@@ -778,7 +781,7 @@ function openerChips(c: MockConv, now: Date) {
   }
 }
 
-export function makeHandoff(c: MockConv, why: string): ConversationDetail["handoff"] {
+export function makeHandoff(c: MockConv, why: string): Handoff {
   const lastIn = [...c.messages].reverse().find((m) => m.direction === "in");
   const lg = lang4(c);
   const suggested: Record<L4, string> = {
@@ -794,6 +797,7 @@ export function makeHandoff(c: MockConv, why: string): ConversationDetail["hando
       `Blocked: ${why}`,
     ].join("\n"),
     suggested_reply: suggested[lg],
+    source: "record",
   };
 }
 
@@ -830,6 +834,22 @@ export function callBye(c: MockConv): string {
 
 // ---------- seeding ----------
 
+/** Requested starts that have not run yet. */
+export const starting = new Set<string>();
+
+const RESCUE_ODDS: Record<ReasonCode, number> = {
+  FUTURE_DELIVERY_REQUESTED: 0.75,
+  ADDRESS_ISSUE: 0.6,
+  COD_NOT_READY: 0.6,
+  CUSTOMER_NOT_REACHABLE: 0.55,
+  CUSTOMER_REFUSED: 0.25,
+};
+
+function isNight(at: Date) {
+  const h = new Date(at.getTime() + 330 * 60_000).getUTCHours();
+  return h >= 22 || h < 6;
+}
+
 function makeConv(i: number, now: Date): MockConv {
   const reason = REASONS[i % 5];
   const cityInfo = CITIES[(i * 4 + Math.floor(i / 7)) % CITIES.length];
@@ -842,8 +862,23 @@ function makeConv(i: number, now: Date): MockConv {
   const attemptedAt = new Date(now.getTime() - (2 + ((i * 97) % 1100)) * 60_000);
   const name = `${FIRST[i % FIRST.length]} ${LAST[(i * 3) % LAST.length]}`;
   const phoneTail = String(i % 100).padStart(2, "0");
+  const attempt = 1 + (i % 3 === 0 ? 1 : 0);
+  const at = iso(attemptedAt);
+  const night = isNight(attemptedAt);
   const summary: ConversationSummary = {
     id,
+    ndr_event_id: id,
+    // Derived like the server does, so they are right after every state change.
+    get view(): QueueView {
+      if (this.queue) return "waiting";
+      if (["RESOLVED", "CLOSED", "CLOSED_ABUSE", "OPTED_OUT"].includes(this.state)) return "done";
+      const blocked = this.state === "HANDED_TO_OPS" || this.flags.includes("needs_human") || this.flags.includes("awaiting_approval");
+      return this.owner === "agent" && blocked ? "needs_human" : "in_progress";
+    },
+    get queue(): QueueRow | undefined {
+      if (this.state !== "QUEUED") return undefined;
+      return { contact_at: at, source: "poll", ghost_signals: night ? ["night_attempt"] : [], language_known: i % 4 !== 0, starting: starting.has(id), start_failed: false };
+    },
     awb,
     brand,
     reason_code: reason,
@@ -853,10 +888,11 @@ function makeConv(i: number, now: Date): MockConv {
     owner: "agent",
     outcome: null,
     cod_amount: cod,
-    attempt_no: 1 + (i % 3 === 0 ? 1 : 0),
+    attempt_no: attempt,
     priority: 0,
+    priority_factors: { cod_inr: cod, rescue_odds: RESCUE_ODDS[reason], attempt_weight: attempt === 2 ? 1.17 : 1 },
     flags: [],
-    attempted_at: iso(attemptedAt),
+    attempted_at: at,
     opened_at: null,
     last_message_at: null,
     last_message_preview: null,
@@ -864,9 +900,9 @@ function makeConv(i: number, now: Date): MockConv {
     resolved_at: null,
     chat_url: `/c/${id}?t=demo-${id}`,
   };
-  summary.priority = Math.round(cod * (summary.attempt_no === 2 ? 1.5 : 1) * (0.4 + ((i * 13) % 50) / 100));
+  const f = summary.priority_factors!;
+  summary.priority = Math.round(f.cod_inr * f.rescue_odds * f.attempt_weight * 100) / 100;
   if (cod > 3000) summary.flags.push("high_value");
-  const h = new Date(attemptedAt.getTime() + 330 * 60_000).getUTCHours();
   return {
     summary,
     customer_name: name,
@@ -881,7 +917,7 @@ function makeConv(i: number, now: Date): MockConv {
       {
         at: iso(attemptedAt),
         event: "NDR",
-        detail: `${reason}: ${REMARKS[reason][i % REMARKS[reason].length]}${h >= 22 || h < 6 ? " (logged at night)" : ""}`,
+        detail: `${reason}: ${REMARKS[reason][i % REMARKS[reason].length]}${night ? " (logged at night)" : ""}`,
       },
     ],
     writes: [],
@@ -1010,8 +1046,8 @@ function seedBrands() {
     languages: ["en", "hinglish", "hi", "ta"],
     allowed_actions: ["reattempt", "address_update", "prepaid", "rto"],
     autonomy,
-    reminder_delay_s: 7200,
-    handoff_delay_s: 14400,
+    reminder_delay_s: 0,
+    handoff_delay_s: 0,
     quiet_hours: { start: "21:00", end: "08:00" },
     max_amendments: 1,
     escalate_if_cod_above: 5000,
@@ -1030,18 +1066,21 @@ function seedInsights(): Insights {
     const night = hour >= 22 || hour < 6;
     const ndrs = Math.round((night ? 38 : hour >= 10 && hour <= 19 ? 70 : 30) + rand() * 25);
     const disputed = Math.round(ndrs * (night ? 0.42 : 0.08) + rand() * 3);
-    return { hour, ndrs, disputed };
+    const replied = Math.round(ndrs * 0.8);
+    return { hour, ndrs, replied, disputed: Math.min(disputed, replied) };
   });
+  const sum = (hs: typeof by_hour, k: "replied" | "disputed") => hs.reduce((n, h) => n + h[k], 0);
   return {
     ghost: {
+      finding: `${sum(by_hour, "disputed")} of ${sum(by_hour, "replied")} customers who replied disputed the attempt.`,
       by_hour,
       by_pincode: [
-        { pincode: "110092", city: "Delhi", ndrs: 64, night_share: 0.47, disputed: 21 },
-        { pincode: "600040", city: "Chennai", ndrs: 51, night_share: 0.39, disputed: 14 },
-        { pincode: "226010", city: "Lucknow", ndrs: 38, night_share: 0.33, disputed: 9 },
-        { pincode: "641002", city: "Coimbatore", ndrs: 29, night_share: 0.21, disputed: 4 },
-        { pincode: "302017", city: "Jaipur", ndrs: 27, night_share: 0.18, disputed: 3 },
-        { pincode: "800001", city: "Patna", ndrs: 24, night_share: 0.52, disputed: 10 },
+        { pincode: "110092", city: "Delhi", ndrs: 64, night_share: 0.47, replied: 51, disputed: 21 },
+        { pincode: "600040", city: "Chennai", ndrs: 51, night_share: 0.39, replied: 41, disputed: 14 },
+        { pincode: "226010", city: "Lucknow", ndrs: 38, night_share: 0.33, replied: 30, disputed: 9 },
+        { pincode: "641002", city: "Coimbatore", ndrs: 29, night_share: 0.21, replied: 23, disputed: 4 },
+        { pincode: "302017", city: "Jaipur", ndrs: 27, night_share: 0.18, replied: 22, disputed: 3 },
+        { pincode: "800001", city: "Patna", ndrs: 24, night_share: 0.52, replied: 19, disputed: 10 },
       ],
     },
     address_hotspots: [
@@ -1054,17 +1093,20 @@ function seedInsights(): Insights {
       {
         title: "Ask for a landmark at checkout for Kumkum Naturals in Patna",
         detail: "74% of address NDRs in 800001 were resolved only after the customer added a landmark.",
-        impact_inr: 18400,
+        impact_inr: 18375,
+        shipments: 105,
       },
       {
         title: "Raise night-time attempts with the courier partner for 110092",
         detail: "47% of attempts in this pincode were logged between 22:00 and 06:00; 1 in 3 customers disputed them.",
         impact_inr: 26250,
+        shipments: 150,
       },
       {
         title: "Nudge prepaid for COD orders above ₹1,200",
         detail: "COD-not-ready NDRs cluster above ₹1,200; prepaid switch rate in chat is 38%.",
         impact_inr: 9800,
+        shipments: 56,
       },
     ],
   };
@@ -1081,11 +1123,13 @@ export function seed(now = new Date(), count = 240) {
     llm: { mode: "rules+llm", provider: "anthropic", model: "claude-haiku-5-5" },
     reminder_delay_s: 7200,
     handoff_delay_s: 14400,
+    rto_cost_inr: 175,
+    msg_cost_inr: 0.136,
   };
   db.resilience = {
     keys: [
-      { key_fp: "k_7f3a…e21", tokens: 24, waiting: { p0: 0, p1: 1, p2: 3 }, paused_until: null, breaker: "closed" },
-      { key_fp: "k_19c2…b04", tokens: 30, waiting: { p0: 0, p1: 0, p2: 0 }, paused_until: null, breaker: "closed" },
+      { key_fp: "k_7f3a…e21", tokens: 3, burst: 3, rpm: 24, waiting: { p0: 0, p1: 1, p2: 3 }, paused_until: null, breaker: "closed" },
+      { key_fp: "k_19c2…b04", tokens: 3, burst: 3, rpm: 24, waiting: { p0: 0, p1: 0, p2: 0 }, paused_until: null, breaker: "closed" },
     ],
     calls: { total: 1284, by_status: { "200": 1192, "201": 41, "409": 12, "429": 23, "500": 9, "503": 7 }, retries: 39 },
     writes: { succeeded: 0, reconciled: 0, pending: 0, rejected: 1, duplicates_prevented: 0 },
@@ -1115,10 +1159,8 @@ export function detailOf(c: MockConv): ConversationDetail {
     },
     messages: [...c.messages],
     timeline: [...c.timeline],
-    tms_timeline: [...c.tms_timeline],
     writes: c.writes.map((w) => ({ ...w })),
     trace: [...c.trace],
-    handoff: c.handoff,
   };
 }
 
