@@ -2,7 +2,7 @@
 /researchdocs/
 /ps/
 /1797841775583-dellivery_pack_v1.1/
-/data/pilot/
+/data/pilot
 
 # secrets
 .env
@@ -17,7 +17,7 @@
 coverage.*
 
 # web
-node_modules/
+node_modules
 web/dist/*
 !web/dist/.gitkeep
 
@@ -31,3 +31,6 @@ eval/reports/*.json
 
 # rapid property-test failure replays
 **/testdata/rapid/
+
+# local agent state
+/.claude/
