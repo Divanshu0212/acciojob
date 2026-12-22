@@ -86,6 +86,10 @@ func (t *turn) executeWith(p Proposal, confirmHash string, lane tms.Lane, actor,
 			st = 422
 		case writeback.StatusFailed, writeback.StatusPendingReconcile:
 			st = 0
+		case writeback.StatusSucceededReconciled:
+			// the trace must not show an answer that never came
+			st = 0
+			t.check("read_back", true, "the TMS answer was lost: found the write by reading the order back, not sent again")
 		}
 		t.tmsCall("POST", "/v1/shipments/"+t.conv.AWB+"/"+wirePath(p.Action), st, res.Attempts, res.IdempotencyKey)
 	}
