@@ -9,7 +9,8 @@
 //
 // Validation never shifts a date silently. A Sunday, an out-of-window day or
 // a passed slot comes back as a Problem with up to three nearest valid
-// options for the policy to offer as chips.
+// options. Propose names the one alternative the policy reads back to the
+// customer, who still has to say yes to it.
 package datewin
 
 import (
@@ -189,9 +190,7 @@ func ValidDays(now time.Time, n int) []Option {
 // (anything but morning/afternoon/evening), slot_passed (today and the slot's
 // cut-off is over; with slot "" today counts as passed when no slot is left).
 func Validate(date time.Time, slot string, now time.Time, r Rules) *Problem {
-	if r.MaxDays <= 0 {
-		r.MaxDays = DefaultRules().MaxDays
-	}
+	r = r.withDefaults()
 	day := dayOf(date)
 	off := DaysBetween(Today(now), day)
 	p := &Problem{Date: day, Slot: slot}
@@ -213,6 +212,79 @@ func Validate(date time.Time, slot string, now time.Time, r Rules) *Problem {
 	}
 	p.Suggestions = r.suggest(day, now)
 	return p
+}
+
+func (r Rules) withDefaults() Rules {
+	if r.MaxDays <= 0 {
+		r.MaxDays = DefaultRules().MaxDays
+	}
+	return r
+}
+
+// Choice is a bookable day and slot. Slot is "" when the customer has not
+// named one: the day stands and only the slot is left to ask.
+type Choice struct {
+	Date time.Time // 00:00 IST
+	Slot string
+}
+
+// Propose returns the one sensible bookable alternative to a problem, for the
+// policy to read back to the customer (never to apply silently):
+//
+//   - sunday: the next valid day in the window, else the nearest valid day
+//     before it; same slot
+//   - beyond_window: the last valid day; same slot
+//   - before_today: the earliest valid day; same slot
+//   - slot_passed: the next slot still open today, else the same slot on the
+//     next valid day (with no slot named: the next valid day)
+//
+// ok is false when no such alternative exists (an unsupported slot, or no day
+// in the window has the slot open): the policy lists what is left instead.
+func (r Rules) Propose(p *Problem, now time.Time) (c Choice, ok bool) {
+	r = r.withDefaults()
+	if p.Kind == ProblemSlotPassed && p.Slot != "" {
+		if s := laterSlot(r.SlotsAvailable(p.Date, now), p.Slot); s != "" {
+			return Choice{Date: p.Date, Slot: s}, true
+		}
+	}
+	var opts []Option
+	for _, o := range r.ValidDays(now) {
+		if p.Slot == "" || contains(o.Slots, p.Slot) {
+			opts = append(opts, o)
+		}
+	}
+	if len(opts) == 0 {
+		return Choice{}, false
+	}
+	pick := opts[len(opts)-1]
+	switch p.Kind {
+	case ProblemBeyondWindow:
+	case ProblemBeforeToday:
+		pick = opts[0]
+	case ProblemSunday, ProblemSlotPassed:
+		req := DaysBetween(Today(now), p.Date)
+		for _, o := range opts {
+			if o.Offset > req {
+				pick = o
+				break
+			}
+		}
+	default:
+		return Choice{}, false
+	}
+	return Choice{Date: pick.Date, Slot: p.Slot}, true
+}
+
+// laterSlot is the first open slot after the asked one in the day ("" if none).
+func laterSlot(open []string, asked string) string {
+	after := false
+	for _, s := range Slots {
+		if after && contains(open, s) {
+			return s
+		}
+		after = after || s == asked
+	}
+	return ""
 }
 
 // suggest returns up to three valid days nearest to the requested day

@@ -131,6 +131,72 @@ func TestValidateSlotPassedOffersRemainingSlotsToday(t *testing.T) {
 	assert.Equal(t, Slots, p.Suggestions[1].Slots)
 }
 
+func TestPropose(t *testing.T) {
+	def := DefaultRules()
+	short := Rules{MaxDays: 1}
+	cases := []struct {
+		name string
+		date time.Time
+		slot string
+		now  time.Time
+		r    Rules
+		want Choice // zero Date = no single alternative
+	}{
+		{"friday, day after tomorrow", day(27), nlu.SlotEvening, ist(2026, 12, 25, 10, 30), def, Choice{day(28), nlu.SlotEvening}},
+		{"saturday, tomorrow", day(27), nlu.SlotMorning, ist(2026, 12, 26, 21, 30), def, Choice{day(28), nlu.SlotMorning}},
+		{"sunday itself", day(27), "", ist(2026, 12, 27, 10, 30), def, Choice{day(28), ""}},
+		{"sunday is the last window day: the day before", day(27), nlu.SlotMorning, ist(2026, 12, 24, 10, 0), def, Choice{day(26), nlu.SlotMorning}},
+		{"sunday, only today left and its slot is open", day(27), nlu.SlotEvening, ist(2026, 12, 26, 10, 0), short, Choice{day(26), nlu.SlotEvening}},
+		{"sunday, only today left and its slot is over", day(27), nlu.SlotMorning, ist(2026, 12, 26, 13, 0), short, Choice{}},
+		{"beyond the window: the last day", day(29), nlu.SlotAfternoon, ist(2026, 12, 22, 10, 0), def, Choice{day(25), nlu.SlotAfternoon}},
+		{"beyond the window, last day is a sunday", day(31), "", ist(2026, 12, 24, 10, 0), def, Choice{day(26), ""}},
+		{"before today: the earliest day", day(21), nlu.SlotEvening, ist(2026, 12, 22, 10, 0), def, Choice{day(22), nlu.SlotEvening}},
+		{"before today, slot over today", day(21), nlu.SlotMorning, ist(2026, 12, 22, 13, 0), def, Choice{day(23), nlu.SlotMorning}},
+		{"morning is over: afternoon today", day(22), nlu.SlotMorning, ist(2026, 12, 22, 12, 0), def, Choice{day(22), nlu.SlotAfternoon}},
+		{"morning and afternoon are over: evening today", day(22), nlu.SlotMorning, ist(2026, 12, 22, 17, 0), def, Choice{day(22), nlu.SlotEvening}},
+		{"evening is over: evening tomorrow", day(22), nlu.SlotEvening, ist(2026, 12, 22, 21, 30), def, Choice{day(23), nlu.SlotEvening}},
+		{"saturday evening is over: monday evening", day(26), nlu.SlotEvening, ist(2026, 12, 26, 21, 30), def, Choice{day(28), nlu.SlotEvening}},
+		{"today is over, no slot named", day(22), "", ist(2026, 12, 22, 21, 30), def, Choice{day(23), ""}},
+		{"nothing left in the window", day(26), nlu.SlotEvening, ist(2026, 12, 26, 21, 30), short, Choice{}},
+		{"unsupported slot", day(23), nlu.SlotUnsupported, ist(2026, 12, 22, 10, 0), def, Choice{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := Validate(c.date, c.slot, c.now, c.r)
+			require.NotNil(t, p)
+			got, ok := c.r.Propose(p, c.now)
+			assert.Equal(t, !c.want.Date.IsZero(), ok)
+			assert.True(t, c.want.Date.Equal(got.Date), "got %s", got.Date)
+			assert.Equal(t, c.want.Slot, got.Slot)
+		})
+	}
+}
+
+// Whatever the customer asks for, whenever they ask, the default rules have
+// exactly one alternative to an unbookable day or slot, and it is bookable.
+func TestProposeAlwaysBookable(t *testing.T) {
+	r := DefaultRules()
+	for hour := range 24 * 7 {
+		now := ist(2026, 12, 21, 0, 30).Add(time.Duration(hour) * time.Hour)
+		for off := -2; off <= 10; off++ {
+			for _, slot := range append([]string{""}, Slots...) {
+				p := Validate(AddDays(Today(now), off), slot, now, r)
+				if p == nil {
+					continue
+				}
+				c, ok := r.Propose(p, now)
+				if !assert.True(t, ok, "%s %+d %q", now, off, slot) {
+					continue
+				}
+				assert.Nil(t, Validate(c.Date, c.Slot, now, r), "%s %+d %q: proposed %v", now, off, slot, c)
+				if p.Kind != ProblemSlotPassed {
+					assert.Equal(t, slot, c.Slot, "the slot is kept")
+				}
+			}
+		}
+	}
+}
+
 func TestValidDays(t *testing.T) {
 	cases := []struct {
 		name string
