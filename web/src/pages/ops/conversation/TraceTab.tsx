@@ -64,7 +64,7 @@ export function TraceStepView({ step }: { step: TraceStep }) {
               ))
             : null}
           {r.reasons.map((x) => (
-            <Badge key={x} variant="muted">
+            <Badge key={x} variant="muted" className="whitespace-normal break-words">
               {x}
             </Badge>
           ))}

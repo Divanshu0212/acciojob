@@ -10,7 +10,7 @@ export function AccordionItem({ className, ...p }: ComponentProps<typeof A.Item>
 export function AccordionTrigger({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <A.Header className="flex">
-      <A.Trigger className={cn("group flex flex-1 items-center justify-between gap-2 py-3 text-left text-sm font-medium", className)}>
+      <A.Trigger className={cn("group flex min-w-0 flex-1 items-center justify-between gap-2 py-3 text-left text-sm font-medium", className)}>
         {children}
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden />
       </A.Trigger>
