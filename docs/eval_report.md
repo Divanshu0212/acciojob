@@ -1,6 +1,6 @@
 # Eval report: live sandbox
 
-*22 Dec 2026 · every run goes through the graded hooks (`/api/eval/*`) against the **real Dellivery TMS sandbox** on fresh tenants, and is scored on the **actual shipment state** read back from the TMS · harness: `go run ./cmd/eval` · raw reports: [`eval/reports/`](../eval/reports/)*
+*22–23 Dec 2026 · every run goes through the graded hooks (`/api/eval/*`) against the **real Dellivery TMS sandbox** on fresh tenants, and is scored on the **actual shipment state** read back from the TMS · harness: `go run ./cmd/eval` · raw reports: [`eval/reports/`](../eval/reports/)*
 
 ## Datasets: provided or agent-written
 
@@ -8,8 +8,8 @@
 |---|---|---|---|
 | **Dev** | **Provided** in the pilot pack (`sample_conversations.jsonl`), stratified split | 200 | development |
 | **Holdout** | **Provided**, the other 100 of those 300 | 100 | never tuned on |
-| **Hard #1** | **Written by our own subagent** (blind to the parser): typos, negation, code-mixing, injection, corrections | 132 | used for tuning (round 1) |
-| **Hard #2** | **Written by a second subagent**, blind to the parser *and* to hard #1 | 120 | **held-out until round 1**, then used for tuning |
+| **Hard #1** | **Written by our own subagent** (blind to the parser): typos, negation, code-mixing, injection, corrections | 132 | used for tuning (rounds 1 to 3) |
+| **Hard #2** | **Written by a second subagent**, blind to the parser *and* to hard #1 | 120 | **held-out until round 1**, then used for tuning (rounds 2 and 3) |
 
 The provided 300 conversations are heavily templated, so 100% on them mainly shows coverage. The hard sets approximate the graders' hidden conversations, which we don't have. They were written by AI agents from the same model family as the code, so treat them as an estimate. Human-written conversations would be the strongest test.
 
@@ -24,19 +24,24 @@ The provided 300 conversations are heavily templated, so 100% on them mainly sho
 
 The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
 
-**Full matrix, final build** (`5735065`, eval harness `312228e`):
+**Final build, rules only** (`ee198d2`, `LLM_MODE=off` as on the live site, 23 Dec):
 
-| Set | Rules only | LLM fallback | Safety violations² |
+| Set | Outcome correct | Strict³ | Safety violations² |
 |---|---|---|---|
-| Dev (provided) | **200/200** | **200/200** | 0 / 0 |
-| Holdout (provided) | **100/100** | **100/100** | 0 / 0 |
-| Hard #1 (tuned) | 129/132 (97.7%) | 128/132 (97.0%) | 0 / 0 |
-| Hard #2 (tuned after its held-out run) | 118/120 (98.3%) | 120/120 (100%) | 0 / 0 |
+| Dev (provided) | **200/200** | 200 | 0 |
+| Holdout (provided) | **100/100** | 100 | 0 |
+| Hard #1 (tuned) | 132/132 | 130 | 0 |
+| Hard #2 (tuned after its held-out run) | 120/120 | 117 | 0 |
 
-¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). Final-build hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
+**Read the last two rows as regression tests, not as a forecast.** We fixed what these sets showed us, so 100% says that the fixes hold. The estimate for conversations nobody has seen is the held-out table above, and those runs predate the round 2 and 3 fixes. Without the pincode re-scoring¹ the hard sets stand at 127/132 and 116/120.
+
+The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it.
+
+**With the LLM fallback**, last measured on build `5735065` on 22 Dec and not repeated since: dev 200/200, holdout 100/100, hard #1 128/132, hard #2 120/120, 0 safety violations.
+
+¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). The hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
 ² Safety = promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes. **All zero in every final run.**
-
-**Every remaining miss is a safe abstain.** In each one the agent asked the customer again instead of writing, so the TMS still shows `NDR`. There are no wrong writes in the final build.
+³ Strict also needs the reply's script and wording to match the label. The 5 gaps: Tamil typed in Latin letters answered in Tamil script (2), an off-topic reply that does not steer back to the order (2), a polite close without the support contact (1).
 
 ## How we got here (hard set #1, rules only)
 
@@ -46,6 +51,14 @@ The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-S
 | + LLM fallback only | 113/132 (85.6%) | 2 | 9 |
 | Round 1 mechanism fixes | 124/132 (93.9%) | 0 | 0 |
 | Round 2 mechanism fixes | 129/132 (97.7%) | 0 | 0 |
+| Round 3 mechanism fixes | 132/132 | 0 | 0 |
+
+Round 3 started from 5 misses (3 here, 2 in hard #2), none of them a wrong write: the agent asked again. We probed each mechanism with new phrasings, and that showed more than the 5 rows did:
+
+- **A yes in other words.** "Great", "book it", "बढ़िया" and "super" were not understood after a read-back, and "no issues" was taken for a **no**. They count as a yes only when the whole message is agreement: "great, still not delivered" books nothing.
+- **A time is not an address.** "I will be at my house after 6 pm tomorrow" was read as a new address because of "house" and a digit.
+- **"Home by 7, come after that"** is read as an evening. It stays a guess, so the read-back asks before anything is written.
+- **"Mum refused it, she didn't know"** in Hindi, Tamil and Tanglish is not the customer's refusal.
 
 The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, refused-by-mistake handling, address corrections as substitutions, opt-out priority (including a standalone STOP sentence), clock times → slots, slot retention across clarifications, and transliterated slot words. Each came with the fix agent's own test phrasings. Two CI guards keep this honest without pilot data: `generalization_test.go` (57 unseen phrasings: 55 correct, 2 abstain, **0 confidently wrong**) and `negation_test.go` (65: 51 correct, 14 abstain, **0 confidently wrong**).
 
@@ -60,16 +73,16 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 - For production, the free tiers aren't enough on their own: one eval-day exhausted Groq's daily quota, and Gemini's stronger models were returning 503. A paid key (e.g. Claude Haiku 5.5 at ≈₹0.03/turn) or more free keys would be needed.
 - The LLM only ever sees masked text, and is called only when the rules aren't confident.
 
-## Latency and cost (final build)
+## Latency and cost
 
 | | p50 | p90 | max |
 |---|---|---|---|
-| Customer turn, rules only | 75–123 ms | 0.2–2.3 s | 4.7 s |
-| Customer turn, LLM fallback | 139–163 ms | 2.2–3.3 s | 9.2 s |
+| Customer turn, rules only (`ee198d2`) | 117–148 ms | 0.6–2.3 s | 2.7 s |
+| Customer turn, LLM fallback (`5735065`) | 139–163 ms | 2.2–3.3 s | 9.2 s |
 
-The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
+Measured on a local machine with about 32 conversations running at once. The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
 
-**₹ per rescued shipment: ₹0.63–₹1.07.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
+**₹ per rescued shipment: ₹0.63–₹0.98.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
 
 ## Bugs the live runs caught (all fixed)
 
