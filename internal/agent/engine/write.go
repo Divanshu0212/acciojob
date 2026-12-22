@@ -368,6 +368,7 @@ func (t *turn) doneReply(p Proposal, res writeback.Result) {
 		t.say(reply{id: templates.AddressDone, vars: templates.Vars{Line1: p.Line1, Landmark: p.Landmark, City: p.City, Pincode: p.Pincode},
 			echoes: true, chips: cs})
 		t.conv.Expected = string(nlu.ExpectDateSlot)
+		t.offerKeptDay()
 	case ActionPrepaid:
 		link := ""
 		if res.WriteResult != nil && res.WriteResult.PaymentLink != nil {

@@ -181,6 +181,11 @@ func (t *turn) dateFlow(in nlu.Result) {
 func (t *turn) confirmDate(id templates.ID, cs []store.Chip) {
 	p := Proposal{Action: ActionReattempt, Date: t.slots.Date, Slot: t.slots.Slot, Shift: t.slots.Shift}
 	t.traceShift()
+	// An alternative ("not on Sunday, Monday?") is agreed first; the address
+	// question then follows the yes (onConfirming).
+	if id == templates.ReattemptConfirm && t.askAddressFirst(p) {
+		return
+	}
 	t.propose(p, reply{id: id, vars: templates.Vars{Date: p.DateTime(), Slot: p.Slot}, chips: cs})
 }
 

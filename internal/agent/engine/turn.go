@@ -213,7 +213,8 @@ func (t *turn) pipeline(text string) {
 		t.check("opted_out", false, "conversation opted out: no reply")
 		return
 	}
-	in := nlu.Parse(text, nlu.Context{Expected: nlu.Expected(t.conv.Expected), ReasonCode: t.conv.ReasonCode, City: t.ndr.City})
+	in := nlu.Parse(text, nlu.Context{Expected: nlu.Expected(t.conv.Expected), ReasonCode: t.conv.ReasonCode, City: t.ndr.City,
+		LandmarkAsked: t.landmarkAsked()})
 	t.recordRules(in)
 
 	// 3. language follows the customer (replies in their language/script)

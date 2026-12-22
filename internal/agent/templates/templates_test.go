@@ -82,7 +82,7 @@ func eachRendered(t *testing.T, v Vars, fn func(t *testing.T, id ID, lang, tone 
 
 func TestEveryIDInEveryLanguage(t *testing.T) {
 	c := Default()
-	assert.Len(t, AllIDs, 62)
+	assert.Len(t, AllIDs, 64)
 	for _, lang := range Languages {
 		for _, id := range AllIDs {
 			assert.True(t, c.Has(id, lang), "%s missing %s", lang, id)
@@ -153,7 +153,8 @@ func TestOpenersAndReminder(t *testing.T) {
 func TestConfirmBacksRestateDetails(t *testing.T) {
 	c := Default()
 	for _, lang := range Languages {
-		for _, id := range []ID{ReattemptConfirm, ProposeSunday, ProposeLastDay, ProposeDayOver, ProposeSlotOver, ProposeOnlySlot} {
+		for _, id := range []ID{ReattemptConfirm, ProposeSunday, ProposeLastDay, ProposeDayOver, ProposeSlotOver, ProposeOnlySlot,
+			AddressBeforeDelivery, LandmarkBeforeDelivery} {
 			for _, tone := range c.Tones(id, lang) {
 				txt, err := c.Render(id, lang, tone, fixture)
 				require.NoError(t, err)

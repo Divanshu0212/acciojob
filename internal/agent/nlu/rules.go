@@ -318,8 +318,8 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 			res.PincodeCandidates = append(res.PincodeCandidates, r.text)
 		}
 	}
-	// Expected landmark and a bare phrase: the whole message is the landmark.
-	if ctx.Expected == ExpectLandmark && (res.Address == nil || res.Address.Landmark == "") &&
+	// Asked for a landmark and a bare phrase: the whole message is the landmark.
+	if (ctx.Expected == ExpectLandmark || ctx.LandmarkAsked) && (res.Address == nil || res.Address.Landmark == "") &&
 		len(ev.score) == 0 && !yes && !no && !stopHit && lx.bareLandmark(n, toks) {
 		lm := strings.Trim(n, addrTrim)
 		if res.Address == nil {
@@ -509,7 +509,7 @@ func (lx *lexicon) confidence(res *Result, ev *evidence, ctx Context, tm tempora
 		return true, "date and slot present"
 	case IntentUpdateAddress:
 		a := res.Address
-		if ctx.Expected == ExpectLandmark && a.Landmark != "" {
+		if (ctx.Expected == ExpectLandmark || ctx.LandmarkAsked) && a.Landmark != "" {
 			return true, "landmark provided"
 		}
 		if a.Line1 == "" {

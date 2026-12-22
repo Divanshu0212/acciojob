@@ -80,6 +80,10 @@ type Context struct {
 	Expected   Expected // what the agent last asked for
 	ReasonCode string   // NDR reason code
 	City       string   // city on record (for city-mention comparisons)
+	// LandmarkAsked: the question named a landmark next to what is Expected
+	// ("Tuesday evening it is. Which landmark is nearby?"), so a bare place
+	// name is an answer too.
+	LandmarkAsked bool
 }
 
 // IntentName enumerates customer intents.

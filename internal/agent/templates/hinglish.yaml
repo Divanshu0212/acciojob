@@ -93,6 +93,12 @@ REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slo
 
 REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Order online payment par hai. Agar payment abhi baaki hai, toh kripya delivery se pehle hamare bheje link se pay kar dein."
 
+# A day was picked, but the courier could not find the address last time: read
+# the day back and ask once for the address (or the landmark). YES books it.
+ADDRESS_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} mein. Courier ko aapka address dhoondhne mein dikkat hui, isliye kripya house/flat number, paas ka landmark aur 6-digit pincode bhejein. Agar order par diya address poora hai toh 'haan' likhein, hum yeh time book kar denge."
+
+LANDMARK_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} mein. Courier ko address dhoondhne ke liye ek landmark chahiye, kripya paas ki koi dukaan, mandir ya school batayein. Landmark ke bina aage badhna ho toh 'haan' likhein."
+
 ASK_ADDRESS: "Kripya poora address bhejein: house/flat number, gali ya area, paas ka koi landmark aur 6-digit pincode."
 
 ASK_PINCODE: "Shukriya. Is address ka 6-digit pincode kya hai?"

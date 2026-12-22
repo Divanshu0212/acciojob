@@ -78,7 +78,9 @@ func TestCourierNoteClaimsNoMoreThanTheCustomerSaid(t *testing.T) {
 		n := h.NewNDR(tms.ReasonAddressIssue, "en")
 		id, _ := h.Start(n.AWB)
 		h.Send(id, "My address is 47, Lake View Road, near Durga mandir, pincode 560034")
+		h.Send(id, "tomorrow evening") // no yes to the address: it is read back once more
 		h.Send(id, "tomorrow evening")
+		require.Equal(t, "REATTEMPT_CONFIRM", lastTemplate(h.Get(id)))
 		h.Send(id, "yes")
 		require.Zero(t, h.Events(n.AWB, tms.EventAddressUpdated))
 		note := courierSees(t, h, n.AWB, tms.EventReattemptScheduled)

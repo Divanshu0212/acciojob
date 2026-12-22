@@ -103,6 +103,12 @@ REATTEMPT_DONE: "Done! Unga {{.Brand}} order {{.Date}} annaiku {{.Slot}} deliver
 
 REATTEMPT_DONE_PREPAID: "Done! Unga {{.Brand}} order {{.Date}} annaiku {{.Slot}} delivery ku schedule panniyachu. Idhu online payment order. Innum pay pannala na, naanga anuppuna link la delivery ku munnadi pay pannunga."
 
+# A day was picked, but the courier could not find the address last time: read
+# the day back and ask once for the address (or the landmark). YES books it.
+ADDRESS_BEFORE_DELIVERY: "Seri, unga {{.Brand}} order ku {{.Date}} annaiku {{.Slot}}. Unga address kandupidikka courier ku kashtama irundhuchu, adhanaala door/flat number, pakkathula irukkara landmark, 6-digit pincode anuppunga. Order la irukkara address correct ah irundha 'aama' nu reply pannunga, indha time ah book panrom."
+
+LANDMARK_BEFORE_DELIVERY: "Seri, unga {{.Brand}} order ku {{.Date}} annaiku {{.Slot}}. Address kandupidikka courier ku oru landmark venum, pakkathula irukkara kadai, kovil or school sollunga. Landmark illama continue panna 'aama' nu reply pannunga."
+
 ASK_ADDRESS: "Unga full address anuppunga: door/flat number, street or area, pakkathula irukkara landmark, 6-digit pincode."
 
 ASK_PINCODE: "Nandri. Indha address oda 6-digit pincode enna?"

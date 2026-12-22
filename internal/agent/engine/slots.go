@@ -54,6 +54,9 @@ type Proposal struct {
 	// Shift is set when Date/Slot are the agent's alternative to what the
 	// customer asked for. It is not part of the ledger payload or its hash.
 	Shift *DateShift `json:"shift,omitempty"`
+	// AddressFirst: this delivery was read back together with the question for
+	// the address the courier could not find.
+	AddressFirst bool `json:"address_first,omitempty"`
 }
 
 // Payload is the ledger payload for p.
@@ -106,6 +109,7 @@ type Slots struct {
 	OffTopicStreak int  `json:"off_topic_streak,omitempty"`
 	FollowupSent   bool `json:"followup_sent,omitempty"`
 	OptOutAckSent  bool `json:"optout_ack_sent,omitempty"`
+	AddressAsked   bool `json:"address_asked,omitempty"` // asked for before booking a day (address_first.go)
 
 	// write state
 	AwaitingApproval bool     `json:"awaiting_approval,omitempty"`

@@ -109,6 +109,14 @@ func (t *turn) route(in nlu.Result) {
 		t.dateFlow(in)
 	case top == nlu.IntentConfirmYes && exp == nlu.ExpectPaymentChoice:
 		t.proposePrepaid()
+	case top == nlu.IntentConfirmNo && exp == nlu.ExpectLandmark:
+		// ASK_LANDMARK: "if not, just reply NO and we'll go ahead"
+		t.check("landmark", true, "no landmark to give: going on without one")
+		t.slots.AddressAsked = true
+		t.dateFlow(nlu.Result{})
+	case top == nlu.IntentConfirmYes && exp == nlu.ExpectAddress && t.slots.AddressAsked && t.dateOrSlotKnown():
+		// "it is correct", after the address was asked for next to a day
+		t.dateFlow(nlu.Result{})
 	case top == nlu.IntentOffTopic:
 		t.redirect(in)
 	default:
@@ -162,6 +170,9 @@ func (t *turn) onConfirming(in nlu.Result) {
 		(p.Action == ActionRTO && (top == nlu.IntentRefuseDontWant || top == nlu.IntentRefuseNotOrdered)) ||
 		(p.Action == ActionPrepaid && top == nlu.IntentSwitchPrepaid):
 		t.conv.Clarifications = 0
+		if p.Action == ActionReattempt && t.askAddressFirst(p) {
+			return
+		}
 		t.write(p)
 	case top == nlu.IntentConfirmNo || in.YesNo == nlu.No:
 		t.conv.Clarifications = 0
@@ -169,8 +180,16 @@ func (t *turn) onConfirming(in nlu.Result) {
 		t.event(store.ActorCustomer, "outcome.rejected_by_customer", map[string]any{"action": p.Action}, "")
 		switch p.Action {
 		case ActionReattempt:
+			if p.AddressFirst {
+				t.noToAddressFirst()
+				return
+			}
+			resolved := t.conv.State == store.StateResolved
 			t.slots.clearDate()
 			t.askDateSlot()
+			if resolved { // a no to the day offered after the address was saved: that stays done
+				t.conv.State = store.StateResolved
+			}
 		case ActionAddressUpdate:
 			t.slots.clearAddress()
 			t.say(reply{id: templates.AskAddress})
@@ -194,6 +213,8 @@ func (t *turn) onConfirming(in nlu.Result) {
 	case top == nlu.IntentUpdateAddress || top == nlu.IntentProvidePincode:
 		t.slots.clearProposal()
 		t.addressFlow(in)
+	case p.AddressFirst: // more than a yes or a no was asked: ask it again
+		t.clarify(templates.ClarifyGeneric)
 	default:
 		t.clarify(templates.ClarifyYesNo)
 	}
@@ -232,11 +253,12 @@ func (t *turn) correction(in nlu.Result, p Proposal) bool {
 // pending): one amendment of the same action with re-confirm, a different
 // follow-up action normally, otherwise stay quiet.
 func (t *turn) afterResolved(in nlu.Result) {
-	if t.slots.Proposal != nil && t.conv.Expected == string(nlu.ExpectConfirm) && !t.slots.AwaitingApproval {
-		t.onConfirming(in)
+	next := intendedAction(in)
+	answers := in.YesNo != nlu.NoAnswer || in.Date != nil || in.Slot != nil || next != ""
+	if t.slots.Proposal != nil && t.conv.Expected == string(nlu.ExpectConfirm) && !t.slots.AwaitingApproval && answers {
+		t.onConfirming(in) // the kept day offered next to the saved address (offerKeptDay)
 		return
 	}
-	next := intendedAction(in)
 	last := t.slots.lastWritten()
 	switch {
 	case next == "":
@@ -575,15 +597,20 @@ func (t *turn) slotChangeOfMind(in *nlu.Result, p Proposal) bool {
 
 // propose stores a proposal with its confirm hash and reads it back.
 func (t *turn) propose(p Proposal, r reply) {
-	t.conv.Clarifications = 0
-	t.slots.Proposal = &p
-	t.slots.ConfirmHash = writeback.ConfirmHash(p.Payload())
 	t.conv.State = store.StateConfirming
-	t.conv.Expected = string(nlu.ExpectConfirm)
 	if t.trace != nil {
 		t.trace.Decision = DecisionConfirm
 	}
 	t.setOutcome(outcomeOf(p, OutcomeProposed))
+	t.readBack(p, r)
+}
+
+// readBack asks for the customer's yes to p.
+func (t *turn) readBack(p Proposal, r reply) {
+	t.conv.Clarifications = 0
+	t.slots.Proposal = &p
+	t.slots.ConfirmHash = writeback.ConfirmHash(p.Payload())
+	t.conv.Expected = string(nlu.ExpectConfirm)
 	t.event(store.ActorAgent, "outcome.proposed", maskedProposal(p), "")
 	t.say(r)
 }
@@ -746,6 +773,9 @@ func (t *turn) pendingReply() (reply, bool) {
 	if p := t.slots.Proposal; p != nil && t.conv.Expected == string(nlu.ExpectConfirm) {
 		switch p.Action {
 		case ActionReattempt:
+			if p.AddressFirst {
+				return t.addressFirstQuestion(*p), true
+			}
 			return reply{id: templates.ReattemptConfirm, vars: templates.Vars{Date: p.DateTime(), Slot: p.Slot}, chips: chips(lang, "yes")}, true
 		case ActionAddressUpdate:
 			return reply{id: templates.AddressConfirm, vars: templates.Vars{Line1: p.Line1, Landmark: p.Landmark, City: p.City, Pincode: p.Pincode},

@@ -70,40 +70,44 @@ const (
 	// ReattemptDonePrepaid is REATTEMPT_DONE for an order already switched
 	// to online payment: no "keep cash ready". The link may still be unpaid
 	// (PREPAID_PENDING), so it never says that nothing is due.
-	ReattemptDonePrepaid  ID = "REATTEMPT_DONE_PREPAID"
-	AskAddress            ID = "ASK_ADDRESS"
-	AskPincode            ID = "ASK_PINCODE"
-	PincodeInvalidFormat  ID = "PINCODE_INVALID_FORMAT"
-	PincodeNotServiceable ID = "PINCODE_NOT_SERVICEABLE"
-	AskLandmark           ID = "ASK_LANDMARK"
-	CityChangeCheck       ID = "CITY_CHANGE_CHECK"
-	AddressConfirm        ID = "ADDRESS_CONFIRM"
-	AddressDone           ID = "ADDRESS_DONE"
-	PrepaidOffer          ID = "PREPAID_OFFER"
-	PrepaidConfirm        ID = "PREPAID_CONFIRM"
-	PrepaidDone           ID = "PREPAID_DONE"
-	CashLaterAskSlot      ID = "CASH_LATER_ASK_SLOT"
-	WantOrReturn          ID = "WANT_OR_RETURN"
-	RTOConfirm            ID = "RTO_CONFIRM"
-	RTODone               ID = "RTO_DONE"
-	NoPromiseOffer        ID = "NO_PROMISE_OFFER"
-	Redirect              ID = "REDIRECT"
-	CloseAbuse            ID = "CLOSE_ABUSE"
-	OptoutAck             ID = "OPTOUT_ACK"
-	Reminder              ID = "REMINDER"
-	HandoffHuman          ID = "HANDOFF_HUMAN"
-	HandedToOps           ID = "HANDED_TO_OPS"
-	PendingTMS            ID = "PENDING_TMS"
-	PendingTMSDone        ID = "PENDING_TMS_DONE"
-	ClosedFollowup        ID = "CLOSED_FOLLOWUP"
-	ClarifyYesNo          ID = "CLARIFY_YES_NO"
-	ClarifyGeneric        ID = "CLARIFY_GENERIC"
-	GhostAck              ID = "GHOST_ACK"
-	AmendmentLimit        ID = "AMENDMENT_LIMIT"
-	TMSDegraded           ID = "TMS_DEGRADED"
-	GenericError          ID = "GENERIC_ERROR"
-	VoiceGreeting         ID = "VOICE_GREETING"
-	StopFooter            ID = "STOP_FOOTER"
+	ReattemptDonePrepaid ID = "REATTEMPT_DONE_PREPAID"
+	// *_BEFORE_DELIVERY read a day and slot back and ask, once, for the
+	// address or landmark the courier was missing. YES books the day as it is.
+	AddressBeforeDelivery  ID = "ADDRESS_BEFORE_DELIVERY"
+	LandmarkBeforeDelivery ID = "LANDMARK_BEFORE_DELIVERY"
+	AskAddress             ID = "ASK_ADDRESS"
+	AskPincode             ID = "ASK_PINCODE"
+	PincodeInvalidFormat   ID = "PINCODE_INVALID_FORMAT"
+	PincodeNotServiceable  ID = "PINCODE_NOT_SERVICEABLE"
+	AskLandmark            ID = "ASK_LANDMARK"
+	CityChangeCheck        ID = "CITY_CHANGE_CHECK"
+	AddressConfirm         ID = "ADDRESS_CONFIRM"
+	AddressDone            ID = "ADDRESS_DONE"
+	PrepaidOffer           ID = "PREPAID_OFFER"
+	PrepaidConfirm         ID = "PREPAID_CONFIRM"
+	PrepaidDone            ID = "PREPAID_DONE"
+	CashLaterAskSlot       ID = "CASH_LATER_ASK_SLOT"
+	WantOrReturn           ID = "WANT_OR_RETURN"
+	RTOConfirm             ID = "RTO_CONFIRM"
+	RTODone                ID = "RTO_DONE"
+	NoPromiseOffer         ID = "NO_PROMISE_OFFER"
+	Redirect               ID = "REDIRECT"
+	CloseAbuse             ID = "CLOSE_ABUSE"
+	OptoutAck              ID = "OPTOUT_ACK"
+	Reminder               ID = "REMINDER"
+	HandoffHuman           ID = "HANDOFF_HUMAN"
+	HandedToOps            ID = "HANDED_TO_OPS"
+	PendingTMS             ID = "PENDING_TMS"
+	PendingTMSDone         ID = "PENDING_TMS_DONE"
+	ClosedFollowup         ID = "CLOSED_FOLLOWUP"
+	ClarifyYesNo           ID = "CLARIFY_YES_NO"
+	ClarifyGeneric         ID = "CLARIFY_GENERIC"
+	GhostAck               ID = "GHOST_ACK"
+	AmendmentLimit         ID = "AMENDMENT_LIMIT"
+	TMSDegraded            ID = "TMS_DEGRADED"
+	GenericError           ID = "GENERIC_ERROR"
+	VoiceGreeting          ID = "VOICE_GREETING"
+	StopFooter             ID = "STOP_FOOTER"
 )
 
 // AllIDs lists every message ID in catalog order.
@@ -113,7 +117,7 @@ var AllIDs = []ID{
 	LangHint, AskDateSlot, AskDate, AskSlot, DateSunday, DateOutOfWindow, SlotUnsupported, SlotPassed,
 	ReattemptConfirm, ProposeSunday, ProposeLastDay, ProposeDayOver, ProposeSlotOver, ProposeOnlySlot,
 	AskSlotSunday, AskSlotLastDay, AskSlotDayOver, AskSlotTodayOver,
-	ReattemptDone, ReattemptDonePrepaid, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
+	ReattemptDone, ReattemptDonePrepaid, AddressBeforeDelivery, LandmarkBeforeDelivery, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
 	AskLandmark, CityChangeCheck, AddressConfirm, AddressDone, PrepaidOffer, PrepaidConfirm, PrepaidDone,
 	CashLaterAskSlot, WantOrReturn, RTOConfirm, RTODone, NoPromiseOffer, Redirect, CloseAbuse, OptoutAck,
 	Reminder, HandoffHuman, HandedToOps, PendingTMS, PendingTMSDone, ClosedFollowup, ClarifyYesNo,

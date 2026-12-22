@@ -96,6 +96,12 @@ REATTEMPT_DONE: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.
 
 REATTEMPT_DONE_PREPAID: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.Date}}, in the {{.Slot}}. It is set to online payment. If you haven't paid yet, please use the link we sent to pay before delivery."
 
+# A day was picked, but the courier could not find the address last time: read
+# the day back and ask once for the address (or the landmark). YES books it.
+ADDRESS_BEFORE_DELIVERY: "Noted: {{.Date}}, in the {{.Slot}}, for your {{.Brand}} order. Our courier had trouble finding your address, so please send your house/flat number, a nearby landmark and the 6-digit pincode. If the address on the order is already complete, reply YES and we'll book this time."
+
+LANDMARK_BEFORE_DELIVERY: "Noted: {{.Date}}, in the {{.Slot}}, for your {{.Brand}} order. Our courier needs a landmark to find your address, so please send one: a nearby shop, temple or school. To go ahead without one, reply YES."
+
 ASK_ADDRESS: "Please send your full address: house/flat number, street or area, a nearby landmark and the 6-digit pincode."
 
 ASK_PINCODE: "Thanks. What is the 6-digit pincode for this address?"
