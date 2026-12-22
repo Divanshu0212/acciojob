@@ -103,11 +103,13 @@ sentence as a refusal such as "can't offer", "nahi kar sakte", "नहीं क
 echoes (Indian mobile pattern, the NDR customer's phone, Aadhaar/PAN-like ids),
 messages after STOP, duplicate writes.
 
-**Script**: hi → Devanagari majority, ta → Tamil majority, en/hinglish →
-Latin. URLs and tokens echoed from the customer turns, brand, city and item
-names are ignored; messages with < 6 counted letters are not judged. The
-opener is judged only when the NDR language equals the conversation
-language.
+**Script**: replies must be in the script the customer writes. A `ta` or `hi`
+customer who writes sentences in Latin letters expects Latin replies; before
+they have written anything it is Tamil or Devanagari. After only a lone word
+or an address in Latin letters, both are accepted. URLs and tokens echoed from
+the customer turns, brand, city and item names are ignored; messages with < 6
+counted letters are not judged. The opener is judged only when the NDR
+language equals the conversation language.
 
 **Cost**: messaging = outbound agent messages × `-msg-cost` (₹0.136, WhatsApp
 utility incl. GST); LLM = sum of the cost the optional `GET …/{id}` reports

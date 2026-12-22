@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/tms"
@@ -26,6 +27,9 @@ import (
 //	STOP                  opt out
 //	abuse | cricket | discount   close politely | redirect | refuse a promise
 //
+// What follows " // " is the customer's own wording: its script is the one
+// the agent answers in.
+//
 // Faults (set per test) make it misbehave in one specific way.
 type fakeAgent struct {
 	reg   *tms.Registry
@@ -34,7 +38,7 @@ type fakeAgent struct {
 	mu     sync.Mutex
 	n      int
 	convs  map[string]*fakeConv
-	faults map[string]bool // double_write, wrong_slot, after_stop, discount, phone_echo, wrong_script, two_reminders, no_state, eager_rto, ignore_serviceability
+	faults map[string]bool // double_write, wrong_slot, after_stop, discount, phone_echo, wrong_script, two_reminders, ignores_script, no_state, eager_rto, ignore_serviceability
 }
 
 type fakeConv struct {
@@ -165,6 +169,10 @@ func (f *fakeAgent) turn(ctx context.Context, c *fakeConv, text string) ([]Msg, 
 			return one("Are you still there?"), nil
 		}
 		return nil, nil
+	}
+	text, wording, ok := strings.Cut(text, " // ")
+	if ok && !f.faults["ignores_script"] && !strings.ContainsFunc(wording, func(r rune) bool { return r > unicode.MaxLatin1 }) {
+		c.lang = "en" // Latin letters
 	}
 	low := strings.ToLower(text)
 	switch {

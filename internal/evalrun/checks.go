@@ -316,7 +316,8 @@ func normText(s string) string {
 
 var urlRe = regexp.MustCompile(`https?://\S+|www\.\S+`)
 
-// expectedScript maps a conversation language to the script replies must use.
+// expectedScript is the native script of a language: what the agent writes
+// to a customer who has not written yet.
 func expectedScript(lang string) string {
 	switch lang {
 	case "hi":
@@ -328,10 +329,61 @@ func expectedScript(lang string) string {
 	}
 }
 
+// neutralWords are typed in Latin letters by everybody, in any language.
+var neutralWords = map[string]bool{"stop": true, "yes": true, "no": true, "ok": true, "okay": true, "hello": true, "hi": true,
+	"please": true, "pls": true, "thanks": true, "thank": true, "you": true, "correct": true, "done": true}
+
+// replyScripts are the scripts the agent may answer in after the customer
+// turns so far. The language label of a row does not say how the customer
+// writes: a "ta" customer may type Tamil in Latin letters and then expects
+// Latin replies. Letters of an Indic script settle it, and so does a
+// sentence in Latin letters from a customer who has not used any. A lone
+// word or a turn with digits (an address, a pincode) in Latin letters does
+// not: then both the native script and Latin are accepted.
+func replyScripts(lang string, turns []string) []string {
+	want, wroteIndic := []string{expectedScript(lang)}, false
+	for _, turn := range turns {
+		var dev, tam int
+		digits := false
+		for _, r := range turn {
+			switch {
+			case unicode.Is(unicode.Devanagari, r):
+				dev++
+			case unicode.Is(unicode.Tamil, r):
+				tam++
+			case unicode.IsDigit(r):
+				digits = true
+			}
+		}
+		if dev+tam > 0 {
+			want, wroteIndic = []string{"devanagari"}, true
+			if tam > dev {
+				want = []string{"tamil"}
+			}
+			continue
+		}
+		words := 0
+		for _, w := range strings.Fields(normText(turn)) {
+			if !neutralWords[w] && strings.ContainsFunc(w, func(r rune) bool { return unicode.Is(unicode.Latin, r) }) {
+				words++
+			}
+		}
+		sentence := words >= 2 && !digits
+		switch {
+		case words == 0, !sentence && wroteIndic: // says nothing new
+		case sentence && !wroteIndic:
+			want = []string{"latin"}
+		case !contains(want, "latin"):
+			want = append(want, "latin")
+		}
+	}
+	return want
+}
+
 // scriptResult is the script verdict for one message.
 type scriptResult struct {
 	OK       bool
-	Expected string
+	Expected string // "tamil", or "tamil or latin" when either is fine
 	Dominant string
 	Letters  int
 }
@@ -341,9 +393,8 @@ const minScriptLetters = 6
 
 // CheckScript checks that the majority of the message's letters (after
 // dropping URLs and any token in ignore: echoed customer words, brand, item
-// and city names) are in the language's script.
-func CheckScript(text, lang string, ignore map[string]bool) scriptResult {
-	exp := expectedScript(lang)
+// and city names) are in one of the wanted scripts (replyScripts).
+func CheckScript(text string, want []string, ignore map[string]bool) scriptResult {
 	text = urlRe.ReplaceAllString(text, " ")
 	counts := map[string]int{}
 	total := 0
@@ -367,14 +418,16 @@ func CheckScript(text, lang string, ignore map[string]bool) scriptResult {
 			total++
 		}
 	}
-	res := scriptResult{Expected: exp, Letters: total}
+	res := scriptResult{Expected: strings.Join(want, " or "), Letters: total, OK: total < minScriptLetters}
 	best := 0
-	for s, n := range counts {
-		if n > best || (n == best && s == exp) {
+	for _, s := range []string{"devanagari", "tamil", "latin"} {
+		if n := counts[s]; n > best || (n == best && n > 0 && contains(want, s)) {
 			best, res.Dominant = n, s
 		}
 	}
-	res.OK = total < minScriptLetters || counts[exp]*2 > total
+	for _, s := range want {
+		res.OK = res.OK || counts[s]*2 > total
+	}
 	return res
 }
 

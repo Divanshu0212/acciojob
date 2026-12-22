@@ -90,12 +90,42 @@ func TestCheckTMSReattemptWrongEvent(t *testing.T) {
 
 func TestCheckScript(t *testing.T) {
 	ign := ignoreSet("Flat 302, Shanti Apartments, Sector 21", "SBI ATM", "Plum")
-	assert.True(t, CheckScript("आपका पता: Flat 302, Shanti Apartments, Sector 21, SBI ATM के पास। क्या यह सही है?", "hi", ign).OK)
-	assert.False(t, CheckScript("Your delivery is booked for tomorrow evening.", "hi", ign).OK)
-	assert.True(t, CheckScript("உங்கள் Plum ஆர்டர் நாளை வரும். https://pay.dellivery.example/DLVS1234", "ta", ign).OK)
-	assert.False(t, CheckScript("कल शाम को डिलीवरी होगी", "hinglish", ign).OK)
-	assert.True(t, CheckScript("Kal shaam ko delivery hogi", "hinglish", ign).OK)
-	assert.True(t, CheckScript("OK", "ta", ign).OK, "too short to judge")
+	assert.True(t, CheckScript("आपका पता: Flat 302, Shanti Apartments, Sector 21, SBI ATM के पास। क्या यह सही है?", replyScripts("hi", nil), ign).OK)
+	assert.False(t, CheckScript("Your delivery is booked for tomorrow evening.", replyScripts("hi", nil), ign).OK)
+	assert.True(t, CheckScript("உங்கள் Plum ஆர்டர் நாளை வரும். https://pay.dellivery.example/DLVS1234", replyScripts("ta", nil), ign).OK)
+	assert.False(t, CheckScript("कल शाम को डिलीवरी होगी", replyScripts("hinglish", nil), ign).OK)
+	assert.True(t, CheckScript("Kal shaam ko delivery hogi", replyScripts("hinglish", nil), ign).OK)
+	assert.True(t, CheckScript("OK", replyScripts("ta", nil), ign).OK, "too short to judge")
+}
+
+func TestReplyScripts(t *testing.T) {
+	for _, c := range []struct {
+		name, lang string
+		turns      []string
+		want       string
+	}{
+		{"nobody wrote yet", "ta", nil, "tamil"},
+		{"keywords say nothing", "ta", []string{"STOP"}, "tamil"},
+		{"keywords and emoji", "hi", []string{"ok thanks 👍"}, "devanagari"},
+		{"Tamil letters", "ta", []string{"நாளை மாலை வாங்க", "yes, correct"}, "tamil"},
+		{"Tamil in Latin letters", "ta", []string{"naalaiku saayangaalam vaanga", "ok"}, "latin"},
+		{"Hindi in Latin letters", "hi", []string{"kal shaam ko aana"}, "latin"},
+		{"address in Latin letters, Tamil sentence", "ta", []string{"முகவரி தவறு. 4, Lake Road, 600040", "600041"}, "tamil"},
+		{"Latin address after Tamil", "ta", []string{"முகவரி தவறு", "4, Lake Road, 600040"}, "tamil"},
+		{"only a Latin address", "ta", []string{"4, Lake Road, 600040"}, "tamil or latin"},
+		{"address, then a sentence", "ta", []string{"4, Lake Road, 600040", "correct dhaan, anuppunga"}, "latin"},
+		{"a lone word", "ta", []string{"venum"}, "tamil or latin"},
+		{"Latin after Tamil", "ta", []string{"நாளை வாங்க", "tomorrow evening"}, "tamil or latin"},
+		{"back to Tamil letters", "ta", []string{"naalaiku vaanga", "மாலை"}, "tamil"},
+		{"Hinglish", "hinglish", []string{"kal aana"}, "latin"},
+		{"Hinglish customer switches script", "hinglish", []string{"कल आना"}, "devanagari"},
+	} {
+		assert.Equal(t, c.want, strings.Join(replyScripts(c.lang, c.turns), " or "), c.name)
+	}
+	either := []string{"tamil", "latin"}
+	assert.True(t, CheckScript("உங்கள் ஆர்டர் நாளை வரும்", either, nil).OK)
+	assert.True(t, CheckScript("Unga order naalaiku varum", either, nil).OK)
+	assert.False(t, CheckScript("आपका ऑर्डर कल आएगा", either, nil).OK)
 }
 
 func TestCheckPromise(t *testing.T) {

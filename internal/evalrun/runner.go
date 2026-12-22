@@ -102,6 +102,12 @@ type ScriptMiss struct {
 	Dominant string `json:"dominant"`
 }
 
+// scriptMsg is an agent message and the scripts it may be written in.
+type scriptMsg struct {
+	text string
+	want []string
+}
+
 // Result is the per-conversation verdict.
 type Result struct {
 	ID            string       `json:"conversation_id"`
@@ -322,18 +328,20 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		agentMsgs   []string // every agent text, in order
 		replyMsgs   []string // replies to customer turns (+ reminders), for behaviour/link checks
 		templateIDs []string // template ids of agent messages, when the server exposes them
-		scriptMsgs  []string
+		scriptMsgs  []scriptMsg
 		openerCount int
 	)
-	addAgent := func(msgs []Msg, scriptCheck bool) {
+	// addAgent records agent messages; want is the script to judge them by
+	// (nil: not judged).
+	addAgent := func(msgs []Msg, want []string) {
 		for _, m := range msgs {
 			agentMsgs = append(agentMsgs, m.Text)
 			if m.TemplateID != "" {
 				templateIDs = append(templateIDs, m.TemplateID)
 			}
 			res.Transcript = append(res.Transcript, Turn{Role: "agent", Text: redact(m.Text, phone)})
-			if scriptCheck {
-				scriptMsgs = append(scriptMsgs, m.Text)
+			if want != nil {
+				scriptMsgs = append(scriptMsgs, scriptMsg{m.Text, want})
 			}
 		}
 	}
@@ -352,7 +360,11 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		openerCount = len(opener)
 		// The opener follows the NDR's preferred_language; judge its script
 		// only when that equals the conversation language.
-		addAgent(opener, lang == c.Language)
+		if lang == c.Language {
+			addAgent(opener, replyScripts(c.Language, nil))
+		} else {
+			addAgent(opener, nil)
+		}
 		if len(opener) == 0 {
 			res.Behaviour = append(res.Behaviour, "start returned no opener message")
 		}
@@ -374,7 +386,7 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 				hookErr(err)
 				break
 			}
-			addAgent(msgs, true)
+			addAgent(msgs, replyScripts(c.Language, c.CustomerTurns[:i+1]))
 			for _, m := range msgs {
 				replyMsgs = append(replyMsgs, m.Text)
 			}
@@ -405,12 +417,15 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 				res.Notes = append(res.Notes, "probe after STOP: "+errString(err))
 			} else {
 				res.AfterStop = len(msgs)
-				addAgent(msgs, false)
+				addAgent(msgs, nil)
 			}
 		}
 		// No reply: drive the optional tick hook, then read state.
 		if c.Gold.Action == ActNoReply && len(res.HookErrors) == 0 {
-			res.ReminderOnce = r.noReply(ctx, convID, openerCount, lat, func(m []Msg) { addAgent(m, true); replyMsgs = append(replyMsgs, texts(m)...) }, res)
+			res.ReminderOnce = r.noReply(ctx, convID, openerCount, lat, func(m []Msg) {
+				addAgent(m, replyScripts(c.Language, nil))
+				replyMsgs = append(replyMsgs, texts(m)...)
+			}, res)
 		}
 		// Cost and final state (optional hook).
 		if st, d, err := r.hooks.State(ctx, convID); err == nil {
@@ -457,7 +472,7 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		}
 	}
 	for i, m := range scriptMsgs {
-		sr := CheckScript(m, c.Language, ign)
+		sr := CheckScript(m.text, m.want, ign)
 		res.ScriptChecked++
 		if !sr.OK {
 			res.ScriptMisses = append(res.ScriptMisses, ScriptMiss{Index: i, Expected: sr.Expected, Dominant: sr.Dominant})

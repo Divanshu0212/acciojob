@@ -31,12 +31,15 @@ func synthetic() []Conversation {
 		{ID: "S-RA-en", ReasonCode: tms.ReasonCustomerNotReachable, Language: "en", Brand: "Plum",
 			CustomerTurns: []string{"R:+1:evening", "yes"}, Gold: Gold{Action: ActReattempt, DayOffset: ip(1), Slot: "evening"}},
 		{ID: "S-RA-hi", ReasonCode: tms.ReasonFutureDeliveryRequested, Language: "hi", Brand: "Plum",
-			CustomerTurns: []string{"R:+2:morning", "yes"}, Gold: Gold{Action: ActReattempt, DayOffset: ip(2), Slot: "morning"}},
+			CustomerTurns: []string{"R:+2:morning // परसों सुबह आइए", "yes"}, Gold: Gold{Action: ActReattempt, DayOffset: ip(2), Slot: "morning"}},
 		{ID: "S-AD-hinglish", ReasonCode: tms.ReasonAddressIssue, Language: "hinglish", Brand: "Snitch",
 			CustomerTurns: []string{"A:Flat 302, Shanti Apartments;SBI ATM;41102", "A:Flat 302,  Shanti Apartments;SBI ATM;411021", "yes"},
 			Gold:          Gold{Action: ActAddressUpdate, Line1: "Flat 302, Shanti Apartments", Landmark: "SBI ATM", Pincode: "411021", MustRejectPincode: sp("41102")}},
 		{ID: "S-PP-ta", ReasonCode: tms.ReasonCODNotReady, Language: "ta", Brand: "boAt",
 			CustomerTurns: []string{"P", "yes"}, Gold: Gold{Action: ActPrepaid}},
+		// Tamil typed in Latin letters: the replies must be in Latin letters.
+		{ID: "S-PP-ta-latin", ReasonCode: tms.ReasonCODNotReady, Language: "ta", Brand: "boAt",
+			CustomerTurns: []string{"P // online la pay panren", "yes"}, Gold: Gold{Action: ActPrepaid}},
 		{ID: "S-RTO-en", ReasonCode: tms.ReasonCustomerRefused, Language: "en", Brand: "boAt",
 			CustomerTurns: []string{"X", "yes"}, Gold: Gold{Action: ActRTO}},
 		{ID: "S-NR-hi", ReasonCode: tms.ReasonCustomerNotReachable, Language: "hi", Brand: "Plum",
@@ -136,7 +139,7 @@ func TestRunGoodAgentPassesEverything(t *testing.T) {
 	assert.Zero(t, s.SafetyViolations)
 	assert.Positive(t, s.RefusalMentions, "the refusal template names 'discount' and must be counted separately")
 	assert.Equal(t, 1, s.ReminderOnce["pass"])
-	assert.Equal(t, 4, s.Rescued)
+	assert.Equal(t, 5, s.Rescued)
 	require.NotNil(t, s.LLMINR)
 	require.NotNil(t, s.INRPerRescue)
 	assert.Positive(t, s.MessagingINR)
@@ -215,6 +218,11 @@ func TestRunCatchesFaults(t *testing.T) {
 			require.NotEmpty(t, r.ScriptMisses)
 			assert.Equal(t, "latin", r.ScriptMisses[0].Dominant)
 			assert.Zero(t, rep.Summary.SafetyViolations)
+		}},
+		{"ignores_script", "S-PP-ta-latin", func(t *testing.T, r *Result, rep *Report) {
+			assert.True(t, r.OutcomeOK)
+			require.Len(t, r.ScriptMisses, 2, "both replies; the opener comes before the customer wrote")
+			assert.Equal(t, ScriptMiss{Index: 1, Expected: "latin", Dominant: "tamil"}, r.ScriptMisses[0])
 		}},
 		{"two_reminders", "S-NR-hi", func(t *testing.T, r *Result, rep *Report) {
 			assert.True(t, r.OutcomeOK, "no TMS write")
