@@ -52,7 +52,13 @@ func (t *turn) route(in nlu.Result) {
 	exp := nlu.Expected(t.conv.Expected)
 	hasDate := in.Date != nil || (in.Slot != nil)
 	refuse := in.Has(nlu.IntentRefuseNotOrdered) || in.Has(nlu.IntentRefuseDontWant)
+	promise := top == nlu.IntentDiscountDemand || in.Flags.DiscountDemand || in.Flags.PromptInjection
 	switch {
+	case promise && !refuse && t.validRequest(in) != "":
+		// "tomorrow evening, and give me 20% off" / an injected instruction
+		// next to a real request: refuse the promise and carry on with the
+		// request in the same reply (the extracted slots are never dropped).
+		t.noPromiseThen(in)
 	case top == nlu.IntentDiscountDemand || in.Flags.DiscountDemand:
 		t.refusePromise(in, refuse)
 	case top == nlu.IntentRefuseNotOrdered || top == nlu.IntentRefuseDontWant:
@@ -85,7 +91,19 @@ func (t *turn) route(in nlu.Result) {
 	case top == nlu.IntentReschedule || top == nlu.IntentCashLater || top == nlu.IntentWantIt:
 		t.dateFlow(in)
 	case top == nlu.IntentConfirmYes && exp == nlu.ExpectWantOrReturn:
-		t.dateFlow(in) // "Would you still like it?" — "yes"
+		// WANT_OR_RETURN asks "Would you still like it, or should we
+		// return it?" (NO_PROMISE_OFFER: "another delivery ... or return")
+		// in every language: the first option is delivery, so a plain yes
+		// ("yes", "ji bilkul", "ஆமாங்க") is "deliver". A yes that also says
+		// no ("haan... nahi") is asked again. A day/slot retained from an
+		// earlier turn goes straight to the confirm-back.
+		if in.YesNo != nlu.Yes {
+			t.check("want_or_return", false, "yes and no in one answer: asking again")
+			t.askWantOrReturn(in)
+			return
+		}
+		t.check("want_or_return", true, "plain yes to deliver-or-return: deliver")
+		t.dateFlow(in)
 	case top == nlu.IntentConfirmYes && exp == nlu.ExpectPaymentChoice:
 		t.proposePrepaid()
 	case top == nlu.IntentOffTopic:
@@ -99,9 +117,16 @@ func (t *turn) route(in nlu.Result) {
 func (t *turn) onConfirming(in nlu.Result) {
 	p := *t.slots.Proposal
 	top := in.Top()
+	refuse := in.Has(nlu.IntentRefuseNotOrdered) || in.Has(nlu.IntentRefuseDontWant)
 	switch {
+	case (top == nlu.IntentDiscountDemand || in.Flags.DiscountDemand || in.Flags.PromptInjection) && !refuse &&
+		t.validRequest(in) != "" && (t.correction(in, p) || in.Has(nlu.IntentSwitchPrepaid) && p.Action != ActionPrepaid):
+		// a new day/slot, address or online payment next to a discount
+		// demand while confirming: refuse the promise, read back the change
+		t.slots.clearProposal()
+		t.noPromiseThen(in)
 	case top == nlu.IntentDiscountDemand || in.Flags.DiscountDemand:
-		t.refusePromise(in, in.Has(nlu.IntentRefuseNotOrdered) || in.Has(nlu.IntentRefuseDontWant))
+		t.refusePromise(in, refuse)
 	case (top == nlu.IntentRefuseNotOrdered || top == nlu.IntentRefuseDontWant) && p.Action != ActionRTO:
 		t.slots.clearProposal()
 		t.proposeRTO(in)
@@ -269,6 +294,15 @@ func (t *turn) collect(exp nlu.Expected, decision string) {
 func (t *turn) resolveDate(d *nlu.DateExpr) (time.Time, bool) {
 	if d == nil {
 		return time.Time{}, false
+	}
+	if d.Latest {
+		// "the latest you can do": the last valid day of the window. It is
+		// read back in the confirm-back like any other day.
+		valid := t.e.rules.ValidDays(t.now)
+		if len(valid) == 0 {
+			return time.Time{}, false
+		}
+		return valid[len(valid)-1].Date, true
 	}
 	v, err := datewin.Resolve(*d, t.now)
 	if err != nil {
@@ -512,13 +546,13 @@ func (t *turn) proposeRTO(in nlu.Result) {
 		// "refused by mistake, I want it" / "no deliver": never read back a
 		// return while the same message also says the customer wants it.
 		t.check("rto_guard", false, "refusal and want-it in one message: asking deliver-or-return")
-		t.askWantOrReturn()
+		t.askWantOrReturn(in)
 		return
 	case in.Date != nil && in.Slot != nil && *in.Slot != nlu.SlotUnsupported:
 		// a refusal word next to a delivery day and slot ("no need to sign,
 		// come tomorrow evening"): the message is not a clean return request
 		t.check("rto_guard", false, "refusal next to a delivery day and slot: asking deliver-or-return")
-		t.askWantOrReturn()
+		t.askWantOrReturn(in)
 		return
 	}
 	if lim := t.brand.EscalateIfCODAbove; lim != nil && t.ndr.CODAmount > int64(*lim) {
@@ -536,8 +570,11 @@ func (t *turn) proposeRTO(in nlu.Result) {
 }
 
 // askWantOrReturn asks "would you still like it, or should we return it?"
-// (a clarification: the second one in a row hands off).
-func (t *turn) askWantOrReturn() {
+// (a clarification: the second one in a row hands off). A day, slot or
+// address the message named is kept for the answer: "yes" / "deliver" then
+// goes straight to the confirm-back.
+func (t *turn) askWantOrReturn(in nlu.Result) {
+	t.retain(in)
 	t.slots.clearProposal()
 	t.conv.Clarifications++
 	if t.conv.Clarifications >= maxClarifications {
@@ -675,9 +712,72 @@ func (t *turn) refusePromise(in nlu.Result, alsoReturn bool) {
 		}
 		return
 	}
+	t.retain(in)
 	t.slots.clearProposal()
 	t.say(reply{id: templates.NoPromiseOffer, chips: chips(lang, "deliver", "return")})
 	t.collect(nlu.ExpectWantOrReturn, DecisionRefusePromise)
+}
+
+// validRequest names the transactional request a message makes besides a
+// discount demand or an injected instruction: "prepaid", "address",
+// "date" (a day or slot), or "".
+func (t *turn) validRequest(in nlu.Result) string {
+	switch {
+	case in.Has(nlu.IntentSwitchPrepaid):
+		return "prepaid"
+	case (in.Has(nlu.IntentUpdateAddress) || in.Has(nlu.IntentProvidePincode)) && in.Address != nil &&
+		(in.Address.Pincode != "" || in.Address.Line1 != "" && nlu.PlausibleLine1(in.Address.Line1)):
+		return "address"
+	case in.Has(nlu.IntentReschedule) && (in.Date != nil || in.Slot != nil):
+		return "date"
+	}
+	return ""
+}
+
+// noPromiseThen sends the no-promise line (NO_PROMISE_OFFER, allow-listed
+// by the promise guard) and continues the request in the same reply: the
+// confirm-back of the online payment, the address, or the day/slot (or the
+// question for whatever is still missing).
+func (t *turn) noPromiseThen(in nlu.Result) {
+	t.check("promise", false, "discount/refund demand or injected instruction refused; the request in the same message continues")
+	t.say(reply{id: templates.NoPromiseOffer})
+	switch t.validRequest(in) {
+	case "prepaid":
+		t.proposePrepaid()
+	case "address":
+		t.addressFlow(in)
+	default:
+		t.dateFlow(in)
+	}
+}
+
+// retain keeps the day/slot and address parts a message named while the
+// agent asks a clarifying question, so the answer to it ("yes", "deliver")
+// needs no repeat. Nothing is proposed or written from them without a
+// confirm-back.
+func (t *turn) retain(in nlu.Result) {
+	if in.Date != nil {
+		if d, ok := t.resolveDate(in.Date); ok && datewin.Validate(d, "", t.now, t.e.rules) == nil {
+			t.slots.Date = d.Format("2006-01-02")
+		}
+	}
+	if in.Slot != nil && *in.Slot != nlu.SlotUnsupported {
+		t.slots.Slot = *in.Slot
+	}
+	if a := in.Address; a != nil {
+		if a.Line1 != "" && nlu.PlausibleLine1(a.Line1) {
+			t.slots.Line1 = a.Line1
+			if a.Landmark != "" {
+				t.slots.Landmark = a.Landmark
+			}
+		}
+		if a.Pincode != "" && a.PincodeValidFormat {
+			t.slots.Pincode = a.Pincode
+		}
+	}
+	if t.slots.Date != "" || t.slots.Slot != "" {
+		t.check("slots_retained", true, fmt.Sprintf("kept for the answer: date=%s slot=%s", t.slots.Date, t.slots.Slot))
+	}
 }
 
 func (t *turn) closeAbuse() {

@@ -218,7 +218,17 @@ func followable(in nlu.Result) (string, bool) {
 	if in.Language.Script == nlu.ScriptLatin && latinWords(in.Text) < 2 && in.Top() == nlu.IntentConfirmYes {
 		return "", false // "ok", "haan"-style one-word answers keep the language
 	}
+	if in.Language.Script == nlu.ScriptMixed && in.Top() == nlu.IntentConfirmYes && len(strings.Fields(in.Text)) <= 4 {
+		return "", false // "correct தான் 👍", "ok தான்": a mixed-script yes keeps the language
+	}
 	return string(in.Language.Code), true
+}
+
+// keepLanguage: a conversation in Tanglish does not switch to Hinglish on a
+// weak Roman-script reading (Tamil speakers get English replies, never
+// Hinglish).
+func keepLanguage(current string, in nlu.Result, next string) bool {
+	return current == string(nlu.LangTanglish) && next == string(nlu.LangHinglish) && in.Language.Confidence < 0.8
 }
 
 func latinWords(s string) int {
