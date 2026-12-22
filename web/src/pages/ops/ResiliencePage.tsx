@@ -3,7 +3,7 @@ import { Flame, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useChaos, useMe, useResilience } from "@/api/hooks";
-import type { BreakerState, Chaos, ResilienceKey } from "@/api/types";
+import type { BreakerState, Chaos, LLMKeyState, LLMResilience, ResilienceKey } from "@/api/types";
 import { AXIS, ChartFrame, GRID, SERIES, TOOLTIP } from "@/components/charts";
 import { Kpi } from "@/components/Kpi";
 import { ErrorBox, Loading, PageHeader } from "@/components/states";
@@ -73,6 +73,69 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
       </div>
       {paused ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">429 back-off: paused {paused}s</p> : null}
     </div>
+  );
+}
+
+const LLM_STATE: Record<LLMKeyState, { label: string; variant: "success" | "warning" | "danger" | "muted" }> = {
+  ready: { label: "ready", variant: "success" },
+  cooling: { label: "cooling", variant: "warning" },
+  daily_exhausted: { label: "daily limit", variant: "danger" },
+  disabled: { label: "disabled", variant: "muted" },
+};
+
+function limit(n: number, max: number) {
+  return max > 0 ? `${n}/${max}` : `${n}`;
+}
+
+export function LLMKeysCard({ llm, now }: { llm: LLMResilience; now: number }) {
+  const ready = llm.keys.filter((k) => k.state === "ready").length;
+  return (
+    <section aria-label="LLM keys" className="min-w-0 rounded-xl border border-border bg-card p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold">LLM keys</h2>
+        <span className="text-xs text-muted-foreground">
+          mode {llm.mode} · chain {llm.chain.length ? llm.chain.join(" → ") : "none (rules only)"} · {ready}/{llm.keys.length} ready
+        </span>
+      </div>
+      {llm.keys.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left font-mono text-xs">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="py-1 pr-2 font-medium">Key</th>
+                <th className="py-1 pr-2 font-medium">Provider</th>
+                <th className="py-1 pr-2 font-medium">State</th>
+                <th className="py-1 pr-2 text-right font-medium">Req/min</th>
+                <th className="py-1 pr-2 text-right font-medium">Req/day</th>
+                <th className="py-1 pr-2 text-right font-medium">Cooldown</th>
+                <th className="py-1 text-right font-medium">Last error</th>
+              </tr>
+            </thead>
+            <tbody>
+              {llm.keys.map((k) => {
+                const st = LLM_STATE[k.state] ?? { label: k.state, variant: "muted" as const };
+                const cd = k.cooldown_until ? Math.max(0, Math.round((Date.parse(k.cooldown_until) - now) / 1000)) : 0;
+                return (
+                  <tr key={`${k.provider}-${k.fp}`} className="border-t border-border">
+                    <td className="py-1 pr-2">{k.fp}</td>
+                    <td className="py-1 pr-2">{k.provider}</td>
+                    <td className="py-1 pr-2">
+                      <Badge variant={st.variant}>{st.label}</Badge>
+                    </td>
+                    <td className="py-1 pr-2 text-right tabular-nums">{limit(k.requests_1m, k.rpm_limit)}</td>
+                    <td className="py-1 pr-2 text-right tabular-nums">{limit(k.requests_24h, k.rpd_limit)}</td>
+                    <td className="py-1 pr-2 text-right tabular-nums">{cd ? `${cd}s` : "—"}</td>
+                    <td className="py-1 text-right">{k.last_error_code ? `${k.last_error_code} ×${k.errors}` : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">No pooled LLM keys configured.</p>
+      )}
+    </section>
   );
 }
 
@@ -189,6 +252,8 @@ export default function ResiliencePage() {
           <KeyCard key={k.key_fp} k={k} now={now} />
         ))}
       </section>
+
+      {d.llm ? <LLMKeysCard llm={d.llm} now={now} /> : null}
 
       <ChaosPanel chaos={d.chaos} />
 

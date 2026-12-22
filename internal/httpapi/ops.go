@@ -23,6 +23,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/ingest"
 	"github.com/Divanshu0212/acciojob/internal/insights"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/metrics"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
@@ -81,6 +82,9 @@ type OpsModule struct {
 	PublicBaseURL string
 	EvalHooks     bool
 	LLM           LLMInfo
+	// LLMKeys returns the pooled LLM key stats for the Resilience page
+	// (llm.KeyStatsOf(provider)); nil = none. Fingerprints only.
+	LLMKeys       func() []llm.KeyStat
 	ReminderDelay time.Duration
 	HandoffDelay  time.Duration
 	Clock         clock.Clock

@@ -21,6 +21,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/config"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
 	"github.com/Divanshu0212/acciojob/internal/insights"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/metrics"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
@@ -37,6 +38,11 @@ type opsEnv struct {
 	mx  *metrics.Service
 	res *metrics.ResilienceSource
 }
+
+// testLLMKey is a fake LLM API key; it must never appear in a response.
+const testLLMKey = "AIzaFAKE-test-llm-key-0123456789"
+
+var llmTestPool = llm.NewKeyPool(llm.KeyPoolConfig{Provider: "gemini", Keys: []string{testLLMKey}, RPM: 10})
 
 var testUsers = []config.OpsUser{
 	{Username: "ritu", Role: "lead", Password: "lead-pass"},
@@ -55,13 +61,13 @@ func newOpsEnv(t *testing.T, o enginetest.Options) *opsEnv {
 	res := &metrics.ResilienceSource{St: h.Store, Stats: h.Registry.Stats, TTL: time.Millisecond,
 		Chaos: func() store.ChaosSettings { return ct.Get().Settings() }}
 	rt.Kpis = func(ctx context.Context) (any, error) { return mx.Kpis(ctx) }
-	rt.Resilience = func(ctx context.Context) (any, error) { return res.Get(ctx) }
 	calls := &httpapi.CallRegistry{}
 	ops := &httpapi.OpsModule{
 		Auth: httpapi.NewAuth(testUsers, enginetest.Secret, 0, nil), Engine: h.Engine, Store: h.Store, Brands: h.Brands,
 		Realtime: rt, Metrics: mx, Resilience: res, Insights: &insights.Service{St: h.Store, RTOCost: 175, TTL: time.Millisecond},
 		Chaos: &chaos.Controller{T: ct, St: h.Store}, Calls: calls, Secret: enginetest.Secret,
-		PublicBaseURL: "https://ndr.example.test", EvalHooks: true, LLM: httpapi.LLMInfo{Mode: "off"},
+		PublicBaseURL: "https://ndr.example.test", EvalHooks: true, LLM: httpapi.LLMInfo{Mode: "off", Provider: "gemini,groq"},
+		LLMKeys:       llmTestPool.Stats,
 		ReminderDelay: time.Minute, HandoffDelay: 3 * time.Minute, Clock: h.Clock, Logger: h.Log,
 		Shipments: func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
 			key, err := h.Tenants.APIKey(ctx, tenantID)
@@ -71,6 +77,7 @@ func newOpsEnv(t *testing.T, o enginetest.Options) *opsEnv {
 			return h.Registry.Get(key).GetShipment(ctx, tms.P2, awb)
 		},
 	}
+	rt.Resilience = func(ctx context.Context) (any, error) { return ops.ResiliencePayload(ctx) }
 	chat := &httpapi.ChatModule{Engine: h.Engine, Store: h.Store, Secret: enginetest.Secret, Realtime: rt, Calls: calls, Logger: h.Log}
 	router := httpapi.NewRouter(httpapi.Deps{Logger: h.Log, DB: h.Pool, Shutdown: shutdown,
 		Modules: []httpapi.Module{&httpapi.EvalModule{Enabled: true, Engine: h.Engine, Store: h.Store, Logger: h.Log}, ops, chat}})

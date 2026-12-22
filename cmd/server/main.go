@@ -8,6 +8,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -231,7 +232,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	// LLM fallback: masked text only; every call (incl. the masked prompt the
 	// Privacy page shows) is recorded in llm_calls by the sink.
 	sink := store.NewLLMCallSink(pool, log)
-	provider := llm.New(*cfg, llm.Options{Sink: sink})
+	provider := llm.New(*cfg, llm.Options{Sink: sink, Logger: log})
 	fb := engine.NewLLMFallback(provider, engine.LLMFallbackOptions{Mode: cfg.LLMMode})
 	sched := jobs.NewScheduler(clk, log)
 	eng, err := engine.New(engine.Config{
@@ -267,13 +268,13 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	resilience := &metrics.ResilienceSource{St: st, Stats: registry.Stats,
 		Chaos: func() store.ChaosSettings { return chaosT.Get().Settings() }}
 	rt.Kpis = func(ctx context.Context) (any, error) { return metricsSvc.Kpis(ctx) }
-	rt.Resilience = func(ctx context.Context) (any, error) { return resilience.Get(ctx) }
 	calls := &httpapi.CallRegistry{}
 	ops := &httpapi.OpsModule{
 		Auth: httpapi.NewAuth(users, cfg.AppSecret, 0, nil), Engine: eng, Store: st, Brands: brandSvc, Realtime: rt,
 		Metrics: metricsSvc, Resilience: resilience, Insights: &insights.Service{St: st, RTOCost: cfg.RTOCostINR},
 		Chaos: chaosCtl, Calls: calls, Secret: cfg.AppSecret, PublicBaseURL: cfg.PublicBaseURL, EvalHooks: cfg.EvalHooks,
-		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cfg.LLMModel},
+		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cmp.Or(provider.Model(), cfg.LLMModel)},
+		LLMKeys:       func() []llm.KeyStat { return llm.KeyStatsOf(provider) },
 		ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay, Clock: clk, Logger: log,
 		Shipments: func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
 			key, err := tenantSvc.APIKey(ctx, tenantID)
@@ -283,6 +284,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 			return registry.GetForTenant(key, tenantID).GetShipment(ctx, tms.P2, awb)
 		},
 	}
+	rt.Resilience = func(ctx context.Context) (any, error) { return ops.ResiliencePayload(ctx) }
 	chat := &httpapi.ChatModule{Engine: eng, Store: st, Secret: cfg.AppSecret, Realtime: rt, Calls: calls, Logger: log}
 	if ing != nil {
 		ops.Queue = ing

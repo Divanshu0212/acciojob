@@ -6,8 +6,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Divanshu0212/acciojob/internal/llm"
+	"github.com/Divanshu0212/acciojob/internal/metrics"
 	"github.com/Divanshu0212/acciojob/internal/store"
 )
+
+// LLMResilience is the resilience payload's `llm` block: the LLM mode, the
+// provider failover chain and every pooled API key (fingerprint only).
+type LLMResilience struct {
+	Mode  string        `json:"mode"`
+	Chain []string      `json:"chain"`
+	Keys  []llm.KeyStat `json:"keys"`
+}
+
+// ResiliencePayload is GET /api/ops/resilience (and resilience.tick): the
+// TMS resilience data plus the LLM key pool.
+type ResiliencePayload struct {
+	metrics.Resilience
+	LLM LLMResilience `json:"llm"`
+}
 
 // Wire types of docs/api-contract.md (mirrored by web/src/api/types.ts).
 

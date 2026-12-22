@@ -14,6 +14,7 @@ import (
 
 	"github.com/Divanshu0212/acciojob/internal/agent/engine/enginetest"
 	"github.com/Divanshu0212/acciojob/internal/httpapi"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 )
@@ -822,6 +823,22 @@ type tsResilience struct {
 		P429          float64 `json:"p429"`
 		LatencyMS     int     `json:"latency_ms"`
 	} `json:"chaos"`
+	LLM struct {
+		Mode  string   `json:"mode"`
+		Chain []string `json:"chain"`
+		Keys  []struct {
+			FP            string     `json:"fp"`
+			Provider      string     `json:"provider"`
+			State         string     `json:"state"`
+			CooldownUntil *time.Time `json:"cooldown_until"`
+			Requests1m    int        `json:"requests_1m"`
+			Requests24h   int        `json:"requests_24h"`
+			RPMLimit      int        `json:"rpm_limit"`
+			RPDLimit      int        `json:"rpd_limit"`
+			Errors        int        `json:"errors"`
+			LastErrorCode string     `json:"last_error_code"`
+		} `json:"keys"`
+	} `json:"llm"`
 }
 
 func TestOpsResilienceAndChaosSettings(t *testing.T) {
@@ -848,6 +865,15 @@ func TestOpsResilienceAndChaosSettings(t *testing.T) {
 	assert.Equal(t, map[string]int{"200": 2, "500": 1, "429": 1, "error": 1}, r.Calls.ByStatus)
 	assert.Equal(t, 2, r.Calls.Retries)
 	assert.Equal(t, 1, r.Writes.Succeeded)
+	// the llm block: mode, failover chain, pooled keys by fingerprint only
+	assert.Equal(t, "off", r.LLM.Mode)
+	assert.Equal(t, []string{"gemini", "groq"}, r.LLM.Chain)
+	require.Len(t, r.LLM.Keys, 1)
+	assert.Equal(t, llm.KeyFingerprint(testLLMKey), r.LLM.Keys[0].FP)
+	assert.Equal(t, "gemini", r.LLM.Keys[0].Provider)
+	assert.Equal(t, "ready", r.LLM.Keys[0].State)
+	assert.Equal(t, 10, r.LLM.Keys[0].RPMLimit)
+	assert.NotContains(t, string(b), testLLMKey, "raw LLM key must never be served")
 	require.Len(t, r.Recent, 5)
 	assert.Equal(t, 0, r.Recent[0].Status, "newest first; no response = 0")
 	assert.False(t, r.Chaos.Enabled)

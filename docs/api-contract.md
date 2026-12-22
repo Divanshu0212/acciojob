@@ -138,7 +138,13 @@ interface Chaos { enabled: boolean; p500: number; p_lost_response: number; p429:
   calls: { total: number; by_status: Record<string, number>; retries: number },
   writes: { succeeded: number; reconciled: number; pending: number; rejected: number; duplicates_prevented: number },
   recent: { at: string; method: string; path: string; status: number; attempt: number; latency_ms: number }[],
-  chaos: Chaos }
+  chaos: Chaos,
+  // LLM key pool (extension). Keys appear only as 8-hex sha256 fingerprints.
+  llm: { mode: "off" | "fallback" | "always"; chain: string[];   // e.g. ["gemini", "groq"]
+         keys: { fp: string; provider: string; state: "ready" | "cooling" | "disabled" | "daily_exhausted";
+                 cooldown_until: string | null; requests_1m: number; requests_24h: number;
+                 rpm_limit: number; rpd_limit: number;          // 0 = unlimited
+                 errors: number; last_error_code: string }[] } }  // "429" | "503" | "transport" | ""
 
 // GET /api/ops/insights
 { ghost: { by_hour: {hour: number; ndrs: number; disputed: number}[]; by_pincode: {pincode: string; city: string; ndrs: number; night_share: number; disputed: number}[] },

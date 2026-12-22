@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/brands"
 	"github.com/Divanshu0212/acciojob/internal/chaos"
 	"github.com/Divanshu0212/acciojob/internal/clock"
+	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
 )
@@ -58,12 +60,37 @@ func (m *OpsModule) metrics(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *OpsModule) resilience(w http.ResponseWriter, r *http.Request) {
-	res, err := m.Resilience.Get(r.Context())
+	res, err := m.ResiliencePayload(r.Context())
 	if err != nil {
 		m.internal(w, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, res)
+}
+
+// ResiliencePayload builds GET /api/ops/resilience; the server also feeds
+// it to the resilience.tick SSE event.
+func (m *OpsModule) ResiliencePayload(ctx context.Context) (ResiliencePayload, error) {
+	res, err := m.Resilience.Get(ctx)
+	if err != nil {
+		return ResiliencePayload{}, err
+	}
+	return ResiliencePayload{Resilience: res, LLM: m.llmResilience()}, nil
+}
+
+func (m *OpsModule) llmResilience() LLMResilience {
+	out := LLMResilience{Mode: m.LLM.Mode, Chain: []string{}, Keys: []llm.KeyStat{}}
+	for _, p := range strings.Split(m.LLM.Provider, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" && !slices.Contains(out.Chain, p) {
+			out.Chain = append(out.Chain, p)
+		}
+	}
+	if m.LLMKeys != nil {
+		if ks := m.LLMKeys(); ks != nil {
+			out.Keys = ks
+		}
+	}
+	return out
 }
 
 func (m *OpsModule) insights(w http.ResponseWriter, r *http.Request) {

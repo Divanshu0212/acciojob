@@ -272,12 +272,33 @@ export interface ResilienceKey {
   paused_until: string | null;
   breaker: BreakerState;
 }
+export type LLMKeyState = "ready" | "cooling" | "disabled" | "daily_exhausted";
+/** One pooled LLM API key (fingerprint only, never the key). */
+export interface LLMKeyStat {
+  fp: string;
+  provider: string;
+  state: LLMKeyState;
+  cooldown_until: string | null;
+  requests_1m: number;
+  requests_24h: number;
+  rpm_limit: number; // 0 = unlimited
+  rpd_limit: number; // 0 = unlimited
+  errors: number;
+  last_error_code: string; // "429", "503", "transport" or ""
+}
+export interface LLMResilience {
+  mode: string;
+  chain: string[];
+  keys: LLMKeyStat[];
+}
 export interface Resilience {
   keys: ResilienceKey[];
   calls: { total: number; by_status: Record<string, number>; retries: number };
   writes: { succeeded: number; reconciled: number; pending: number; rejected: number; duplicates_prevented: number };
   recent: { at: string; method: string; path: string; status: number; attempt: number; latency_ms: number }[];
   chaos: Chaos;
+  /** LLM key pool; optional so older payloads / mocks still type-check. */
+  llm?: LLMResilience;
 }
 
 export interface Insights {

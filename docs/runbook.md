@@ -49,9 +49,14 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `CHAOS_INCLUDE_EVAL` | `false` | | `true` lets chaos also fault eval-channel conversations; by default graded eval traffic is never faulted |
 | `OPTOUT_SCOPE` | `phone` | | How far a STOP reaches **within one tenant**: `phone` (every shipment of that phone) or `shipment` (that AWB only). Eval conversations always use `shipment`; suppression never crosses tenants |
 | `LLM_MODE` | `fallback` | | `off`, `fallback`, `always` |
-| `LLM_PROVIDER` | empty | | `anthropic`, `gemini`, `groq`; empty = rules-only |
-| `LLM_MODEL` | empty | if provider set | e.g. `claude-haiku-5-5` |
-| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` | empty | for that provider | |
+| `LLM_PROVIDER` | empty | | `anthropic`, `gemini`, `groq`, or an ordered failover chain such as `gemini,groq`; empty = rules-only |
+| `LLM_MODEL` | empty | if provider set | e.g. `claude-haiku-5-5`; used by every chain member without its own model (only one member may rely on it) |
+| `GEMINI_MODEL` / `GROQ_MODEL` | empty | in a chain | Per-provider model ids, e.g. `gemini-2.5-flash-lite`, `llama-3.1-8b-instant` |
+| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` | empty | for that provider | One key each (still supported) |
+| `GEMINI_API_KEYS` / `GROQ_API_KEYS` | empty | | Comma-separated key lists, merged with the single-key variable (duplicates dropped) and rotated round-robin |
+| `LLM_KEY_RPM` | `gemini=10,groq=25` | **set from the dashboard** | Requests/minute per key: `N` or `gemini=10,groq=25` |
+| `LLM_KEY_RPD` | `0` (unlimited) | | Requests per rolling 24h per key, same syntax |
+| `LLM_COOLDOWN` | `60s` | | Minimum rest for a key after a 429 (1s–1h) |
 | `REMINDER_DELAY` / `HANDOFF_DELAY` | `2h` / `4h` | | No-reply timers; handoff must be later than reminder. Demo: `60s` / `120s` |
 | `CONTACT_WINDOW` | `08:00-21:00` | | IST window for outbound contact; brand quiet hours override |
 | `OPS_USERS` | empty | to log in | `user:role:password,...`, role `ops` or `lead` |
@@ -65,6 +70,29 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `DOMAIN` | `localhost` | prod profile | Hostname Caddy gets a certificate for |
 
 For the **graded deployment**: `EVAL_HOOKS=true`, `INGEST_ENABLED=false`, `CHAOS=off`, short timers (`REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`) so a no-reply case shows reminder then handoff via the `tick` hook, and a paid LLM or `LLM_MODE=off`.
+
+### LLM keys: rotation, failover, check
+
+Free-tier Gemini / Groq keys have small per-minute and per-day limits, so the server spreads calls over every configured key and degrades to rules/templates instead of stalling a turn:
+
+- **Rotation** (`internal/llm/keypool.go`): each HTTP request leases the next key round-robin, skipping keys that are cooling down, at their `LLM_KEY_RPM` (sliding minute) or `LLM_KEY_RPD` (rolling 24h, minute buckets; not the provider's calendar-day reset) budget, or disabled.
+- **429**: that key rests `max(Retry-After / Gemini retryDelay / Groq "try again in" or x-ratelimit-reset-*, LLM_COOLDOWN)`; a 429 naming a per-day quota marks it `daily_exhausted` for at least 1h. The request is retried once on a **different** key.
+- **401 / 403 / Gemini `API_KEY_INVALID`**: the key is disabled until restart; one warning is logged with its fingerprint.
+- **5xx / transport**: the key rests 2s; retried once on another key.
+- **No key free** within min(1s, turn deadline): `ErrRateLimited` at once, nothing is sent, and the engine uses rules/templates.
+- **Failover chain** (`LLM_PROVIDER=gemini,groq`): rate-limited / 5xx / timed-out / bad-key failures pass to the next provider (a non-last provider gets 60% of the remaining time); bad JSON, refusals and truncation do not. `llm_calls` rows and the Decision Trace name the provider/model that actually answered.
+- **Resilience page**: the "LLM keys" card (`GET /api/ops/resilience` → `llm`) shows fingerprint, provider, state, req/min, req/day and cooldown per key.
+
+Keys are secrets: they never appear in logs, errors, traces, `llm_calls` or API responses, only as 8-hex sha256 fingerprints.
+
+Before a deploy, check every key (lists models, confirms the configured model is visible to the key, and makes one tiny JSON-schema extraction on a masked sentence):
+
+```bash
+go run ./cmd/llmcheck              # reads the environment + ./.env if present (file wins, like make dev)
+go run ./cmd/llmcheck -env prod.env -timeout 30s
+```
+
+It prints one row per key (provider, key fingerprint, models ok, model available, extraction ok, JSON-schema mode, latency, error code) and exits non-zero when no key works.
 
 ## 3. Deploy: always-free VM (primary)
 
