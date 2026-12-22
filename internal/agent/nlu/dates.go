@@ -15,6 +15,7 @@ type temporalMention struct {
 	pos    int // token index
 	offset *int
 	wd     *time.Weekday
+	latest bool // "latest you can do": the last day of the window (engine)
 	raw    string
 	span   *tspan
 	cat    string // catDate / catWeekday lexicon phrase; "" for "2 din baad"
@@ -41,6 +42,12 @@ type temporal struct {
 	slotSpan      *tspan
 	// slotValues: every distinct non-negated slot mentioned, in order.
 	slotValues []string
+	// clock times (clock.go): slotGuess — the chosen slot comes from a clock
+	// time with no am/pm and no slot word ("kal 2 baje": 2 pm is the only
+	// plausible reading, but it is a reading); clockAmbiguous — a clock time
+	// that could be morning or evening ("7 ke baad") and gave no slot.
+	slotGuess      bool
+	clockAmbiguous bool
 }
 
 func (lx *lexicon) clauseHasPast(toks []Token, clause int) bool {
@@ -77,6 +84,10 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 			*reasons = append(*reasons, fmt.Sprintf("date: %q in past-tense clause ignored (yesterday)", raw))
 			continue
 		}
+		if m.value == dateLatest {
+			addDate(temporalMention{pos: m.start, latest: true, raw: raw, cat: catDate, value: m.value}, m.start, m.end)
+			continue
+		}
 		off, _ := strconv.Atoi(m.value)
 		addDate(temporalMention{pos: m.start, offset: &off, raw: raw, cat: catDate, value: m.value}, m.start, m.end)
 	}
@@ -98,8 +109,11 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 			postAt++ // "3 din ke baad"
 		}
 		post := postAt < len(toks) && toks[postAt].Clause == toks[i].Clause && lx.inSet(tsDaysPost, &toks[postAt])
+		// "3 days from now", "two days from today"
+		fromNow := !post && i+3 < len(toks) && toks[i+2].Norm == "from" && toks[i+3].Clause == toks[i].Clause &&
+			(toks[i+3].Norm == "now" || toks[i+3].Norm == "today")
 		in := lx.inSet(tsDaysUnitIn, &toks[i+1])
-		if n < 1 || n > 30 || !(pre || post || in) {
+		if n < 1 || n > 30 || !(pre || post || in || fromNow) {
 			continue
 		}
 		start, end := i, i+2
@@ -109,16 +123,20 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		if post {
 			end = postAt + 1
 		}
+		if fromNow {
+			end = i + 4
+			// "4 days from today": "today" is part of the count
+			kept := mentions[:0]
+			for _, m := range mentions {
+				if m.span.start < start || m.span.end > end {
+					kept = append(kept, m)
+				}
+			}
+			mentions = kept
+		}
 		addDate(temporalMention{pos: i, offset: &n, raw: joinTokens(toks, start, end)}, start, end)
 	}
 
-	type slotMention struct {
-		pos   int
-		slot  string
-		raw   string
-		span  *tspan
-		clock bool
-	}
 	var slots []slotMention
 	for _, m := range lx.scan(toks, setOf(catSlot)) {
 		raw := joinTokens(toks, m.start, m.end)
@@ -126,28 +144,22 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 			*reasons = append(*reasons, fmt.Sprintf("slot: %q in past-tense clause ignored", raw))
 			continue
 		}
-		slots = append(slots, slotMention{m.start, m.value, raw, &tspan{start: m.start, end: m.end}, false})
+		sp := &tspan{start: m.start, end: m.end}
+		slots = append(slots, slotMention{pos: m.start, slot: m.value, raw: raw, span: sp, fixSpan: sp})
 	}
-	// clock times: "5pm", "10 am"
-	for i := range toks {
-		h, ok := clockHour(toks, i)
-		if !ok {
-			continue
-		}
-		end := i + 1
-		if toks[i].Number {
-			end = i + 2 // "10 am"
-		}
-		slots = append(slots, slotMention{i, slotForHour(h), toks[i].Text, &tspan{start: i, end: end}, true})
-	}
+	// clock times: "5pm", "10 am", "2 baje", "after 6", "9 baje se pehle", "6 மணிக்கு"
+	clocks := lx.clockCandidates(toks, out.dateTokens, slots)
 
 	// --- negation ---------------------------------------------------------
-	spans := make([]*tspan, 0, len(mentions)+len(slots))
+	spans := make([]*tspan, 0, len(mentions)+len(slots)+len(clocks))
 	for _, m := range mentions {
 		spans = append(spans, m.span)
 	}
 	for _, s := range slots {
 		spans = append(spans, s.span)
+	}
+	for _, c := range clocks {
+		spans = append(spans, c.span)
 	}
 	nr := lx.applyNegation(toks, neg, spans, reasons)
 	out.negUsed, out.conditional = nr.used, nr.conditional
@@ -169,6 +181,7 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		keptSlots = append(keptSlots, s)
 	}
 	slots = keptSlots
+	slots = lx.resolveClocks(toks, clocks, slots, &out, reasons)
 
 	if len(mentions) > 0 {
 		last := mentions[0]
@@ -180,9 +193,11 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 			}
 		}
 		out.dates = len(seen)
-		out.date = &DateExpr{Offset: last.offset, Weekday: last.wd, Raw: last.raw}
+		out.date = &DateExpr{Offset: last.offset, Weekday: last.wd, Latest: last.latest, Raw: last.raw}
 		out.dateSpan, out.dateCat, out.dateValue = last.span, last.cat, last.value
-		if last.offset != nil {
+		if last.latest {
+			*reasons = append(*reasons, fmt.Sprintf("date: %q → the last valid day of the window", last.raw))
+		} else if last.offset != nil {
 			*reasons = append(*reasons, fmt.Sprintf("date: %q → today%+d", last.raw, *last.offset))
 		} else {
 			*reasons = append(*reasons, fmt.Sprintf("date: %q → next %s", last.raw, *last.wd))
@@ -209,9 +224,8 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		out.slots = len(seen)
 		v := last.slot
 		out.slot = &v
-		if !last.clock {
-			out.slotSpan = last.span
-		}
+		out.slotSpan = last.fixSpan
+		out.slotGuess = last.guess
 		out.slotMatch = true
 		*reasons = append(*reasons, fmt.Sprintf("slot: %q → %s", last.raw, v))
 		if out.slots > 1 {
@@ -278,49 +292,13 @@ func clauseHasDate(toks []Token, dateTokens map[int]bool, clause int) bool {
 }
 
 func mentionKey(m temporalMention) string {
+	if m.latest {
+		return "latest"
+	}
 	if m.offset != nil {
 		return "o" + strconv.Itoa(*m.offset)
 	}
 	return "w" + m.wd.String()
-}
-
-// clockHour parses "5pm", "10am", "5 pm", "10 a m" at token i into a 24h hour.
-func clockHour(toks []Token, i int) (int, bool) {
-	t := toks[i].Norm
-	var num, suf string
-	switch {
-	case strings.HasSuffix(t, "am") || strings.HasSuffix(t, "pm"):
-		num, suf = t[:len(t)-2], t[len(t)-2:]
-	case toks[i].Number && i+1 < len(toks) && (toks[i+1].Norm == "am" || toks[i+1].Norm == "pm"):
-		num, suf = t, toks[i+1].Norm
-	default:
-		return 0, false
-	}
-	h, err := strconv.Atoi(num)
-	if err != nil || h < 1 || h > 12 {
-		return 0, false
-	}
-	if suf == "pm" && h != 12 {
-		h += 12
-	}
-	if suf == "am" && h == 12 {
-		h = 0
-	}
-	return h, true
-}
-
-// slotForHour maps a clock hour to a named slot. Hours outside 08:00–20:00
-// have no slot.
-func slotForHour(h int) string {
-	switch {
-	case h >= 8 && h < 12:
-		return SlotMorning
-	case h >= 12 && h < 16:
-		return SlotAfternoon
-	case h >= 16 && h < 20:
-		return SlotEvening
-	}
-	return SlotUnsupported
 }
 
 func joinTokens(toks []Token, start, end int) string {

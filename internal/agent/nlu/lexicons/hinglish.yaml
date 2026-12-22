@@ -20,7 +20,11 @@ dates:
   "0": [aaj, aj, "aaj hi"]
   "1": [kal, kl, kall, "kal hi"]
   "2": [parso, parson, parsoo, parsu, parsoon, parsho, "do din baad"]
+  # "parso ke baad" / "narson": the day after the day after tomorrow
+  "3": ["parso ke baad", "parson ke baad", "parso ke baad wala din", "parso ke agle din", narso, narson, narsoon]
   "7": ["agle hafte", "agle week", "next hafte", "ek hafte baad", "hafte baad", "agle mahine"]
+  latest: ["sabse last din", "sabse last date", "last wala din", "jitna late ho sake", "jitna late ho sakta hai",
+           "sabse aakhri din", "aakhri din", "akhri din", "aakhri date", "last din", "last date"]
 
 weekdays:
   monday: [somvar, somwar]
@@ -75,7 +79,13 @@ phrases:
               "vapas le jao", "vapas bhej do", "return karo", "return kar do", "cancel karo",
               "cancel kar do", "rehne do", "nahi lena", "nahi lunga", "nahi lungi", "mat bhejo order",
               "zaroorat nahi", "zarurat nahi", "wapas karo", "wapas * le jao", "wapas * le jaiye",
-              "wapas * bhej do", "aap hi rakh lo", "tum hi rakh lo", "aap rakh lo", "tum rakh lo"]
+              "wapas * bhej do", "aap hi rakh lo", "tum hi rakh lo", "aap rakh lo", "tum rakh lo",
+              # nobody here will take it / the person moved (third person only)
+              "koi nahi lega", "koi nahi lenge", "koi nahi lene wala", "koi lene wala nahi", "kisi ko nahi chahiye",
+              "kisiko nahi chahiye", "yaha kisi ko nahi chahiye", "yahan kisi ko nahi chahiye",
+              "ghar mein kisi ko nahi chahiye", "ghar pe kisi ko nahi chahiye", "wo yahan nahi rehte",
+              "woh yahan nahi rehte", "wo yaha nahi rehte", "wo shift ho gaye", "woh shift ho gaye",
+              "wo shift ho gaya", "wo ghar chhod ke chale gaye", "yahan koi nahi rehta"]
   want_it: [chahiye, chaiye, "haan chahiye", "chahiye mujhe", "mujhe chahiye", "le lunga", "le lungi",
             lunga, lungi, "le lenge", "bhej do", "bhej dijiye", "de do", "de jao", "le jaunga",
             "lena hai", "rakh lunga", "aa jao", "aa jaiye", "aa jana", "deliver karo", "deliver kar do"]
@@ -113,6 +123,8 @@ phrases:
   optout_neg: ["mat bhejo", "mat bhejna", "mat bhejiye", "mat bhejen", "mat karo", "mat kijiye", "mat kro",
                "na bheje", "na bhejo", "nahi bhejna", "mat karna"]
   optout_noun: [message*, msg*, mesage*, mssg*, sms*, call, calls, whatsapp*]
+  # not "number hata do" alone: that is also a phone/address correction
+  optout_strong: ["unsubscribe kar*", "list se hata*", "list se nikal*", "list se remove"]
   apology: [maaf, "maaf kijiye", "maaf karna", "maaf karo", "sorry ji", maafi]
 
 address:

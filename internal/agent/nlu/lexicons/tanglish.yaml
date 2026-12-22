@@ -8,7 +8,14 @@ markers:
         kaalaila, maalai, madhiyam, mathiyam, saayangaalam, sayangalam, enna, epdi, eppadi, panna,
         pannunga, pannala, romba, nandri, sollunga, irukku, iruken, irunthen, thambi, vandhu,
         varala, varalai, yaarum, naalanniki, naalannaiku, ponga, poda, venaam, kudunga, thaanga,
-        pannuven, panren, enakku, unga, ungal, naan, neenga, illaye, vaangikiren, kodutha]
+        pannuven, panren, enakku, unga, ungal, naan, neenga, illaye, vaangikiren, kodutha,
+        veetu, veetla, veedu, veettula, dhaan, thaan, adhu, athu, idhu, ithu, iruku, irukku, irukum,
+        irundhuchu, irunthuchu, irundhuchi, irunthuchi, illama, illaama, illamal, konjam, ippo, appo,
+        inga, anga, enga, theriyum, theriyala, mudiyadhu, mudiyathu, mudiyala, kudukka, vandhutu,
+        vanthutu, varuvanga, varanga, pannitu, pannidunga, pannunga, nalla, aachu, aayiduchu, kaila,
+        kitta, illainga, venamnu, yaarukkum, yaarum, appa, akka, solla, sonnaanga, sonnanga, anupunga,
+        anuppu, poitaanga, poitanga, vanga, vaangala, pannadhu, pannathu, edhuku, ethuku, yen, sollu,
+        paathu, paarunga, theriyaama, theriyama, kalaila, maalaila]
   "1": [sari, amma, anna]
 
 dates:
@@ -17,6 +24,7 @@ dates:
   "2": [naalanniki, naalannaiku, naalannaikku, "naalai marunaal", "nalai marunal", "naalai maru naal",
         "naalai marunaal"]
   "7": ["adutha vaaram", "adutha week", "next vaaram"]
+  latest: ["kadaisi naal", "kadaisi naalu", "last naal", "kadaisi date"]
 
 weekdays:
   monday: [thingal, thingalkizhamai, "thingal kizhamai"]
@@ -36,7 +44,7 @@ slots:
 phrases:
   yes: [aama, aamam, aamaa, seringa, aamanga, aamaanga, "ippo seri", "ippo sari", "correct ah irukku",
         "sari dhaan", "seri dhaan", seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
-        "aamam seri", "sari thaan"]
+        "aamam seri", "sari thaan", "ok dhaan", "ok thaan", "okay dhaan", "correct ah dhaan", "seri da", "sari da"]
   "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
   stop: ["message anuppa vendam", "message anuppadheenga", "msg anuppa vendam", "anuppa vendam",
          niruthu, niruthunga, "niruthunga please", "stop pannunga", "message stop pannunga",
@@ -51,7 +59,8 @@ phrases:
                  "vendamnu sonnen", maruthutaanga, maruthuten, "return pannitaanga"]
   change_mind: ["manasu maaridichu", "manasu maariduchu", "manasu maaritu", "yosichu paatha"]
   mistake: [thappa, thappaa, theriyama, theriyaama, theriyamal, kekkama, ketkama]
-  dont_want: [vendam, venda, "enakku vendam", "thiruppi anuppunga", "thirupi anupunga",
+  dont_want: ["yaarukkum vendam", "inga yaarukkum vendam", "yaarum vaanga maatanga", "yaarum vaanga maattaanga",
+              "veedu maaritanga", "veedu maathitanga", "kaali pannitanga", vendam, venda, "enakku vendam", "thiruppi anuppunga", "thirupi anupunga",
               "return pannunga", "cancel pannunga", "ini vendam", "thevai illa"]
   want_it: [venum, vendum, "enakku venum", "aama venum", "vaangikiren", "vaanga", "kondu vaanga",
             "deliver pannunga", "anuppunga", "anupunga"]
@@ -63,7 +72,8 @@ phrases:
           "naan veetla dhaan irundhen", "veetla dhaan irundhen", "veetla irunthen"]
   off_topic: [mazhai, "mazhai varuma", veyil, "yaar jeyichaa", "yaar jeichaanga", "match score", "nalla phone", "endha phone",
               "padam", "cinema"]
-  neutral: ["kaasu illa", "panam illa", "cash illa", "veetla illa", "veetla illai", "phone edukkala",
+  # family words: "amma" (mother) must not read as "aama" (yes) by squeezing
+  neutral: [amma, appa, akka, anna, thambi, "kaasu illa", "panam illa", "cash illa", "veetla illa", "veetla illai", "phone edukkala",
             "oorla illa", "paravaillai", "paravaala", "prachanai illa"]
   optout_stop: [niruth*, nirutth*, "stop pannunga", podhum, pothum]
   optout_neg: [anuppatheenga, anupatheenga, anuppadheenga, anupadheenga, anuppaatheenga, anuppaadheenga,
@@ -72,6 +82,7 @@ phrases:
   apology: [mannikkavum, "mannichidunga", "sorry pa", "sorry ma"]
 
 address:
+  landmark_end: ["side la", "front la", "behind la", "near la", "next la", "back side la", "opposite side la"]
   landmark_post: [munnadi, "opposite la", pakkathula, pakkathil, "pakkam", arugil, arugila, kitta, ethirla, "ethire", pinnadi]
   pincode_cue: ["pin code", pincode]
   address_filler: ["address thappu", "address thappa irukku", "thappana address", "correct address"]

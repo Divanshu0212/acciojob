@@ -21,7 +21,17 @@ dates:
         "day after tmr", "the day after tomorrow", "overmorrow", "day aftr tomorrow",
         # Indian English: "day after" alone is the day after tomorrow
         "day after", "the day after"]
+  # "day after day after tomorrow" (rare): longest match beats "day after" + "day after tomorrow"
+  "3": ["day after day after tomorrow", "day after the day after tomorrow", "the day after the day after tomorrow",
+        "day after day after tmrw"]
   "7": ["next week", "after a week", "in a week", "next month"]
+  # The last day of the re-attempt window: resolved by the engine (brand
+  # window rules) and always offered in the confirm-back, never applied silently.
+  latest: ["latest you can do", "latest you can", "latest possible", "latest possible date", "latest possible day",
+           "the latest date", "latest date", "latest day", "last available day", "last available date",
+           "last possible day", "last possible date", "last day possible", "as late as possible",
+           "farthest date", "furthest date", "farthest day", "the last day you can", "last day you can do",
+           "last date possible", "last date you can", "max date", "maximum date", "latest date possible"]
 
 weekdays:
   monday: [monday, mon]
@@ -33,10 +43,10 @@ weekdays:
   sunday: [sunday, sun]
 
 slots:
-  morning: [morning, mrng, morng, "before noon", "before lunch", forenoon]
+  morning: [morning, mrng, morng, "before noon", "before lunch", forenoon, "early morning"]
   afternoon: [afternoon, noon, "after lunch", aftrnoon, "post lunch", midday]
   evening: [evening, eve, evng, "this evening", "after office", "after work"]
-  unsupported: [night, tonight, midnight, "late night", "early morning", dawn]
+  unsupported: [night, tonight, midnight, "late night", dawn]
 
 phrases:
   yes: ["yes", yeah, yep, yup, ya, yea, yah, yas, correct, "thats correct", "that is right",
@@ -72,7 +82,17 @@ phrases:
               "cancel it", "cancel the order", "cancel order", "rto", "not interested",
               "dont want this", "dont want anymore", "want it cancelled", "want it canceled",
               "want it returned", "want to return", "want to return it", "want to cancel",
-              "want to cancel it", "you can keep it", "you keep it", "keep it yourself", "keep it with you"]
+              "want to cancel it", "you can keep it", "you keep it", "keep it yourself", "keep it with you",
+              # nobody at this address will take it (third person only: "I moved"
+              # is an address change, never a return)
+              "nobody wants it", "nobody here wants it", "no one wants it", "no one here wants it", "noone wants it",
+              "nobody needs it", "no one needs it", "nobody wants", "no one wants", "noone wants", "nobody here wants",
+              "no one here wants", "nobody wants this", "no one wants this", "nobody here wants this", "nobody here needs it", "nobody will take it",
+              "no one will take it", "nobody will accept it", "no one will accept it", "nobody here will take it",
+              "they moved", "they have moved", "they moved out", "he moved", "she moved", "he has moved",
+              "she has moved", "he moved out", "she moved out", "they shifted", "he shifted", "she shifted",
+              "no longer lives here", "doesnt live here", "does not live here", "dont live here anymore",
+              "nobody lives here", "no one lives here"]
   # The refusal as an event ("refused", "rejected", "cancelled"): a refusal,
   # unless it is described as a mistake in the same sentence or the message
   # also says "I want it" together with a day/slot (rules.go).
@@ -140,7 +160,11 @@ phrases:
                "do not contact*", "do not call", "do not send * messag*", "do not send * msg*",
                "do not send * text*", "never messag*", "never text*", "never contact*", "never call me",
                "no more messag*", "no more msg*", "no more text*", "no more sms*", "no more call*",
-               "no more contact"]
+               "no more contact", "dont send", "do not send", "never send", "dont ever send", "stop sending"]
+  # Explicit opt-out requests: an opt-out wherever they appear in a message
+  # (legal: an opt-out beats any date or intent in the same message).
+  optout_strong: [unsubscrib*, "opt out", "opt me out", optout, "remove me from", "remove my number",
+                  "delete my number", "take me off", "take my number off", "remove me from your list"]
   optout_noun: [messag*, msg*, mesag*, mesg*, mssg*, sms*, text, texts, texting, txt*, whatsapp*,
                 notification*, contact*, call, calls, calling, ping*, spam*, reminder*, updates]
   apology: [sorry, "so sorry", "very sorry", apologies, "my bad", oops, "excuse me", "pardon"]
@@ -152,6 +176,11 @@ address:
                  "just next to", "just opposite", "right opposite", "across from", "across the road from",
                  "on top of", "above", "below", "opp to", "back side of", "backside of"]
   landmark_post: ["nearby"]
+  # Cues that name a landmark only when they close a fragment ("Thiru Vi Ka
+  # park opposite", "temple behind", "school side").
+  landmark_end: [opposite, opp, behind, near, nearby, beside, next, side, front, "opposite side", "front side",
+                 "back side", backside, "right opposite", "just opposite", "just behind", "right behind",
+                 "near by", "next door", "opposite to"]
   pincode_cue: [pincode, "pin code", pin, zip, "zip code", "postal code", "pin no"]
   address_filler: ["the address is wrong", "address is wrong", "wrong address", "the address is incorrect",
                    "address is incorrect", "incorrect address", "house no is missing",

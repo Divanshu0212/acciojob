@@ -113,10 +113,16 @@ type Intent struct {
 }
 
 // DateExpr is a relative date as the customer said it. Exactly one of Offset
-// (days from today, IST) and Weekday is set.
+// (days from today, IST), Weekday and Latest is set.
+//
+// Latest is "the latest you can do" / "last available day" / "सबसे आखिरी
+// दिन": the last valid day of the re-attempt window, which only the engine
+// knows (brand window rules). It is resolved there and always offered in the
+// confirm-back, never applied silently.
 type DateExpr struct {
 	Offset  *int          `json:"offset,omitempty"`
 	Weekday *time.Weekday `json:"weekday,omitempty"`
+	Latest  bool          `json:"latest,omitempty"`
 	Raw     string        `json:"raw"`
 }
 
