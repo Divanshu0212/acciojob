@@ -1,6 +1,9 @@
 package nlu
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // Reading a message a second time, after something was booked from it: which
 // days its words name, and whether a later message says the booking is wrong.
@@ -38,14 +41,20 @@ var (
 	}
 )
 
-// Phrases a customer uses to say that a booking is wrong or that they had
-// asked for something else.
-var disputePhrases = foldPhrases(
-	"wrong", "incorrect", "not what i", "i said", "i had said", "i told", "i asked", "i had asked", "i meant",
-	"galat", "bola tha", "boli thi", "kaha tha", "kahi thi", "bataya tha", "batayi thi",
-	"गलत", "बोला था", "बोली थी", "कहा था", "कही थी", "बताया था", "बताई थी",
-	"தவறு", "தவறான", "தப்பு", "தப்பா", "தப்பான", "சொன்னேன்", "சொல்லியிருந்தேன்", "கேட்டேன்",
-	"thappu", "thappa", "thavaru", "sonnen", "sollirundhen", "ketten",
+// Phrases a customer uses to say that a booking is wrong (wrongPhrases) or
+// that they had asked for something else. The second kind also turns up in
+// small talk ("I told my brother"), so alone it only counts for a report.
+var (
+	wrongPhrases = foldPhrases(
+		"wrong", "incorrect", "not what i", "not right", "not correct", "galat", "sahi nahi", "गलत", "सही नहीं",
+		"தவறு", "தவறான", "தப்பு", "தப்பா", "தப்பான", "thappu", "thappa", "thavaru",
+	)
+	disputePhrases = slices.Concat(wrongPhrases, foldPhrases(
+		"i said", "i had said", "i told", "i asked", "i had asked", "i meant",
+		"bola tha", "boli thi", "kaha tha", "kahi thi", "bataya tha", "batayi thi",
+		"बोला था", "बोली थी", "कहा था", "कही थी", "बताया था", "बताई थी",
+		"சொன்னேன்", "சொல்லியிருந்தேன்", "கேட்டேன்", "sonnen", "sollirundhen", "ketten",
+	))
 )
 
 func foldPhrases(ps ...string) [][]string {
@@ -132,14 +141,12 @@ func DaysNamed(text string) []DayMention {
 // DisputesBooking reports whether text says that what was booked is wrong, or
 // that the customer had asked for something else ("wrong day", "maine parso
 // bola tha"). A plain change of mind ("make it Thursday instead") does not.
-func DisputesBooking(text string) bool {
-	toks := Tokenize(Normalize(truncateRunes(text, MaxInputRunes)))
-	for i := range toks {
-		for _, p := range disputePhrases {
-			if phraseAt(toks, i, p) {
-				return true
-			}
-		}
-	}
-	return false
+func DisputesBooking(text string) bool { return saysAny(text, disputePhrases) }
+
+// CallsItWrong is the plain half of DisputesBooking: "wrong day", "galat hai",
+// "तारीख गलत है". Right after a booking it needs an answer.
+func CallsItWrong(text string) bool { return saysAny(text, wrongPhrases) }
+
+func saysAny(text string, phrases [][]string) bool {
+	return hasAnyPhrase(Tokenize(Normalize(truncateRunes(text, MaxInputRunes))), phrases)
 }

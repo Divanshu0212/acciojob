@@ -21,6 +21,7 @@ const GUARDS: Record<string, string> = {
   llm_confidence: "rules kept",
   llm_language: "language kept",
   address_first: "address first",
+  booking_wrong: "booking disputed",
 };
 
 /** Optional steps with a fallback: ok=false means the fallback was used. */

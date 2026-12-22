@@ -116,6 +116,7 @@ var handoffReasons = map[string]string{
 	"high_value_refusal": "a high-value order was refused",
 	"action_not_allowed": "this brand does not let the agent do what the customer asked",
 	"amendment_limit":    "the order was already changed as often as the brand allows",
+	"booking_wrong":      "the customer says that what was booked is wrong",
 	"change_after_rto":   "the customer wants a change after the return was booked",
 	"tms_rejected":       "the TMS rejected the update",
 	"write_failed":       "the TMS update failed",

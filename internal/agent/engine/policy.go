@@ -272,6 +272,10 @@ func (t *turn) afterResolved(in nlu.Result) {
 			t.trace.Decision = DecisionAsk
 			return
 		}
+		if t.inbound != nil && nlu.CallsItWrong(t.inbound.Text) {
+			t.bookingCalledWrong(last)
+			return
+		}
 		t.check("resolved", true, "nothing actionable after resolution: no reply")
 		t.trace.Decision = DecisionNone
 		return
@@ -294,6 +298,35 @@ func (t *turn) afterResolved(in nlu.Result) {
 	t.slots.Shift = nil // what is written is settled; the change starts afresh
 	t.conv.State = store.StateCollecting
 	t.route(in)
+}
+
+// bookingCalledWrong: "wrong day" after the booking, without saying what is
+// right. Silence would leave them with a delivery they do not want: ask for
+// the day or the address again (their one amendment, read back like any
+// other), and give anything else to a person.
+func (t *turn) bookingCalledWrong(last string) {
+	t.check("booking_wrong", false, "the customer calls the booking wrong and does not say what is right: asking")
+	switch {
+	case t.conv.State == store.StatePendingTMS:
+		t.say(reply{id: templates.PendingTMS})
+		t.trace.Decision = DecisionNone
+	case last != ActionReattempt && last != ActionAddressUpdate:
+		t.handoff("booking_wrong", templates.HandoffHuman)
+	case t.conv.Amendments >= t.maxAmendments():
+		t.event(store.ActorSystem, "amendment.limit", map[string]any{"action": last, "amendments": t.conv.Amendments}, "")
+		t.handoff("amendment_limit", templates.AmendmentLimit)
+	default:
+		t.slots.Amending, t.slots.Shift = true, nil
+		t.event(store.ActorCustomer, "amendment.requested", map[string]any{"action": last, "revision": t.conv.Revision + 1}, "")
+		if last == ActionAddressUpdate {
+			t.slots.clearAddress()
+			t.say(reply{id: templates.AskAddress})
+			t.collect(nlu.ExpectAddress, DecisionAsk)
+			return
+		}
+		t.slots.clearDate()
+		t.askDateSlot()
+	}
 }
 
 func (t *turn) maxAmendments() int {

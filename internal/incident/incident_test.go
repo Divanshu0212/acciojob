@@ -272,14 +272,25 @@ func TestCannotTell(t *testing.T) {
 		assertCause(t, r, incident.CauseCannotTell, incident.TriggerDisputed, incident.VerdictOpen)
 		assert.Equal(t, "2026-12-25", r.Next.SuggestedDate)
 	})
-	t.Run("a complaint nobody answered", func(t *testing.T) {
-		id, _ := b.talk("tomorrow evening", "yes", "you booked the wrong day")
-		require.Equal(t, "in", b.Get(id).Messages[len(b.Get(id).Messages)-1].Direction, "the agent stays silent")
+	complaint := func(t *testing.T, id string, unanswered bool) {
 		r := b.report(id)
 		assertCause(t, r, incident.CauseCannotTell, incident.TriggerDisputed, incident.VerdictOpen)
 		last := r.Steps[len(r.Steps)-1]
 		assert.Equal(t, incident.StepObjected, last.Kind)
-		assert.True(t, last.Wrong)
+		assert.Equal(t, unanswered, last.Wrong)
+	}
+	t.Run("a complaint the agent answers with a question", func(t *testing.T) {
+		id, _ := b.talk("tomorrow evening", "yes", "you booked the wrong day")
+		require.Equal(t, "out", b.Get(id).Messages[len(b.Get(id).Messages)-1].Direction)
+		complaint(t, id, false)
+	})
+	t.Run("a complaint nobody answered", func(t *testing.T) {
+		id, _ := b.talk("tomorrow evening", "yes")
+		_, err := b.Engine.Takeover(t.Context(), id, "fatima")
+		require.NoError(t, err)
+		b.say(id, "you booked the wrong day")
+		require.Equal(t, "in", b.Get(id).Messages[len(b.Get(id).Messages)-1].Direction, "a person owns it: the agent stays silent")
+		complaint(t, id, true)
 	})
 }
 
