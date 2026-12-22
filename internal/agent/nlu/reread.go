@@ -4,7 +4,7 @@ import "sort"
 
 // Reading a message a second time, after something was booked from it: which
 // days its words name, and whether a later message says the booking is wrong.
-// The policy never uses this; the incident report does (internal/incident).
+// The incident report uses it (internal/incident); Parse shares dayLimit.
 
 // DayMention is a day a message names.
 type DayMention struct {

@@ -179,12 +179,22 @@ func TestNothingBooked(t *testing.T) {
 	assert.False(t, b.report(stopped).Next.CanReschedule, "an opted-out customer cannot be booked again")
 }
 
-// The parser takes the last day a message names. Here that is the day the
-// customer is away.
-const twoDays = "day after tomorrow in the evening, I am travelling tomorrow"
+// The parser takes the last day a message names. Here that is the customer's
+// second choice.
+const twoDays = "day after tomorrow in the evening, or tomorrow if nothing else works"
+
+// A day that only limits the choice. The parser asks for a day; a language
+// model that takes the limit for the day is what the report has to explain.
+const limitDay = "any day before thursday, in the evening"
+
+func misreadingLLM() *llmfake.Provider {
+	thursday, evening := 2, "evening"
+	return llmfake.New().OnExtract(limitDay, llm.Extraction{Language: "en", Intent: "reschedule", YesNo: "none", Confidence: 0.95,
+		Date: llm.ExtractedDate{Offset: &thursday}, Slot: &evening})
+}
 
 func TestMisreadDay(t *testing.T) {
-	b := newBench(t, enginetest.Options{})
+	b := newBench(t, enginetest.Options{LLM: misreadingLLM()})
 	check := func(t *testing.T, r incident.Report, trigger, verdict, confirmed string) {
 		t.Helper()
 		assertCause(t, r, incident.CauseMisread, trigger, verdict)
@@ -222,10 +232,10 @@ func TestMisreadDay(t *testing.T) {
 		check(t, b.report(id), incident.TriggerSeveralDays, incident.VerdictFixed, "Wed 23 Dec, evening")
 	})
 	t.Run("a day named as a limit", func(t *testing.T) {
-		id, _ := b.talk("any time after tomorrow, in the evening", "yes", "friday evening please")
+		id, _ := b.talk(limitDay, "yes", "tomorrow evening please")
 		r := b.report(id)
-		check(t, r, incident.TriggerDayAsLimit, incident.VerdictOpen, "Wed 23 Dec, evening")
-		assert.Equal(t, "2026-12-25", r.Next.SuggestedDate)
+		check(t, r, incident.TriggerDayAsLimit, incident.VerdictOpen, "Thu 24 Dec, evening")
+		assert.Equal(t, "2026-12-23", r.Next.SuggestedDate)
 	})
 }
 
@@ -346,13 +356,14 @@ func TestDayUnavailable(t *testing.T) {
 	}
 }
 
-// Saturday: "after tomorrow" is read as Sunday, but what gets booked is after it.
-func TestTheProposalSettlesTheDoubt(t *testing.T) {
-	b := newBench(t, enginetest.Options{Now: at(26, 10, 0)})
+// "After tomorrow" names tomorrow, but the day booked is one it allows.
+func TestABookingWithinTheLimitIsNoDoubt(t *testing.T) {
+	b := newBench(t, enginetest.Options{})
 	id, _ := b.talk("any time after tomorrow, in the evening", "yes")
 	r := b.report(id)
-	assertCause(t, r, incident.CauseNotBookable, "sunday", incident.VerdictOK)
-	assert.Equal(t, []string{"Mon 28 Dec, evening"}, values(r, incident.StepWritten))
+	assertCause(t, r, incident.CauseNone, "", incident.VerdictOK)
+	assert.Nil(t, r.Mismatch)
+	assert.Equal(t, []string{"Thu 24 Dec, evening"}, values(r, incident.StepWritten))
 }
 
 func TestChangedByOps(t *testing.T) {
@@ -487,13 +498,13 @@ func TestWaiting(t *testing.T) {
 // same cause but another trigger, or the same trigger but another cause, is
 // not counted.
 func TestBlastRadius(t *testing.T) {
-	b := newBench(t, enginetest.Options{Now: at(14, 10, 0)})
+	b := newBench(t, enginetest.Options{Now: at(14, 10, 0), LLM: misreadingLLM()})
 	old, _ := b.talk(twoDays, "yes", "no, I said day after tomorrow", "yes")
 
 	b.Clock.Set(at(22, 10, 0))
 	id, _ := b.talk(twoDays, "yes", "no, I said day after tomorrow", "yes")
 	same, sameAWB := b.talk("friday evening, thursday I am out", "yes", "this is the wrong day")
-	otherTrigger, _ := b.talk("any time after tomorrow, in the evening", "yes", "friday evening please")
+	otherTrigger, _ := b.talk(limitDay, "yes", "tomorrow evening please")
 	otherCause, _ := b.talk(twoDays, "yes")
 	fine, _ := b.talk("tomorrow evening", "yes")
 	unconfirmed, _ := b.talk(twoDays)

@@ -163,10 +163,12 @@ func (h *history) doubts(b *Booking) []Doubt {
 				continue
 			}
 			switch iso := d.Format(time.DateOnly); {
+			case m.Limit != "" && iso == read:
+				out = append(out, Doubt{Code: TriggerDayAsLimit, Turn: day, Word: m.Raw, Limit: m.Limit})
+			case m.Limit != "":
+				// "after Thursday", read as a day it allows
 			case iso != read:
 				others = append(others, iso)
-			case m.Limit != "":
-				out = append(out, Doubt{Code: TriggerDayAsLimit, Turn: day, Word: m.Raw, Limit: m.Limit})
 			case m.Offset != nil && *m.Offset > 0 && day.At.In(clock.IST).Hour() < midnightUntil:
 				midnight = m.Raw
 			}

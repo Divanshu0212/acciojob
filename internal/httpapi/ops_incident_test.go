@@ -172,7 +172,7 @@ func TestIncidentReport(t *testing.T) {
 func TestIncidentSuggestionCanBeBooked(t *testing.T) {
 	e := newOpsEnv(t, enginetest.Options{})
 	id, _ := e.start(tms.ReasonCustomerNotReachable)
-	for _, x := range []string{"friday evening, thursday I am out", "yes", "wrong day, friday evening I said"} {
+	for _, x := range []string{"friday evening, or thursday if nothing else works", "yes", "wrong day, friday evening I said"} {
 		e.h.Send(id, x)
 	}
 	desk := e.desk()

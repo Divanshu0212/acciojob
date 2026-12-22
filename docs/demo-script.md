@@ -45,25 +45,25 @@ If something is slow, skip the voice call and show the eval report instead (`eva
 
 ## 2. Role-play: "Your bot rescheduled a shipment to the wrong day"
 
-Prepare three real misreadings before the call. The rules are confident about A and B, so they come out the same with or without an LLM; with an LLM, C may be read correctly, which does not change the story. `mk` is from section 0; `DAY` is a weekday two or three days ahead, not Sunday:
+Prepare three real misreadings before the call. The customer gives a first and a second choice, and the rules take the last day named. An LLM may read these correctly, so prepare them with the LLM off (the default on Render). `mk` is from section 0:
 
 ```bash
 say() { curl -s -X POST $BASE/api/eval/conversations/$1/messages -H 'content-type: application/json' -d "{\"text\":\"$2\"}" | jq -r '.messages[].text'; }
-DAY=friday
-A=$(mk CUSTOMER_NOT_REACHABLE en); say $A "any time after tomorrow, in the evening"; say $A yes; say $A "$DAY evening please"   # the incident, left open
-B=$(mk CUSTOMER_NOT_REACHABLE en); say $B "any time after tomorrow, in the evening"; say $B yes; say $B "wrong day"            # same cause, same trigger
-C=$(mk CUSTOMER_NOT_REACHABLE hinglish); say $C "parso shaam ko, kal ghar pe nahi rahunga"; say $C haan; say $C "maine parso bola tha"   # another trigger: not counted
+MSG="day after tomorrow evening, or tomorrow if nothing else works"
+A=$(mk CUSTOMER_NOT_REACHABLE en); say $A "$MSG"; say $A yes; say $A "no, I said day after tomorrow"   # the incident, left open
+B=$(mk CUSTOMER_NOT_REACHABLE en); say $B "$MSG"; say $B yes; say $B "wrong day"                      # same cause, same trigger
+C=$(mk CUSTOMER_NOT_REACHABLE en); say $C "tomorrow evening, or afternoon if that is easier"; say $C yes; say $C "I said evening"   # another trigger: not counted
 ```
 
-On a Saturday "after tomorrow" is after a Sunday, so the agent offers Monday and nothing goes wrong; use C's wording for A and B then.
+On a Friday "day after tomorrow" is a Sunday, so the page suggests no day: offer Monday. On a Saturday "tomorrow" is the Sunday, the agent offers Monday and nothing goes wrong: use a weekday two and three days ahead instead.
 
 Everything is on one page. Queue → search the AWB → open conversation A → **What happened?**
 
 | Step | Say | On the page |
 |---|---|---|
 | 1. Own it | "That's on us. We booked the wrong day, and it is not fixed yet." | **Result**: the first sentence says what went wrong and whether it is fixed. The line below it is what the TMS shows right now |
-| 2. Facts | "They wrote 'any time after tomorrow'. We read back tomorrow, and they said yes to it. The yes does not make it right." | The yellow box: **They asked for / They said yes to**. Below it every message with time and exact words, the wrong steps in red |
-| 3. Why | "The agent took the day after the word 'after' as the delivery day. That is a reading error, not the customer changing their mind." | **Why**: one cause, by rules from stored facts, with the evidence. No LLM writes this page |
+| 2. Facts | "They wrote 'day after tomorrow evening, or tomorrow if nothing else works'. We read back tomorrow, and they said yes to it. The yes does not make it right." | The yellow box: **They asked for / They said yes to**. Below it every message with time and exact words, the wrong steps in red |
+| 3. Why | "The message names two days and the agent took the second choice. That is a reading error, not the customer changing their mind." | **Why**: one cause, by rules from stored facts, with the evidence. No LLM writes this page |
 | 4. Who else | "We compared every booking of the last 7 days. One other has the same cause and the same trigger, and it is still open." | **Who else is affected**: count, what was compared, links. C is not in the list: it is a misreading too, but for another reason |
 | 5. Fix it now | "I'll correct this one while we talk." | **Take over and reschedule** opens the dialog on the day the customer asked for → **Schedule re-attempt** → tell the customer in the chat → **What happened?** again: **Fixed**, and the TMS shows the new day |
 | 6. For the brand | "You can forward this." | **Copy for email**: no customer name, phone or address, no other brand's shipments, no staff names |
@@ -74,7 +74,7 @@ If Ritu asks about another conversation, press the same button. It also says "No
 
 If she wants the raw data: **Decision Trace** on the conversation has every turn (masked text, rules, checks, decision, template, TMS calls with idempotency keys).
 
-Good to know: the ops reschedule is a **correction**, not a customer amendment. It works even if the customer already used their amendment (`max_amendments`, default 1), takes the next revision (new idempotency key, so it lands exactly once; a double click replays), and shows up as `ops.override` (actor `ops:<you>`) on the Timeline and in `audit_log`. Still refused: an opted-out customer, a write still `PENDING_RECONCILE`, and a re-attempt after our own RTO unless sent with `override: true`. Opening the report is audited too (`incident.open`). Asking with buttons when a message names a limit or two days is **next**, not built.
+Good to know: the ops reschedule is a **correction**, not a customer amendment. It works even if the customer already used their amendment (`max_amendments`, default 1), takes the next revision (new idempotency key, so it lands exactly once; a double click replays), and shows up as `ops.override` (actor `ops:<you>`) on the Timeline and in `audit_log`. Still refused: an opted-out customer, a write still `PENDING_RECONCILE`, and a re-attempt after our own RTO unless sent with `override: true`. Opening the report is audited too (`incident.open`). Asking with buttons when a message names two days is **next**, not built.
 
 ## 3. Scoping trade-offs (ADRs in `docs/adr/`)
 

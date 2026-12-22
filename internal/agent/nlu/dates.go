@@ -184,6 +184,7 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 	}
 	slots = keptSlots
 	slots = lx.resolveClocks(toks, clocks, slots, &out, reasons)
+	mentions, slots = dropAwayDays(toks, mentions, slots, reasons)
 
 	if len(mentions) > 0 {
 		last := mentions[0]
@@ -207,6 +208,7 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		if out.dates > 1 {
 			*reasons = append(*reasons, fmt.Sprintf("date: %d different dates mentioned, using the last", out.dates))
 		}
+		out.applyLimit(dayLimit(toks, last.span.start, last.span.end), reasons)
 	} else if out.negatedDates > 0 {
 		*reasons = append(*reasons, "date: every date mentioned is negated")
 	}
@@ -237,6 +239,76 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		*reasons = append(*reasons, "slot: every slot mentioned is negated")
 	}
 	return out
+}
+
+// awayPhrases say that the customer is not there.
+var awayPhrases = foldPhrases(
+	"travelling", "traveling", "out of town", "out of station", "not home", "not at home", "not in town", "not there", "not available",
+	"wont be home", "won't be home", "wont be there", "won't be there", "am out", "i'm out", "im out", "will be out", "am away",
+	"i'm away", "im away", "busy",
+	"bahar hu", "bahar hoon", "bahar hun", "bahar rahunga", "bahar rahungi", "ghar pe nahi", "ghar par nahi", "nahi rahunga",
+	"nahi rahungi", "available nahi",
+	"बाहर हूँ", "बाहर हूं", "बाहर रहूँगा", "बाहर रहूंगा", "बाहर रहूँगी", "बाहर रहूंगी", "घर पर नहीं", "घर पे नहीं", "नहीं रहूँगा", "नहीं रहूंगा",
+	"नहीं रहूँगी", "नहीं रहूंगी", "व्यस्त",
+	"ஊரில் இல்லை", "ஊர்ல இல்ல", "ஊர்ல இல்லை", "வீட்டில் இல்லை", "வீட்ல இல்ல", "வீட்ல இல்லை", "இருக்க மாட்டேன்",
+	"oorla illa", "veetla illa", "irukka maaten", "irukka matten",
+)
+
+// dropAwayDays drops the days and slots of clauses in which the customer says
+// they are away ("parso shaam ko, kal main bahar hoon" asks for parso). It
+// only chooses between days: when every day stands in such a clause ("I'm
+// travelling, bring it tomorrow" typed without the comma) nothing changes.
+func dropAwayDays(toks []Token, ms []temporalMention, slots []slotMention, reasons *[]string) ([]temporalMention, []slotMention) {
+	if len(ms) < 2 {
+		return ms, slots
+	}
+	away := map[int]bool{}
+	for i := range toks {
+		for _, p := range awayPhrases {
+			if phraseAt(toks, i, p) {
+				away[toks[i].Clause] = true
+			}
+		}
+	}
+	keep := make([]temporalMention, 0, len(ms))
+	for _, m := range ms {
+		if !away[toks[m.span.start].Clause] {
+			keep = append(keep, m)
+		}
+	}
+	if len(keep) == 0 || len(keep) == len(ms) {
+		return ms, slots
+	}
+	*reasons = append(*reasons, "date: a day the customer is away is not the day asked for")
+	var keepSlots []slotMention
+	for _, s := range slots {
+		if !away[toks[s.span.start].Clause] {
+			keepSlots = append(keepSlots, s)
+		}
+	}
+	return keep, keepSlots
+}
+
+// applyLimit reads the word beside the chosen day. "After tomorrow" ("kal ke
+// baad") names the first day after it. "Before Thursday" and "except Friday"
+// only rule days out: no day is chosen, so the policy asks for one.
+func (t *temporal) applyLimit(limit string, reasons *[]string) {
+	if limit == "" || t.date.Latest {
+		return
+	}
+	if limit != LimitAfter {
+		*reasons = append(*reasons, fmt.Sprintf("date: %s %q names no single day", limit, t.date.Raw))
+		t.date = nil
+		return
+	}
+	if t.date.Offset != nil {
+		next := *t.date.Offset + 1
+		t.date.Offset = &next
+	} else {
+		next := (*t.date.Weekday + 1) % 7
+		t.date.Weekday = &next
+	}
+	*reasons = append(*reasons, fmt.Sprintf("date: after %q → the day after it", t.date.Raw))
 }
 
 // temporalNeedsSpellingFix reports whether the chosen date or slot was
