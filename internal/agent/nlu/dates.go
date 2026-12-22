@@ -30,6 +30,8 @@ type temporal struct {
 	slots      int               // distinct slot values mentioned
 	slotMatch  bool
 	dateTokens map[int]bool
+	// clockTokens belong to a clock time ("after 6 pm", "7 baje tak").
+	clockTokens map[int]bool
 	// negation (negation.go)
 	negatedDates int          // date mentions cancelled by a negator
 	negatedSlots int          // slot mentions cancelled by a negator
@@ -49,6 +51,18 @@ type temporal struct {
 	// that could be morning or evening ("7 ke baad") and gave no slot.
 	slotGuess      bool
 	clockAmbiguous bool
+}
+
+// numberBesides reports a number that is no part of a day or a clock time.
+// Only such a number can be a door number: "I'll be at my house after 6 pm"
+// gives a time, not an address.
+func (t *temporal) numberBesides(toks []Token) bool {
+	for i := range toks {
+		if hasASCIIDigit(toks[i].Text) && !t.dateTokens[i] && !t.clockTokens[i] {
+			return true
+		}
+	}
+	return false
 }
 
 func (lx *lexicon) clauseHasPast(toks []Token, clause int) bool {
@@ -150,6 +164,12 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 	}
 	// clock times: "5pm", "10 am", "2 baje", "after 6", "9 baje se pehle", "6 மணிக்கு"
 	clocks := lx.clockCandidates(toks, out.dateTokens, slots)
+	out.clockTokens = map[int]bool{}
+	for _, c := range clocks {
+		for k := c.span.start; k < c.end; k++ {
+			out.clockTokens[k] = true
+		}
+	}
 
 	// --- negation ---------------------------------------------------------
 	spans := make([]*tspan, 0, len(mentions)+len(slots)+len(clocks))

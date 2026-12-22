@@ -84,6 +84,9 @@ func (lx *lexicon) extractAddress(s string, toks []Token, reasons *[]string) (*A
 		}
 	}
 
+	if landmarkPronouns[Normalize(strings.ToLower(b.landmark))] {
+		b.landmark = ""
+	}
 	a := &AddressExpr{Landmark: b.landmark, CityMention: b.city}
 	first := -1
 	for i, p := range b.parts {
@@ -110,6 +113,11 @@ func (lx *lexicon) extractAddress(s string, toks []Token, reasons *[]string) (*A
 		a.Line1, a.Landmark, a.Pincode, a.PincodeValidFormat, a.CityMention))
 	return a, cands
 }
+
+// landmarkPronouns: "adhuku munnadi", "uske pehle" (before that) say when, and
+// point at no place.
+var landmarkPronouns = setOf("that", "this", "it", "uske", "usse", "iske", "isse", "उसके", "उससे", "इसके", "इससे",
+	"adhuku", "adhukku", "athuku", "athukku", "idhuku", "idhukku", "அதுக்கு", "அதற்கு", "இதுக்கு", "இதற்கு")
 
 // pinCueBefore reports whether a pincode cue word precedes byte offset at,
 // skipping filler such as "is", "hai", ":".

@@ -53,8 +53,7 @@ func TestDayCountsNeedADirectionWord(t *testing.T) {
 	if assert.NotNil(t, r.Date) && assert.NotNil(t, r.Date.Offset) {
 		assert.Equal(t, 2, *r.Date.Offset, r.Reasons)
 	}
-	// indirect clock phrasing is left to the LLM: the rules abstain
+	// indirect clock phrasing: a reading, never a confident one
 	r = nlu.Parse("after 7 when I'm back from office", nr)
 	assert.False(t, r.Confident, r.Reasons)
-	assert.Nil(t, r.Slot)
 }

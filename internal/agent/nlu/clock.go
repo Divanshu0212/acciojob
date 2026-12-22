@@ -2,6 +2,7 @@ package nlu
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,7 +25,10 @@ import (
 // evening); the slot word is then absorbed into the clock time. With no slot
 // word, hours that can only mean one thing for a delivery are mapped but the
 // parse is not confident (12, 1–3 → afternoon; 9–11 → morning), and 4–8 ("7
-// ke baad": morning or evening?) give no slot at all.
+// ke baad": morning or evening?) give no slot at all, unless the sentence
+// says what happens at that time (clockHomecoming, clockLeaving): "I'll be
+// back from office by 7, send it after that" is an evening, still not
+// confident: the read-back names the slot, and the LLM looks first when it is on.
 
 // slotMention is one slot named in a message (lexicon word or clock time).
 type slotMention struct {
@@ -240,7 +244,18 @@ func (lx *lexicon) resolveClocks(toks []Token, clocks []clockCand, slots []slotM
 				ctx, ci, best = s.slot, k, d
 			}
 		}
+		routine := false
+		if ctx == "" && !c.explicit && c.hour >= 4 && c.hour <= 8 {
+			if half, why := clockRoutine(toks, c); half != "" {
+				ctx, routine = half, true
+				if half == SlotEvening && c.mod < 0 {
+					c.mod = 0 // home by 7: from 7 on, not before it
+				}
+				*reasons = append(*reasons, fmt.Sprintf("slot: clock time %q is when the customer %s: %s", c.raw, why, half))
+			}
+		}
 		slot, guess, ok := resolveClock(c, ctx)
+		guess = guess || routine
 		if !ok {
 			out.clockAmbiguous = true
 			*reasons = append(*reasons, fmt.Sprintf("slot: clock time %q without am/pm or a slot word could be morning or evening: not used", c.raw))
@@ -309,6 +324,87 @@ func resolveClock(c clockCand, ctx string) (slot string, guess, ok bool) {
 		h-- // "before 9" → 8:xx
 	}
 	return slotForHour(h), guess, true
+}
+
+// clockHomecoming: the customer gets home or free at that time.
+var clockHomecoming = foldPhrases(
+	"back from", "be back", "am back", "get back", "reach home", "reach back", "get home", "be home", "come home from",
+	"return home", "return from", "shift ends", "shift gets over", "office ends", "office gets over", "work ends", "work gets over",
+	"finish work", "finish office", "leave office", "leave work", "leave the office", "off work",
+	"aa jaunga", "aa jaungi", "aa jaata", "aa jata", "aa jaati", "aa jati", "aaunga", "aaungi", "lautunga", "lautungi", "lautta", "lautti",
+	"pahunchunga", "pahunchungi", "pahunch jaunga", "pahunch jaungi", "pahunchta", "pahunchti", "office se nikalta", "office se nikalti",
+	"office se nikalunga", "office se nikalungi", "office khatam", "chhutti hoti", "chutti hoti",
+	"आ जाऊँगा", "आ जाऊंगा", "आ जाऊँगी", "आ जाऊंगी", "आ जाता हूँ", "आ जाता हूं", "आ जाती हूँ", "आ जाती हूं", "आऊँगा", "आऊंगा", "आऊँगी", "आऊंगी",
+	"लौटूँगा", "लौटूंगा", "लौटूँगी", "लौटूंगी", "लौटता", "लौटती", "पहुँचूँगा", "पहुंचूंगा", "पहुँचूँगी", "पहुंचूंगी", "पहुँचता", "पहुंचता", "पहुँचती",
+	"पहुंचती", "पहुँच जाऊँगा", "पहुंच जाऊंगा", "पहुँच जाऊँगी", "पहुंच जाऊंगी", "ऑफिस से निकलता", "ऑफिस से निकलती", "ऑफिस से निकलूँगा", "ऑफिस से निकलूंगा", "ऑफिस से निकलूँगी", "ऑफिस से निकलूंगी", "छुट्टी होती",
+	"vandhuduven", "vandhiduven", "vanthuduven", "vanthiduven", "varuven", "veetla iruppen", "veetula iruppen", "veetla irupen",
+	"office mudichitu", "office mudinju", "velai mudichitu", "velai mudinju",
+	"வந்துடுவேன்", "வந்திடுவேன்", "வந்துருவேன்", "வந்துவிடுவேன்", "வருவேன்", "வீட்ல இருப்பேன்", "வீட்டில் இருப்பேன்", "வீட்டுல இருப்பேன்",
+	"ஆபீஸ் முடிச்சிட்டு", "ஆபீஸ் முடிஞ்சு", "வேலை முடிச்சிட்டு", "வேலை முடிஞ்சு",
+)
+
+// clockLeaving: the customer leaves home for the day at that time.
+var clockLeaving = foldPhrases(
+	"leave for office", "leave for work", "leave for the office", "leave for my office", "leave for college", "leave home", "leave the house",
+	"leave my house", "go to office", "go to work",
+	"office ke liye nikalta", "office ke liye nikalti", "office ke liye nikal jata", "office ke liye nikal jati", "ghar se nikalta",
+	"ghar se nikalti", "ghar se nikal jata", "ghar se nikal jati", "kaam pe nikalta", "kaam pe nikalti", "office jata", "office jati",
+	"office jaata", "office jaati", "office chala jata", "office chali jati", "office nikalta", "office nikalti", "office nikal jata", "office nikal jati",
+	"ऑफिस के लिए निकलता", "ऑफिस के लिए निकलती", "ऑफिस के लिए निकल जाता", "ऑफिस के लिए निकल जाती", "घर से निकलता", "घर से निकलती",
+	"घर से निकल जाता", "घर से निकल जाती", "काम पर निकलता", "काम पर निकलती", "ऑफिस जाता", "ऑफिस जाती", "ऑफिस निकलता", "ऑफिस निकलती",
+	"ऑफिस निकल जाता", "ऑफिस निकल जाती", "ऑफिस चला जाता", "ऑफिस चली जाती",
+	"office kelambiduven", "office kelambuven", "officeku kelambiduven", "officeku kelambuven", "office poiduven", "officeku poiduven",
+	"velaiku kelambiduven", "velaiku poiduven",
+	"ஆபீஸ் கிளம்பிடுவேன்", "ஆபீஸுக்கு கிளம்பிடுவேன்", "ஆபீஸ் போயிடுவேன்", "ஆபீஸுக்கு போயிடுவேன்", "வேலைக்கு கிளம்பிடுவேன்", "வேலைக்கு போயிடுவேன்",
+)
+
+// presence: the customer says where they are at a time, not where they live.
+var presence = slices.Concat(clockHomecoming, clockLeaving, foldPhrases(
+	"at home", "at my home", "at my house", "at my place", "at my flat", "at the house", "at our house", "at our home",
+	"my flat will be open", "my house will be open", "house will be open", "flat will be open",
+	"ghar pe", "ghar par", "ghar me", "ghar mein", "ghar aa", "ghar pahunchta", "ghar pahunchti", "ghar pahunchunga", "ghar pahunchungi",
+	"घर पर", "घर पे", "घर में", "घर आ", "घर पहुँचता", "घर पहुंचता", "घर पहुँचती", "घर पहुंचती",
+	"veetla", "veetula", "veetuku vandhuduven", "வீட்ல", "வீட்டுல", "வீட்டில்", "வீட்டுக்கு வந்துடுவேன்",
+))
+
+// clockRoutine reads the half of the day of a 4–8 o'clock time from what the
+// customer does then: getting home is the evening, leaving home the morning.
+// Both or neither in the sentence say nothing. "till 7" next to being home is
+// when it ends, not when it starts, and says nothing either.
+func clockRoutine(toks []Token, c clockCand) (slot, why string) {
+	lo, hi := c.pos, c.pos+1
+	for lo > 0 && toks[lo-1].Sent == toks[c.pos].Sent {
+		lo--
+	}
+	for hi < len(toks) && toks[hi].Sent == toks[c.pos].Sent {
+		hi++
+	}
+	if c.pos > 0 {
+		switch toks[c.pos-1].Norm {
+		case "till", "until", "untill", "upto":
+			return "", ""
+		}
+	}
+	home, away := hasAnyPhrase(toks[lo:hi], clockHomecoming), hasAnyPhrase(toks[lo:hi], clockLeaving)
+	switch {
+	case home && !away:
+		return SlotEvening, "gets home"
+	case away && !home:
+		return SlotMorning, "leaves home"
+	}
+	return "", ""
+}
+
+// hasAnyPhrase reports whether one of the phrases stands in toks.
+func hasAnyPhrase(toks []Token, phrases [][]string) bool {
+	for i := range toks {
+		for _, p := range phrases {
+			if phraseAt(toks, i, p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func applyMeridiem(h int, suf string) (int, bool) {

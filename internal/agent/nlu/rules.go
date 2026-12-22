@@ -303,8 +303,13 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 			break
 		}
 	}
-	if addrCtx || (hasDigit && hasAddrWord) {
+	if addrCtx || (hasAddrWord && tm.numberBesides(toks)) {
 		a, cands := lx.extractAddress(n, rawToks, &res.Reasons)
+		if a != nil && a.Pincode == "" && a.Landmark == "" && a.CityMention == "" && (res.Date != nil || res.Slot != nil) &&
+			!tm.numberBesides(toks) && hasAnyPhrase(toks, presence) {
+			a = nil
+			res.Reasons = append(res.Reasons, "address: the message says when somebody is home, not where that is")
+		}
 		res.PincodeCandidates = cands
 		res.Address = a
 	} else {
@@ -379,11 +384,6 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	}
 
 	// --- yes / no ---------------------------------------------------------
-	switch {
-	case yes && no:
-		res.Reasons = append(res.Reasons, "yes and no both present")
-		ev.add(IntentConfirmYes, 0.4, "yes word")
-		ev.add(IntentConfirmNo, 0.4, "no word")
 	agreed := false
 	if ctx.Expected == ExpectConfirm && len(res.PincodeCandidates) == 0 && res.Date == nil && res.Slot == nil {
 		if raw, ok := lx.onlyAgreement(n, toks); ok {
@@ -392,6 +392,11 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 			res.Reasons = append(res.Reasons, fmt.Sprintf("nothing but agreement (%q) after a read-back: yes", raw))
 		}
 	}
+	switch {
+	case yes && no:
+		res.Reasons = append(res.Reasons, "yes and no both present")
+		ev.add(IntentConfirmYes, 0.4, "yes word")
+		ev.add(IntentConfirmNo, 0.4, "no word")
 	case yes:
 		res.YesNo = Yes
 		ev.add(IntentConfirmYes, 0.6, "yes word")
