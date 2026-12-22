@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Divanshu0212/acciojob/internal/store"
@@ -58,10 +59,15 @@ func (k *keyedMutex) lock(ctx context.Context, key string) (func(), error) {
 }
 
 // convLock serialises work on one conversation: an in-process keyed mutex
-// (cheap, ctx-aware) plus a Postgres session advisory lock held on a
-// dedicated pooled connection for the whole turn, so two replicas cannot
-// interleave either. No transaction is held: the connection only carries
-// the lock, and every query of the turn runs on the pool.
+// (cheap, ctx-aware) plus a Postgres advisory lock held on a dedicated
+// connection for the whole turn, so two replicas cannot interleave either.
+//
+// The lock belongs to an otherwise empty transaction, not to the session:
+// behind a transaction pooler (PgBouncer, Neon's "-pooler" address) every
+// statement may run in another session, so a session lock is never released
+// by its unlock and the conversation hangs. A transaction stays in one
+// session and always frees the lock when it ends. Every query of the turn
+// runs on the pool, outside this transaction.
 type convLock struct {
 	km   *keyedMutex
 	pool *pgxpool.Pool
@@ -98,7 +104,13 @@ func (l *convLock) lock(ctx context.Context, convID string) (func(), error) {
 		unlockKM()
 		return nil, fmt.Errorf("engine: acquire lock conn: %w", err)
 	}
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1::int4, hashtext($2))`, store.LockNSConversation, convID); err != nil {
+	tx, err := conn.Begin(ctx)
+	if err == nil {
+		if err = store.LockConversation(ctx, tx, convID); err != nil {
+			endLockTx(conn, tx)
+		}
+	}
+	if err != nil {
 		conn.Release()
 		<-l.sem
 		unlockKM()
@@ -107,15 +119,19 @@ func (l *convLock) lock(ctx context.Context, convID string) (func(), error) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			uctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if _, err := conn.Exec(uctx, `SELECT pg_advisory_unlock($1::int4, hashtext($2))`, store.LockNSConversation, convID); err != nil {
-				// Closing the session drops every lock it holds.
-				_ = conn.Conn().Close(uctx)
-			}
+			endLockTx(conn, tx)
 			conn.Release()
 			<-l.sem
 			unlockKM()
 		})
 	}, nil
+}
+
+// endLockTx ends the lock's transaction, which releases the lock.
+func endLockTx(conn *pgxpool.Conn, tx pgx.Tx) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := tx.Rollback(ctx); err != nil {
+		_ = conn.Conn().Close(ctx) // so does closing the connection
+	}
 }
