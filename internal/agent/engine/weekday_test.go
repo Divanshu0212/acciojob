@@ -75,12 +75,18 @@ func wantAttempt(t *testing.T, now time.Time, offset int, slot string) (want tms
 }
 
 // everyWeekday runs the scripts on each of the 7 weekdays at 10:30 and 21:30
-// IST, each time against a fresh fake TMS.
-func everyWeekday(t *testing.T, scripts []rescheduleScript) {
+// IST, each time against a fresh fake TMS. With a stride above 1 each weekday
+// and time gets every stride-th script, a different part of the list each
+// time.
+func everyWeekday(t *testing.T, all []rescheduleScript, stride int) {
 	monday := time.Date(2026, 12, 21, 0, 0, 0, 0, clock.IST)
 	for d := range 7 {
 		for _, tod := range []time.Duration{10*time.Hour + 30*time.Minute, 21*time.Hour + 30*time.Minute} {
 			now := monday.AddDate(0, 0, d).Add(tod)
+			var scripts []rescheduleScript
+			for i := d % stride; i < len(all); i += stride {
+				scripts = append(scripts, all[i])
+			}
 			t.Run(now.Format("Mon 15:04"), func(t *testing.T) {
 				t.Parallel()
 				h := enginetest.New(t, enginetest.Options{Now: now})
@@ -167,7 +173,14 @@ func TestWeekdaysPilotSamples(t *testing.T) {
 	if len(scripts) == 0 {
 		t.Skip("no reattempt samples")
 	}
-	everyWeekday(t, scripts)
+	stride := 1
+	if raceEnabled {
+		// The race detector makes each conversation many times slower and has
+		// nothing to add to date arithmetic: every sample still runs, on one
+		// weekday instead of all seven.
+		stride = 7
+	}
+	everyWeekday(t, scripts, stride)
 }
 
 // TestWeekdaysSyntheticScripts is the same check with made-up phrases, so it
@@ -198,5 +211,5 @@ func TestWeekdaysSyntheticScripts(t *testing.T) {
 		{"நாளை மறுநாள்", "ta", future, []string{"நாளை மறுநாள் காலை அனுப்புங்க", "சரி"}, 2, "morning"},
 		{"இன்று", "ta", notReachable, []string{"இன்னைக்கு மாலை வாங்க", "ஆம்"}, 0, "evening"},
 		{"refused by mistake", "en", refused, []string{"I still want it, send it day after tomorrow morning", "yes"}, 2, "morning"},
-	})
+	}, 1)
 }
