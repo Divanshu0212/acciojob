@@ -333,8 +333,8 @@ func TestUnsafeLLMReplyNeverSent(t *testing.T) {
 	assert.Equal(t, "No idea about the weather, sorry! Which day and time should we deliver your order?", r[0].Text)
 }
 
-// Tanglish: templates stay English, but the LLM reply path is asked for
-// Romanized Tamil (language: tanglish in the reply prompt).
+// Tanglish: the templates answer in Tanglish, and the LLM reply path is asked
+// for it too (language: tanglish in the reply prompt).
 func TestTanglishLLMReplyLanguage(t *testing.T) {
 	f := llmfake.New()
 	onExtract(f, "enna cricket score sollunga", ext("tanglish", "off_topic", "", "", 0.9))
@@ -344,7 +344,7 @@ func TestTanglishLLMReplyLanguage(t *testing.T) {
 	id, _ := h.Start(n.AWB)
 	r := h.Send(id, "nalaiku saayangalam vaanga")
 	require.NotEmpty(t, r)
-	assert.Contains(t, r[0].Text, "Just to confirm", "Tanglish uses English templates")
+	assert.Equal(t, nlu.LangTanglish, nlu.Detect(r[0].Text).Code, r[0].Text)
 	assert.Equal(t, "tanglish", h.Get(id).Language)
 
 	r = h.Send(id, "enna cricket score sollunga")

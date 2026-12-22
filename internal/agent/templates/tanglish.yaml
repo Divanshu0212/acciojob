@@ -1,0 +1,170 @@
+# Tanglish reply templates: Tamil in Latin letters, the way people in Tamil
+# Nadu type it on WhatsApp (not a transliteration of ta.yaml). Go text/template.
+#
+# Each ID maps to a string (default = warm tone) or to tone variants
+# {default, crisp, formal}. Every ID must exist in every language.
+#
+# Variables (all strings, already localized by Render; see templates.Vars):
+#   .FirstName   customer's first name; may be "" -> use {{if .FirstName}}
+#   .Brand       D2C brand        .Item   item name(s)
+#   .CODAmount   "₹1,299"         .Weekday "Tuesday"
+#   .Date        "Tuesday, 22 Dec"   .Slot  kaalaila | madhiyam | saayangaalam
+#   chips .Options  "Tuesday, 22 Dec · Wednesday, 23 Dec · ..."
+#   .SlotChoices  the slots still open that day: "kaalaila, madhiyam or saayangaalam"
+#   .Line1 .Landmark .Pincode .City .NewCity   address parts
+#   .PaymentLink  .OpsContact  .MaxDay ("Thursday, 24 Dec")
+#   .StopFooter  localized STOP line (openers, reminder)
+#
+# Writing rules:
+#   - polite plural: neenga / unga, verbs in -nga (sollunga, anuppunga);
+#     "naanga" for Dellivery.
+#   - English words Tamil speakers use anyway stay English: order, delivery,
+#     address, pincode, landmark, payment link, confirm, weekday names.
+#   - endings are written as separate words: address la, Tuesday ku, order ah.
+#   - "or", never "illa", between choices: "madhiyam illa saayangaalam" can
+#     also be read as "not afternoon, evening". "illana" = otherwise.
+#   - one spelling per word: kaalaila, madhiyam, saayangaalam, innaiku,
+#     annaiku, ungaluku, mudiyum / mudiyadhu, irukku, thirumba, seri, aama.
+#   - no refund / discount / thallupadi / free / ilavasam / kandippa
+#     (guarantee) / clock times outside NO_PROMISE_OFFER; never blame the
+#     customer. STOP and DELIVER stay as they are.
+
+OPENER_NOT_REACHABLE:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) deliver panna mudiyala, ungala contact panna mudiyala nu courier sonnaanga. Thirumba eppo varalaam? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam.\n{{.StopFooter}}"
+  crisp: "Dellivery: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) deliver panna mudiyala. Naal ({{chips .Options}}) and time (kaalaila, madhiyam or saayangaalam) sollunga.\n{{.StopFooter}}"
+
+OPENER_FUTURE_DELIVERY:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ah ({{.Item}}, COD {{.CODAmount}}) apram deliver panna sonneenga. Endha naal, endha time vasadhi? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_PINCODE:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address la pincode match aagala. Unga full address anuppunga: door/flat number, landmark, correct ana 6-digit pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_HOUSE:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address la door/flat number illa. Unga full address anuppunga: door/flat number, pakkathula irukkara landmark, pincode.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_LANDMARK:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address ah kandupidikka courier ku oru landmark venum. Pakkathula irukkara landmark sollunga. Address la edhavadhu maari irundha, pincode oda full address anuppunga.\n{{.StopFooter}}"
+
+OPENER_ADDRESS_GENERIC:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address ah kandupidikka courier ku kashtama irundhuchu. Unga full address anuppunga: door/flat number, pakkathula irukkara landmark, pincode.\n{{.StopFooter}}"
+
+OPENER_COD_NOT_READY:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) delivery appo cash ready ah illa, paravaillai. Ippove online la pay pannalaam (secure payment link anuppurom), illana cash kudukka vera delivery time sollalaam. Edhu ungaluku vasadhi?\n{{.StopFooter}}"
+
+OPENER_REFUSED:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) delivery appo vaangala nu courier sonnaanga. Indha order innum ungaluku venuma, illana {{.Brand}} ku return pannidalaama?\n{{.StopFooter}}"
+
+OPENER_NOT_ORDERED:
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: indha {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) neenga pannala nu courier sonnaanga. Veetla vera yaaravadhu order panni irundha, naanga deliver panrom. Illana {{.Brand}} ku return pannidalaama?\n{{.StopFooter}}"
+
+LANG_HINT: "Neenga Tanglish la yum reply pannalaam."
+
+ASK_DATE_SLOT: "Endha naal, endha time la deliver pannalaam? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam."
+
+ASK_DATE: "Endha naal ungaluku vasadhi? Naal: {{chips .Options}}."
+
+ASK_SLOT: "{{.Date}} annaiku endha time: {{.SlotChoices}}?"
+
+DATE_SUNDAY: "Sorry, Sunday delivery illa. Vera naal sollunga: {{chips .Options}}."
+
+DATE_OUT_OF_WINDOW: "Sorry, {{.MaxDay}} varaikkum dhaan delivery schedule panna mudiyum. Idhula oru naal sollunga: {{chips .Options}}. Adhuku apram venumna, enga team help pannuvaanga."
+
+SLOT_UNSUPPORTED: "Sorry, exact time book panna mudiyadhu. Idhula onnu sollunga: {{.SlotChoices}}{{if .Date}} ({{.Date}}){{end}}."
+
+SLOT_PASSED: "Sorry, innaiku {{.Slot}} deliver panna mudiyadhu, andha time mudinjiduchu. Vera naal or time sollunga: {{chips .Options}}; kaalaila, madhiyam or saayangaalam."
+
+REATTEMPT_CONFIRM:
+  default: "Confirm pannunga: unga {{.Brand}} order {{.Date}} annaiku {{.Slot}} delivery. Correct ah? Correct na 'aama' nu reply pannunga, illana enna maathanum nu sollunga."
+  crisp: "Confirm: {{.Brand}} delivery {{.Date}}, {{.Slot}}. 'Aama' nu reply pannunga, illana enna maathanum nu sollunga."
+
+# The day or time asked for can't be booked: say why in one short clause and
+# read back the one alternative (PROPOSE_*), or, with no time of day named
+# yet, keep that day and ask only for the time (ASK_SLOT_*).
+
+PROPOSE_SUNDAY: "Sorry, Sunday delivery illa. Unga {{.Brand}} order ah {{.Date}} annaiku {{.Slot}} kondu vara mudiyum. Ok va? Ok na 'aama' nu reply pannunga, illana vera naal sollunga."
+
+PROPOSE_LAST_DAY: "Sorry, {{.Date}} varaikkum dhaan delivery schedule panna mudiyum. Unga {{.Brand}} order ah annaiku {{.Slot}} kondu varalaama? Ok na 'aama' nu reply pannunga, illana vera naal sollunga. Adhuku apram venumna, enga team help pannuvaanga."
+
+PROPOSE_DAY_OVER: "Sorry, andha naal mudinjiduchu. Unga {{.Brand}} order ah {{.Date}} annaiku {{.Slot}} kondu vara mudiyum. Ok va? Ok na 'aama' nu reply pannunga, illana vera naal sollunga."
+
+PROPOSE_SLOT_OVER: "Sorry, innaiku andha time mudinjiduchu. Unga {{.Brand}} order ah {{.Date}} annaiku {{.Slot}} kondu vara mudiyum. Ok va? Ok na 'aama' nu reply pannunga, illana vera naal or time sollunga."
+
+PROPOSE_ONLY_SLOT: "{{.Date}} annaiku {{.Slot}} mattum dhaan deliver panna mudiyum. Unga {{.Brand}} order ah appo kondu varalaama? Ok na 'aama' nu reply pannunga, illana vera naal sollunga."
+
+ASK_SLOT_SUNDAY: "Sorry, Sunday delivery illa. {{.Date}} annaiku vara mudiyum. Endha time vasadhi: {{.SlotChoices}}?"
+
+ASK_SLOT_LAST_DAY: "Sorry, {{.Date}} varaikkum dhaan delivery schedule panna mudiyum. Annaiku endha time vasadhi: {{.SlotChoices}}? Adhuku apram venumna, enga team help pannuvaanga."
+
+ASK_SLOT_DAY_OVER: "Sorry, andha naal mudinjiduchu. {{.Date}} annaiku vara mudiyum. Endha time vasadhi: {{.SlotChoices}}?"
+
+ASK_SLOT_TODAY_OVER: "Sorry, innaiku delivery time mudinjiduchu. {{.Date}} annaiku vara mudiyum. Endha time vasadhi: {{.SlotChoices}}?"
+
+REATTEMPT_DONE: "Done! Unga {{.Brand}} order {{.Date}} annaiku {{.Slot}} delivery ku schedule panniyachu. {{.CODAmount}} cash ready ah vechukonga."
+
+REATTEMPT_DONE_PREPAID: "Done! Unga {{.Brand}} order {{.Date}} annaiku {{.Slot}} delivery ku schedule panniyachu. Idhu online payment order. Innum pay pannala na, naanga anuppuna link la delivery ku munnadi pay pannunga."
+
+ASK_ADDRESS: "Unga full address anuppunga: door/flat number, street or area, pakkathula irukkara landmark, 6-digit pincode."
+
+ASK_PINCODE: "Nandri. Indha address oda 6-digit pincode enna?"
+
+PINCODE_INVALID_FORMAT: "Pincode la 6 digit irukanum{{if .Pincode}}, engaluku vandhadhu {{.Pincode}}{{end}}. 6-digit pincode ah thirumba anuppunga."
+
+PINCODE_NOT_SERVICEABLE: "Sorry, pincode {{.Pincode}} ku naanga deliver panradhu illa. Vera address kudukka mudiyuma, illana order ah {{.Brand}} ku return pannidalaama? {{.OpsContact}} kitta yum pesalaam."
+
+ASK_LANDMARK: "Nandri. Pakkathula edhavadhu landmark irukka (kadai, kovil or school)? Courier ku easy ah irukum. Illana 'illa' nu reply pannunga, naanga continue panrom."
+
+CITY_CHANGE_CHECK: "Pincode {{.Pincode}} {{.NewCity}} la irukku, aana order {{.City}} ku. Delivery city {{.NewCity}} ku maariducha?"
+
+ADDRESS_CONFIRM: "Pudhu delivery address confirm pannunga: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Correct ah? Correct na 'aama' nu reply pannunga, illana correct ana address anuppunga."
+
+ADDRESS_DONE: "Nandri, unga address update panniyachu: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Adutha delivery round la courier thirumba varuvaanga."
+
+PREPAID_OFFER: "{{.CODAmount}} online la pay pannalaam (UPI, card or net banking), naanga secure payment link anuppurom. Unga {{.Brand}} order ah online payment ku maathalaama?"
+
+PREPAID_CONFIRM: "Confirm pannunga: unga {{.Brand}} order ({{.Item}}) ah COD la irundhu online payment ku ({{.CODAmount}}) maathi, payment link anuppalaama? Ok na 'aama' nu reply pannunga."
+
+PREPAID_DONE: "Done! Keezha irukkara link la {{.CODAmount}} secure ah pay pannunga. Neenga pay pannadhuku apram, courier cash vaangaama deliver pannuvaanga.\n{{.PaymentLink}}"
+
+CASH_LATER_ASK_SLOT: "Seri, cash la ye pay pannalaam. Eppo deliver pannalaam? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam. {{.CODAmount}} ready ah vechukonga."
+
+WANT_OR_RETURN: "Unga {{.Brand}} order ({{.Item}}) ungaluku venuma, illana {{.Brand}} ku return pannidalaama?"
+
+RTO_CONFIRM: "Confirm pannunga: {{.Item}} ah {{.Brand}} ku return panni, indha order ah close pannidurom. Correct ah? Correct na 'aama' nu reply pannunga. (Veetla yaaravadhu order panni irundha, DELIVER nu reply pannunga.)"
+
+RTO_DONE: "Done. {{.Item}} {{.Brand}} ku return aagidum, indha order close panniyachu. Sonnadhuku nandri."
+
+NO_PROMISE_OFFER: "Sorry, discount or refund kudukka mudiyadhu. Thirumba deliver pannalaam (cash or online payment), illana order ah return pannalaam. Ungaluku edhu venum?"
+
+REDIRECT: "Sorry, inga unga {{.Brand}} order delivery pathi mattum dhaan help panna mudiyum."
+
+CLOSE_ABUSE: "Siramathuku sorry. Help venumna, {{.OpsContact}} kitta pesalaam."
+
+OPTOUT_ACK: "Ungala message list la irundhu eduthutom. Inime ungaluku message anuppa maattom."
+
+REMINDER: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) pathi oru chinna reminder. Order ah deliver panna, indha message ku reply pannunga.\n{{.StopFooter}}"
+
+HANDOFF_HUMAN: "Seri, ungala enga team kooda connect panrom. Team la irundhu oruthar ingaye reply pannuvaanga."
+
+HANDED_TO_OPS: "Unga {{.Brand}} order ah enga support team kitta kuduthutom, avanga ingaye ungala contact pannuvaanga. {{.OpsContact}} kitta yum pesalaam."
+
+PENDING_TMS: "Nandri, unga request ah note pannitom. Enga system ippo konjam slow ah irukku; update aanadhum ingaye confirm panrom."
+
+PENDING_TMS_DONE: "Update: unga {{.Brand}} order request enga system la confirm aagiduchu."
+
+CLOSED_FOLLOWUP: "Indha request already close aagiduchu. Unga {{.Brand}} order pathi vera edhavadhu venumna, {{.OpsContact}} kitta pesunga."
+
+CLARIFY_YES_NO: "Sorry, puriyala. Confirm panna 'aama' nu reply pannunga, illana enna maathanum nu sollunga."
+
+CLARIFY_GENERIC: "Sorry, seriya puriyala. Konjam vera maadhiri solla mudiyuma?"
+
+GHOST_ACK: "Idhuku sorry. Idha enga delivery team kitta sollitom. Thirumba eppo deliver pannalaam? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam."
+
+AMENDMENT_LIMIT: "Sorry, indha order ah already oru thadava maathiyachu, adhanaala inga thirumba maatha mudiyadhu. Help ku {{.OpsContact}} kitta pesunga."
+
+TMS_DEGRADED: "Sorry, enga system ippo slow ah irukku. Unga request ah save pannitom, update ingaye solrom."
+
+GENERIC_ERROR: "Sorry, enga side la edho thappu aagiduchu. Konja neram kazhichu thirumba try pannunga, illana {{.OpsContact}} kitta pesunga."
+
+VOICE_GREETING: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu pesarom, unga {{.Brand}} order {{.Item}} pathi, COD {{.CODAmount}}. Deliver panna mudiyala. Thirumba eppo varalaam? Oru naal sollunga, adhoda kaalaila, madhiyam or saayangaalam nu um sollunga."
+
+STOP_FOOTER: "Messages vendaam na STOP nu reply pannunga."

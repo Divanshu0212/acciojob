@@ -2,7 +2,7 @@
 # on WhatsApp (not formal transliteration). Go text/template.
 #
 # Each ID maps to a string (default = warm tone) or to tone variants
-# {default, crisp, formal}. Every ID must exist in en, hinglish, hi and ta.
+# {default, crisp, formal}. Every ID must exist in every language.
 #
 # Variables (all strings, already localized by Render; see templates.Vars):
 #   .FirstName   customer's first name; may be "" -> use {{if .FirstName}}

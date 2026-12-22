@@ -32,7 +32,8 @@ func TestFormatDate(t *testing.T) {
 	assert.Equal(t, "Mangalvar, 22 Dec", FormatDate(d, LangHinglish))
 	assert.Equal(t, "मंगलवार, 22 दिसंबर", FormatDate(d, LangHI))
 	assert.Equal(t, "செவ்வாய், 22 டிசம்பர்", FormatDate(d, LangTA))
-	assert.Equal(t, "Tue, 22 Dec", FormatDate(d, "tanglish"), "unknown language -> English")
+	assert.Equal(t, "Tuesday, 22 Dec", FormatDate(d, LangTanglish))
+	assert.Equal(t, "Tue, 22 Dec", FormatDate(d, "fr"), "unknown language -> English")
 	assert.Equal(t, "", FormatDate(time.Time{}, LangHI))
 
 	// Rendered in IST: 20:00 UTC on the 21st is already the 22nd in India.
@@ -49,12 +50,14 @@ func TestWeekdayAndSlot(t *testing.T) {
 	assert.Equal(t, "Shukravar", WeekdayName(time.Friday, LangHinglish))
 	assert.Equal(t, "रविवार", WeekdayName(time.Sunday, LangHI))
 	assert.Equal(t, "சனி", WeekdayName(time.Saturday, LangTA))
+	assert.Equal(t, "Saturday", WeekdayName(time.Saturday, LangTanglish))
 
 	want := map[string][3]string{
 		LangEN:       {"morning", "afternoon", "evening"},
 		LangHinglish: {"subah", "dopahar", "shaam"},
 		LangHI:       {"सुबह", "दोपहर", "शाम"},
 		LangTA:       {"காலை", "மதியம்", "மாலை"},
+		LangTanglish: {"kaalaila", "madhiyam", "saayangaalam"},
 	}
 	for lang, w := range want {
 		for i, slot := range []string{SlotMorning, SlotAfternoon, SlotEvening} {
@@ -66,12 +69,13 @@ func TestWeekdayAndSlot(t *testing.T) {
 }
 
 func TestNormalizeLang(t *testing.T) {
-	for in, want := range map[string]string{"en": LangEN, "EN": LangEN, "Hindi": LangHI, "hi": LangHI, "ta": LangTA, "tamil": LangTA, "hinglish": LangHinglish} {
+	for in, want := range map[string]string{"en": LangEN, "EN": LangEN, "Hindi": LangHI, "hi": LangHI, "ta": LangTA, "tamil": LangTA, "hinglish": LangHinglish,
+		"Tanglish": LangTanglish} {
 		got, ok := NormalizeLang(in)
 		assert.True(t, ok, in)
 		assert.Equal(t, want, got, in)
 	}
-	got, ok := NormalizeLang("tanglish")
+	got, ok := NormalizeLang("fr")
 	assert.False(t, ok)
 	assert.Equal(t, LangEN, got)
 }
@@ -85,10 +89,12 @@ func TestViewWeekdayLocalized(t *testing.T) {
 
 func TestSlotChoices(t *testing.T) {
 	all := map[string]string{LangEN: "morning, afternoon or evening", LangHinglish: "subah, dopahar ya shaam",
-		LangHI: "सुबह, दोपहर या शाम", LangTA: "காலை, மதியம் அல்லது மாலை"}
+		LangHI: "सुबह, दोपहर या शाम", LangTA: "காலை, மதியம் அல்லது மாலை",
+		LangTanglish: "kaalaila, madhiyam or saayangaalam"}
 	for l, want := range all {
 		assert.Equal(t, want, SlotChoices(nil, l))
 	}
 	assert.Equal(t, "dopahar ya shaam", SlotChoices([]string{SlotAfternoon, SlotEvening}, LangHinglish))
 	assert.Equal(t, "evening", SlotChoices([]string{SlotEvening}, LangEN))
+	assert.Equal(t, "madhiyam or saayangaalam", SlotChoices([]string{SlotAfternoon, SlotEvening}, LangTanglish))
 }

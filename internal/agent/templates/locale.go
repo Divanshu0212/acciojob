@@ -15,10 +15,11 @@ const (
 	LangHinglish = "hinglish"
 	LangHI       = "hi"
 	LangTA       = "ta"
+	LangTanglish = "tanglish" // Tamil in Latin letters
 )
 
 // Languages lists the catalog languages in review order.
-var Languages = []string{LangEN, LangHinglish, LangHI, LangTA}
+var Languages = []string{LangEN, LangHinglish, LangHI, LangTA, LangTanglish}
 
 // Canonical slot codes (the TMS enum).
 const (
@@ -28,7 +29,7 @@ const (
 )
 
 // NormalizeLang maps a language code to a supported one. ok is false when
-// the code is unknown (e.g. "tanglish") and English is used instead.
+// the code is unknown (e.g. "fr") and English is used instead.
 func NormalizeLang(lang string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(lang)) {
 	case LangEN, "english":
@@ -39,6 +40,8 @@ func NormalizeLang(lang string) (string, bool) {
 		return LangHI, true
 	case LangTA, "tamil":
 		return LangTA, true
+	case LangTanglish:
+		return LangTanglish, true
 	}
 	return LangEN, false
 }
@@ -49,6 +52,9 @@ var weekdayNames = map[string][7]string{
 	LangHinglish: {"Ravivar", "Somvar", "Mangalvar", "Budhvar", "Guruvar", "Shukravar", "Shanivar"},
 	LangHI:       {"रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"},
 	LangTA:       {"ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"},
+	// Tamil speakers type weekdays and months in English ("Tuesday ku").
+	// Full names: the Tamil ones have too many spellings (viyazhan, vyazhan).
+	LangTanglish: {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
 }
 
 var weekdayShortEN = [7]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
@@ -59,6 +65,7 @@ var monthNames = map[string][12]string{
 	LangHinglish: {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
 	LangHI:       {"जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"},
 	LangTA:       {"ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"},
+	LangTanglish: {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
 }
 
 var slotNames = map[string]map[string]string{
@@ -66,6 +73,8 @@ var slotNames = map[string]map[string]string{
 	LangHinglish: {SlotMorning: "subah", SlotAfternoon: "dopahar", SlotEvening: "shaam"},
 	LangHI:       {SlotMorning: "सुबह", SlotAfternoon: "दोपहर", SlotEvening: "शाम"},
 	LangTA:       {SlotMorning: "காலை", SlotAfternoon: "மதியம்", SlotEvening: "மாலை"},
+	// "kaalaila" (in the morning) is how the slot is typed as an answer.
+	LangTanglish: {SlotMorning: "kaalaila", SlotAfternoon: "madhiyam", SlotEvening: "saayangaalam"},
 }
 
 func lang(l string) string { n, _ := NormalizeLang(l); return n }
@@ -77,7 +86,8 @@ func WeekdayName(d time.Weekday, l string) string {
 }
 
 // FormatDate renders a delivery date in IST, localized: "Tue, 22 Dec",
-// "Mangalvar, 22 Dec", "मंगलवार, 22 दिसंबर", "செவ்வாய், 22 டிசம்பர்".
+// "Mangalvar, 22 Dec", "मंगलवार, 22 दिसंबर", "செவ்வாய், 22 டிசம்பர்",
+// "Tuesday, 22 Dec" (Tanglish).
 // The zero time renders as "".
 func FormatDate(t time.Time, l string) string {
 	if t.IsZero() {
@@ -111,7 +121,9 @@ func SlotName(slot, l string) string {
 	return slot
 }
 
-var orWord = map[string]string{LangEN: "or", LangHinglish: "ya", LangHI: "या", LangTA: "அல்லது"}
+// Tanglish uses "or": Tamil "illa" also means "not", so "madhiyam illa
+// saayangaalam" could be read as "not in the afternoon, in the evening".
+var orWord = map[string]string{LangEN: "or", LangHinglish: "ya", LangHI: "या", LangTA: "அல்லது", LangTanglish: "or"}
 
 // SlotChoices names the slots a customer can choose from: "morning,
 // afternoon or evening", "dopahar ya shaam". No slots means all three.

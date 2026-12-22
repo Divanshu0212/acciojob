@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 )
@@ -229,6 +230,82 @@ func TestIndicScriptPurity(t *testing.T) {
 	})
 }
 
+// English, Hinglish and Tanglish copy is Latin only, and the two Romanised
+// languages never mix: the NLU, which decides the reply language, must read
+// our Tanglish as Tanglish and our Hinglish as Hinglish.
+func TestRomanisedCopyIsLatinAndNeverMixed(t *testing.T) {
+	want := map[string]nlu.LangCode{LangHinglish: nlu.LangHinglish, LangTanglish: nlu.LangTanglish}
+	other := map[string]nlu.LangCode{LangHinglish: nlu.LangTanglish, LangTanglish: nlu.LangHinglish}
+	eachRendered(t, fixture, func(t *testing.T, id ID, lang, tone string, r Rendered) {
+		if lang == LangHI || lang == LangTA {
+			return
+		}
+		where := fmt.Sprintf("%s/%s/%s: %s", lang, id, tone, r.Text)
+		for _, ch := range r.Text {
+			assert.False(t, unicode.IsLetter(ch) && !unicode.Is(unicode.Latin, ch), "%q in %s", ch, where)
+		}
+		if lang == LangEN {
+			return
+		}
+		got := nlu.Detect(r.Text)
+		assert.NotEqual(t, other[lang], got.Code, where)
+		if tone == "default" {
+			assert.Equal(t, want[lang], got.Code, where)
+		}
+	})
+}
+
+// A template names the word to reply with in quotes, or as STOP / DELIVER.
+// The NLU must read each of them as what the sentence says it means.
+func TestRepliesTheTemplatesAskForAreUnderstood(t *testing.T) {
+	quoted := regexp.MustCompile(`(?:^|[\s(])'([^']+)'`)
+	n := map[string]int{}
+	eachRendered(t, fixture, func(t *testing.T, id ID, lang, tone string, r Rendered) {
+		where := fmt.Sprintf("%s/%s/%s", lang, id, tone)
+		keep := strings.Index(r.Text, "DELIVER") // RTO_CONFIRM: words after it also mean "I want it"
+		for _, m := range quoted.FindAllStringSubmatchIndex(r.Text, -1) {
+			n[lang]++
+			asked := r.Text[m[2]:m[3]]
+			for _, word := range []string{asked, strings.ToUpper(asked), asked + "."} {
+				res := nlu.Parse(word, nlu.Context{Expected: nlu.ExpectConfirm, ReasonCode: nlu.ReasonNotReachable})
+				where := fmt.Sprintf("%s: %q %v", where, word, res.Reasons)
+				switch {
+				case id == AskLandmark: // "no landmark"
+					assert.Equal(t, nlu.No, res.YesNo, where)
+				case keep >= 0 && m[2] > keep:
+					assert.Equal(t, nlu.IntentWantIt, res.Top(), where)
+				default:
+					assert.Equal(t, nlu.IntentConfirmYes, res.Top(), where)
+					assert.True(t, res.Confident, where)
+				}
+			}
+		}
+		if strings.Contains(r.Text, "DELIVER") {
+			res := nlu.Parse("DELIVER", nlu.Context{Expected: nlu.ExpectConfirm, ReasonCode: nlu.ReasonRefused})
+			assert.Equal(t, nlu.IntentWantIt, res.Top(), where)
+		}
+	})
+	assert.GreaterOrEqual(t, n[LangTanglish], 10, "the Tanglish templates name the word to reply with")
+	assert.True(t, nlu.Parse("STOP", nlu.Context{}).Flags.Stop)
+
+	// the day and slot words we offer
+	for _, lang := range Languages {
+		for _, slot := range []string{SlotMorning, SlotAfternoon, SlotEvening} {
+			for d := 21; d < 28; d++ {
+				text := FormatDate(day(d), lang) + " " + SlotName(slot, lang)
+				res := nlu.Parse(text, nlu.Context{Expected: nlu.ExpectDateSlot, ReasonCode: nlu.ReasonNotReachable})
+				if assert.NotNil(t, res.Date, text) && assert.NotNil(t, res.Date.Weekday, text) {
+					assert.Equal(t, day(d).Weekday(), *res.Date.Weekday, text)
+				}
+				if assert.NotNil(t, res.Slot, text) {
+					assert.Equal(t, slot, *res.Slot, text)
+				}
+				assert.True(t, res.Confident, "%s: %v", text, res.Reasons)
+			}
+		}
+	}
+}
+
 func words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return !(unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r)) })
 }
@@ -243,7 +320,7 @@ func hasLatin(w string) bool {
 }
 
 func TestRenderFallbacks(t *testing.T) {
-	r, err := RenderFull(ReattemptConfirm, "tanglish", "", fixture)
+	r, err := RenderFull(ReattemptConfirm, "fr", "", fixture)
 	require.NoError(t, err)
 	assert.True(t, r.LangFallback)
 	assert.Equal(t, LangEN, r.Lang)
@@ -380,7 +457,7 @@ Generated from the YAML catalogs by ` + "`TestReviewDocUpToDate`" + ` (regenerat
 ` + "`UPDATE_REVIEW=1 go test ./internal/agent/templates/ -run ReviewDoc`" + `). Do not edit by hand:
 fix the YAML, then regenerate.
 
-**For native-speaker review (Hindi, Hinglish, Tamil).** Please check that each
+**For native-speaker review (Hindi, Hinglish, Tamil, Tanglish).** Please check that each
 line is natural, polite and clear on a phone screen, that it promises nothing
 (no refund, discount, free delivery, guarantee or exact time) and that it
 never blames the customer. STOP and DELIVER stay as Latin keywords on purpose.
@@ -402,6 +479,10 @@ landmark "City Mall", pincode 560038, city Bengaluru (new city Mysuru).
 	b.WriteString("\n## English / Hinglish (default tone)\n\n| ID | English | Hinglish |\n|---|---|---|\n")
 	for _, id := range AllIDs {
 		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", id, render(id, LangEN, ""), render(id, LangHinglish, ""))
+	}
+	b.WriteString("\n## English / Tamil / Tanglish (default tone)\n\n| ID | English | Tamil | Tanglish |\n|---|---|---|---|\n")
+	for _, id := range AllIDs {
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", id, render(id, LangEN, ""), render(id, LangTA, ""), render(id, LangTanglish, ""))
 	}
 	b.WriteString("\n## Tone variants (crisp / formal)\n\n| ID | Language | Tone | Text |\n|---|---|---|---|\n")
 	for _, id := range AllIDs {

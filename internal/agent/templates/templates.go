@@ -1,8 +1,8 @@
 // Package templates holds the pre-approved customer messages in English,
-// Hinglish, Hindi and Tamil (PLANNING.md §5.4, §6, §6.1). Transactional
-// replies are always rendered from here, never written by the LLM, so they
-// cannot promise refunds, discounts, free delivery, guarantees or exact
-// times. Every message is reviewed by native speakers (REVIEW.md).
+// Hinglish, Hindi, Tamil and Tanglish (PLANNING.md §5.4, §6, §6.1).
+// Transactional replies are always rendered from here, never written by the
+// LLM, so they cannot promise refunds, discounts, free delivery, guarantees
+// or exact times. REVIEW.md is the sheet for native-speaker review.
 //
 // Catalogs are embedded YAML files (<lang>.yaml) mapping a message ID to
 // either a text/template string (the default, warm tone) or a map of tone
@@ -27,7 +27,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/clock"
 )
 
-//go:embed en.yaml hinglish.yaml hi.yaml ta.yaml
+//go:embed en.yaml hinglish.yaml hi.yaml ta.yaml tanglish.yaml
 var catalogFS embed.FS
 
 // ID names a message.

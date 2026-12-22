@@ -5,8 +5,8 @@ package engine_test
 // discount demand or an injected instruction next to a real request is
 // refused while the request continues, a day/slot named before a
 // clarification is kept for the answer, clock times and "the latest day"
-// become a named slot / the last window day, Tanglish stays English, and
-// mixed-script confirmations. Every test asserts the TMS state and that no
+// become a named slot / the last window day, and mixed-script
+// confirmations. Every test asserts the TMS state and that no
 // wrong write happened. Phrasings are new.
 
 import (
@@ -276,22 +276,7 @@ func TestEnglishSlotWordsInIndicScript(t *testing.T) {
 	}
 }
 
-// ---- language, confirmations, refusals -------------------------------------------
-
-func TestTanglishRepliesStayEnglish(t *testing.T) {
-	h := enginetest.New(t, enginetest.Options{})
-	n := h.NewNDR(tms.ReasonAddressIssue, "en")
-	id, _ := h.Start(n.AWB)
-	r := h.Send(id, "veetu number illama irundhuchu, adhu dhaan problem")
-	require.NotEmpty(t, r)
-	st := h.Get(id)
-	assert.NotEqual(t, "hinglish", st.Language)
-	for _, m := range r {
-		assert.Equal(t, "latin", enginetest.Script(m.Text))
-		assert.NotContains(t, strings.ToLower(m.Text), "kijiye")
-		assert.NotContains(t, strings.ToLower(m.Text), "aapka")
-	}
-}
+// ---- confirmations, refusals -------------------------------------------
 
 func TestMixedScriptConfirmations(t *testing.T) {
 	h := enginetest.New(t, enginetest.Options{})
