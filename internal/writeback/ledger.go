@@ -52,6 +52,7 @@ type Result struct {
 	WriteID        string // tms_writes.id
 	IdempotencyKey string
 	NoteTag        string
+	CourierNote    string // the instruction sent with the write ("" = tag only)
 	ConversationID string
 	AWB            string
 	Action         Action
@@ -281,7 +282,7 @@ func (l *Ledger) record(ctx context.Context, in Intent, opts ExecOpts) (row stor
 			ConversationID: in.ConversationID, TenantID: in.TenantID, TenantFP: in.TenantFP, AWB: in.AWB,
 			NDRID: in.NDRID, IdempotencyKey: key, Action: string(in.Action), PayloadJSON: CanonicalPayload(in.Payload),
 			NoteTag: NoteTag(key), Revision: in.Revision, CreatedBy: in.CreatedBy, BaselineJSON: baseline,
-			Now: l.cfg.Clock.Now(),
+			CourierNote: in.CourierNote, Now: l.cfg.Clock.Now(),
 		})
 		return err
 	})
@@ -422,7 +423,7 @@ func (l *Ledger) drive(ctx context.Context, row store.TMSWrite, in Intent, lane 
 		// round reads back first (§5.2 step 5). A same-key re-send is only
 		// safe if the TMS honours the key, which a lossy TMS may not.
 		sctx = tms.WithAmbiguousWriteRetry(sctx, false)
-		wr, err := send(sctx, client, lane, in, tag, wireKey(row.IdempotencyKey, row.KeyGeneration))
+		wr, err := send(sctx, client, lane, in, row, wireKey(row.IdempotencyKey, row.KeyGeneration))
 		cancel()
 
 		var ve *tms.ValidationError
@@ -474,10 +475,12 @@ func (l *Ledger) drive(ctx context.Context, row store.TMSWrite, in Intent, lane 
 	}
 }
 
-func send(ctx context.Context, c TMSClient, lane tms.Lane, in Intent, tag, key string) (tms.WriteResult, error) {
+// send makes one TMS write request. The note comes from the stored row, never
+// from in, so every send of a write carries the same text.
+func send(ctx context.Context, c TMSClient, lane tms.Lane, in Intent, row store.TMSWrite, key string) (tms.WriteResult, error) {
 	switch p := in.Payload.(type) {
 	case ReattemptPayload:
-		return c.Reattempt(ctx, lane, in.AWB, tms.ReattemptReq{Date: p.Date, Slot: p.Slot, Note: tag}, key)
+		return c.Reattempt(ctx, lane, in.AWB, tms.ReattemptReq{Date: p.Date, Slot: p.Slot, Note: wireNote(row.NoteTag, row.CourierNote)}, key)
 	case AddressPayload:
 		req := tms.AddressReq{Line1: p.Line1, City: p.City, Pincode: p.Pincode}
 		if p.Landmark != "" {
@@ -488,7 +491,7 @@ func send(ctx context.Context, c TMSClient, lane tms.Lane, in Intent, tag, key s
 	case PrepaidPayload:
 		return c.SwitchPrepaid(ctx, lane, in.AWB, key)
 	case RTOPayload:
-		return c.ConfirmRTO(ctx, lane, in.AWB, tms.RTOReq{Reason: rtoReason(tag, p)}, key)
+		return c.ConfirmRTO(ctx, lane, in.AWB, tms.RTOReq{Reason: wireReason(row.NoteTag, row.CourierNote, p)}, key)
 	case OptOutPayload:
 		return c.OptOut(ctx, lane, in.AWB, key)
 	}
@@ -634,7 +637,7 @@ func newToken() string {
 
 func resultFromRow(w store.TMSWrite, replayed bool) Result {
 	r := Result{
-		WriteID: w.ID, IdempotencyKey: w.IdempotencyKey, NoteTag: w.NoteTag, ConversationID: w.ConversationID,
+		WriteID: w.ID, IdempotencyKey: w.IdempotencyKey, NoteTag: w.NoteTag, CourierNote: w.CourierNote, ConversationID: w.ConversationID,
 		AWB: w.AWB, Action: Action(w.Action), Replayed: replayed, Attempts: w.Attempts, LastError: w.LastError,
 	}
 	switch w.Status {

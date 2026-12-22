@@ -60,6 +60,7 @@ type TMSWrite struct {
 	ClaimedUntil   *time.Time
 	BaselineJSON   json.RawMessage // nil when absent
 	AmbiguousSeen  bool
+	CourierNote    string // instruction sent after the note tag; "" = tag only
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -78,13 +79,14 @@ type NewTMSWrite struct {
 	Revision       int
 	CreatedBy      string // "" → agent
 	BaselineJSON   json.RawMessage
+	CourierNote    string // PII-free (internal/ridernote); fixed for the life of the row
 	Now            time.Time
 }
 
 const writeCols = `id, conversation_id, tenant_id, tenant_fp, awb, ndr_id, idempotency_key, action,
 	payload_json, coalesce(note_tag, ''), revision, status, attempts, coalesce(last_error, ''),
 	response_json, created_by, key_generation, coalesce(claim_token, ''), claimed_until,
-	baseline_json, ambiguous_seen, created_at, updated_at`
+	baseline_json, ambiguous_seen, courier_note, created_at, updated_at`
 
 func scanWrite(row pgx.Row) (TMSWrite, error) {
 	var w TMSWrite
@@ -92,7 +94,7 @@ func scanWrite(row pgx.Row) (TMSWrite, error) {
 	err := row.Scan(&w.ID, &w.ConversationID, &w.TenantID, &w.TenantFP, &w.AWB, &w.NDRID, &w.IdempotencyKey,
 		&w.Action, &w.PayloadJSON, &w.NoteTag, &w.Revision, &w.Status, &w.Attempts, &w.LastError,
 		&resp, &w.CreatedBy, &w.KeyGeneration, &w.ClaimToken, &w.ClaimedUntil, &base,
-		&w.AmbiguousSeen, &w.CreatedAt, &w.UpdatedAt)
+		&w.AmbiguousSeen, &w.CourierNote, &w.CreatedAt, &w.UpdatedAt)
 	if err != nil {
 		return TMSWrite{}, NotFound(err)
 	}
@@ -141,12 +143,12 @@ func InsertWriteIfAbsent(ctx context.Context, q DBTX, nw NewTMSWrite) (w TMSWrit
 	w, err = scanWrite(q.QueryRow(ctx, `
 		INSERT INTO tms_writes (conversation_id, tenant_id, tenant_fp, awb, ndr_id, idempotency_key, action,
 		                        payload_json, note_tag, revision, status, created_by, baseline_json,
-		                        created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', $11, $12, $13, $13)
+		                        courier_note, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', $11, $12, $13, $14, $14)
 		ON CONFLICT (idempotency_key) DO NOTHING
 		RETURNING `+writeCols,
 		nw.ConversationID, nw.TenantID, nw.TenantFP, nw.AWB, nw.NDRID, nw.IdempotencyKey, nw.Action,
-		[]byte(nw.PayloadJSON), nw.NoteTag, nw.Revision, nw.CreatedBy, nullJSON(nw.BaselineJSON), nw.Now))
+		[]byte(nw.PayloadJSON), nw.NoteTag, nw.Revision, nw.CreatedBy, nullJSON(nw.BaselineJSON), nw.CourierNote, nw.Now))
 	if err == nil {
 		return w, true, nil
 	}

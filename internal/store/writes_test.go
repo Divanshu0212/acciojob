@@ -38,10 +38,11 @@ func TestTMSWritesCRUD(t *testing.T) {
 
 	nw := store.NewTMSWrite{ConversationID: convID, TenantID: tenantID, TenantFP: "fp", AWB: "AWB1", NDRID: "N1",
 		IdempotencyKey: "ndr-k1", Action: "reattempt", PayloadJSON: json.RawMessage(`{"date":"2026-12-23","slot":"morning"}`),
-		NoteTag: "ndr-agent:k1", Now: now}
+		NoteTag: "ndr-agent:k1", CourierNote: "Morning slot.", Now: now}
 	w, created, err := store.InsertWriteIfAbsent(ctx, pool, nw)
 	require.NoError(t, err)
 	assert.True(t, created)
+	assert.Equal(t, "Morning slot.", w.CourierNote)
 	assert.Equal(t, store.WriteStatusPending, w.Status)
 	assert.Equal(t, "agent", w.CreatedBy)
 	assert.Equal(t, "N1", w.NDRID)

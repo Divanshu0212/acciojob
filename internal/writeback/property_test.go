@@ -41,7 +41,8 @@ func limitRapidChecks(t *testing.T, n int) {
 //   - at every point, each AWB has ≤ 1 REATTEMPT_SCHEDULED (none other than ours);
 //   - an unconfirmed intent never reaches the TMS;
 //   - after faults clear and reconciliation runs, each confirmed intent has
-//     exactly 1 tagged REATTEMPT_SCHEDULED and a SUCCEEDED* row.
+//     exactly 1 tagged REATTEMPT_SCHEDULED and a SUCCEEDED* row, and the
+//     event carries the courier note stored with the write.
 //
 // It runs twice: against a TMS that honours Idempotency-Key (the sandbox)
 // and one that ignores it (a lossy grader TMS), where only read-back-before-
@@ -86,7 +87,12 @@ func exactlyOnceUnderChaos(t *testing.T, ignoreIdempotency bool) {
 				rt.Fatalf("%s: unconfirmed AWB timeline changed (%d entries)", stage, c)
 			}
 		}
+		// Every call brings a different courier note (facts change between a
+		// send and its retry); the first one recorded must be the one sent.
+		calls := 0
 		exec := func(in writeback.Intent, d time.Duration) {
+			calls++
+			in.CourierNote = fmt.Sprintf("Instruction %d.", calls)
 			_, err := e.ledger.Execute(ctx, in, confirmed(in, d))
 			if err != nil {
 				rt.Fatalf("Execute: %v", err)
@@ -111,6 +117,8 @@ func exactlyOnceUnderChaos(t *testing.T, ignoreIdempotency bool) {
 				exec(intents[rapid.IntRange(0, n-1).Draw(rt, "which")], deadline)
 			case 2: // two callers with the same intent at once
 				in := intents[rapid.IntRange(0, n-1).Draw(rt, "which")]
+				calls++
+				in.CourierNote = fmt.Sprintf("Instruction %d.", calls)
 				var wg sync.WaitGroup
 				for range 2 {
 					wg.Go(func() { _, _ = e.ledger.Execute(ctx, in, confirmed(in, deadline)) })
@@ -154,6 +162,9 @@ func exactlyOnceUnderChaos(t *testing.T, ignoreIdempotency bool) {
 			}
 			if row.Status != store.WriteStatusSucceeded && row.Status != store.WriteStatusSucceededReconciled {
 				rt.Fatalf("AWB %s: final status %s (%s)", in.AWB, row.Status, row.LastError)
+			}
+			if c := w.taggedReattempts(in.AWB, in.NoteTag()+" | "+row.CourierNote); row.CourierNote == "" || c != 1 {
+				rt.Fatalf("AWB %s: %d events with the stored note %q, want 1", in.AWB, c, row.CourierNote)
 			}
 		}
 	})

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Divanshu0212/acciojob/internal/ridernote"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 )
 
@@ -57,7 +58,7 @@ type Payload interface {
 }
 
 // ReattemptPayload: POST …/reattempt. The note is NOT part of the payload;
-// the ledger sets it to the intent's NoteTag.
+// the ledger builds it from the NoteTag and Intent.CourierNote.
 type ReattemptPayload struct {
 	Date string `json:"date"` // YYYY-MM-DD (IST)
 	Slot string `json:"slot"` // morning | afternoon | evening
@@ -75,8 +76,8 @@ type AddressPayload struct {
 type PrepaidPayload struct{}
 
 // RTOPayload: POST …/rto. Reason is a short machine code such as
-// "CUSTOMER_REFUSED" (no customer text, no PII); the ledger prefixes the
-// NoteTag before sending.
+// "CUSTOMER_REFUSED" (no customer text, no PII). The TMS gets the NoteTag
+// followed by Intent.CourierNote, or by the code when there is no note.
 type RTOPayload struct {
 	Reason string `json:"reason,omitempty"`
 }
@@ -149,9 +150,10 @@ func (p RTOPayload) validate() error {
 
 func (OptOutPayload) validate() error { return nil }
 
-// Intent is one confirmed write. Everything except APIKey, PhoneHash and
-// CreatedBy goes into the idempotency key, so a changed payload or a new
-// revision is a new write, and a retry of the same intent is the same write.
+// Intent is one confirmed write. Everything except APIKey, PhoneHash,
+// CreatedBy and CourierNote goes into the idempotency key, so a changed
+// payload or a new revision is a new write, and a retry of the same intent is
+// the same write.
 type Intent struct {
 	TenantID       string `json:"tenant_id"` // tenants.id (uuid)
 	TenantFP       string `json:"tenant_fp"` // key fingerprint; "" → tms.KeyFingerprint(APIKey)
@@ -169,6 +171,11 @@ type Intent struct {
 	PhoneHash string `json:"-"`
 	// CreatedBy is "agent" (default) or "ops:<user>".
 	CreatedBy string `json:"-"`
+	// CourierNote is the instruction the courier reads after the note tag
+	// (reattempt and rto only; internal/ridernote, no PII). It is stored when
+	// the intent is first recorded and that text is what every send uses: a
+	// different note on a later call with the same intent is ignored.
+	CourierNote string `json:"-"`
 }
 
 // normalized returns a copy with defaults filled and the payload normalized.
@@ -184,6 +191,11 @@ func (in Intent) normalized() Intent {
 	}
 	if in.CreatedBy == "" {
 		in.CreatedBy = "agent"
+	}
+	if in.Action == ActionReattempt || in.Action == ActionRTO {
+		in.CourierNote = ridernote.Clamp(in.CourierNote)
+	} else {
+		in.CourierNote = "" // the other writes have no note field
 	}
 	return in
 }
@@ -282,12 +294,25 @@ func wireKey(key string, generation int) string {
 	return "ndr-" + hex.EncodeToString(sum[:])[:32]
 }
 
-// rtoReason is the reason sent to the TMS: the tag first, then the code.
-func rtoReason(tag string, p RTOPayload) string {
-	if p.Reason == "" {
+// noteSep separates the tag from the courier's instruction.
+const noteSep = " | "
+
+// wireNote is the reattempt note: the tag first (read-back looks for it, and
+// the TMS cuts long notes at the end), then the instruction.
+func wireNote(tag, courierNote string) string {
+	if courierNote == "" {
 		return tag
 	}
-	return tag + " " + p.Reason
+	return tag + noteSep + courierNote
+}
+
+// wireReason is the RTO reason: like wireNote, or the tag and the machine
+// code for a write recorded without an instruction.
+func wireReason(tag, courierNote string, p RTOPayload) string {
+	if courierNote == "" && p.Reason != "" {
+		return tag + " " + p.Reason
+	}
+	return wireNote(tag, courierNote)
 }
 
 // DecodePayload rebuilds a typed payload from its stored JSON.

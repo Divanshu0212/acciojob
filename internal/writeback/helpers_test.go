@@ -55,6 +55,7 @@ type envOpt struct {
 	maxAttempts int
 	breaker     tms.BreakerSettings
 	cfg         writeback.Config
+	wrap        func(writeback.TMSClient) writeback.TMSClient
 }
 
 func (w *world) newTenant(t testing.TB, o envOpt) *tenantEnv {
@@ -97,7 +98,11 @@ func (w *world) newTenant(t testing.TB, o envOpt) *tenantEnv {
 		}
 		return ten.APIKey, nil
 	}
-	l := writeback.New(w.st, func(string) writeback.TMSClient { return c }, cfg)
+	var lc writeback.TMSClient = c
+	if o.wrap != nil {
+		lc = o.wrap(c)
+	}
+	l := writeback.New(w.st, func(string) writeback.TMSClient { return lc }, cfg)
 	return &tenantEnv{w: w, tenant: ten, tenantID: tenantID, client: c, ledger: l}
 }
 
