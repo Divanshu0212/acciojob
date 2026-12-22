@@ -73,7 +73,8 @@ func (t *turn) llmCtx() context.Context {
 // and a confident LLM read: the turn asks (chips), never guesses (§5.3).
 type disagreement struct {
 	date, slot bool
-	agreedDay  time.Time // a day both sides named (or only one named), when only the slot conflicts
+	agreedDay  *nlu.DateExpr // a day both sides named (or only one named), when only the slot conflicts
+	agreedSlot string        // likewise the slot, when only the day conflicts
 }
 
 // maybeLLM runs the LLM extractor (masked text only) when LLM_MODE permits
@@ -197,11 +198,18 @@ func (t *turn) combine(in, res nlu.Result, tl *TraceLLM) nlu.Result {
 	if dateDis || slotDis {
 		d := &disagreement{date: dateDis, slot: slotDis}
 		if !dateDis {
-			switch {
-			case in.Date != nil:
-				d.agreedDay, _ = t.resolveDate(in.Date)
-			case res.Date != nil:
-				d.agreedDay, _ = t.resolveDate(res.Date)
+			d.agreedDay = in.Date
+			if d.agreedDay == nil {
+				d.agreedDay = res.Date
+			}
+		}
+		if !slotDis {
+			slot := in.Slot
+			if slot == nil {
+				slot = res.Slot
+			}
+			if slot != nil && *slot != nlu.SlotUnsupported {
+				d.agreedSlot = *slot
 			}
 		}
 		what := []string{}
@@ -291,18 +299,30 @@ func (t *turn) clarifyDisagreement() {
 	if t.slots.Proposal != nil && !t.slots.AwaitingApproval {
 		t.slots.clearProposal()
 	}
-	lang := t.lang()
-	t.slots.Slot = ""
-	if !d.date && !d.agreedDay.IsZero() && datewin.Validate(d.agreedDay, "", t.now, t.e.rules) == nil {
-		t.slots.Date = d.agreedDay.Format("2006-01-02")
-		t.say(reply{id: templates.AskSlot, vars: templates.Vars{Date: d.agreedDay},
-			chips: slotChips(lang, t.e.rules.SlotsAvailable(d.agreedDay, t.now))})
-	} else {
-		t.slots.Date = ""
-		days, cs := dayChips(t.e.rules, t.now, lang, "")
-		cs = append(cs, slotChips(lang, datewin.Slots)...)
-		t.say(reply{id: templates.AskDateSlot, vars: templates.Vars{Options: days}, chips: cs})
+	// Keep what both readings agree on; ask only for the rest.
+	t.takeDate(nlu.Result{Date: d.agreedDay})
+	if d.date {
+		t.slots.Date, t.slots.Shift = "", nil
 	}
+	if d.agreedSlot != "" {
+		t.takeSlot(d.agreedSlot)
+	}
+	if d.slot {
+		t.slots.Slot = ""
+	}
+	if t.conv.State != store.StateResolved && t.slots.Date != "" {
+		// the agreed day may be unbookable: the same proposal as in dateFlow
+		if p := datewinValidate(t, Proposal{Date: t.slots.Date}.DateTime(), t.slots.Slot); p != nil {
+			t.check("date_window", false, fmt.Sprintf("%s %s %s", p.Kind, t.slots.Date, t.slots.Slot))
+			t.dateProblem(p)
+			return
+		}
+	}
+	r := t.missingDateSlot()
+	if d.date && r.id == templates.AskDateSlot {
+		r.chips = append(r.chips, slotChips(t.lang(), datewin.Slots)...)
+	}
+	t.say(r)
 	if t.conv.State == store.StateResolved {
 		// An amendment: stay resolved until the customer names a clear day.
 		t.conv.Expected = string(nlu.ExpectDateSlot)

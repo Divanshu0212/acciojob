@@ -162,8 +162,8 @@ func TestLLMDisagreementAsksWithChips(t *testing.T) {
 	assert.Equal(t, "COLLECTING", st.State)
 	assert.Nil(t, st.Outcome, "no proposal on a disagreement")
 	last := st.Messages[len(st.Messages)-1]
-	assert.Equal(t, "ASK_DATE_SLOT", last.TemplateID)
-	assert.GreaterOrEqual(t, len(last.Chips), 4, "day chips + slot chips")
+	assert.Equal(t, "ASK_DATE", last.TemplateID, "both readings agree on the evening: only the day is asked")
+	assert.Len(t, last.Chips, 4, "one chip per bookable day")
 	tr := lastTrace(t, h, id)
 	assert.True(t, hasCheck(tr, "rules_vs_llm", false))
 	assert.Equal(t, "ASK", tr.Decision)

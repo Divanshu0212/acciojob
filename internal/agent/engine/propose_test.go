@@ -11,6 +11,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/agent/engine"
 	"github.com/Divanshu0212/acciojob/internal/agent/engine/enginetest"
 	"github.com/Divanshu0212/acciojob/internal/clock"
+	"github.com/Divanshu0212/acciojob/internal/llm/llmfake"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 )
 
@@ -347,4 +348,33 @@ func TestAmendmentToSundayIsProposed(t *testing.T) {
 	h.Send(id, "sorry, make it sunday morning")
 	assert.Equal(t, "AMENDMENT_LIMIT", lastTemplate(h.Get(id)))
 	assert.Equal(t, 2, h.WriteEvents(awb))
+}
+
+// A day only the LLM understood goes through the same proposal, and when the
+// two readings differ on the slot alone, the agreed Sunday does too.
+func TestLLMReadingsUseTheSameProposal(t *testing.T) {
+	f := llmfake.New()
+	onExtract(f, "same time as my gym on the last day of the weekend", ext("en", "reschedule", "sunday", "evening", 0.9))
+	onExtract(f, "sundy evng", ext("en", "reschedule", "sunday", "morning", 0.9)) // rules: evening
+	h := enginetest.New(t, enginetest.Options{Now: istAt(25, 10, 30), LLM: f, LLMMode: engine.LLMModeFallback})
+
+	awb, id := startConv(h, tms.ReasonCustomerNotReachable)
+	h.Send(id, "same time as my gym on the last day of the weekend")
+	tr := lastTrace(t, h, id)
+	require.NotNil(t, tr.LLM)
+	assert.True(t, tr.LLM.Used)
+	assert.Equal(t, "PROPOSE_SUNDAY", lastTemplate(h.Get(id)))
+	require.NotNil(t, tr.DateProposal)
+	assert.Equal(t, "2026-12-27", tr.DateProposal.RequestedDate)
+	assert.Zero(t, h.WriteEvents(awb))
+	h.Send(id, "yes")
+	assertBooked(t, h, awb, "2026-12-28", "evening")
+
+	awb, id = startConv(h, tms.ReasonCustomerNotReachable)
+	h.Send(id, "sundy evng")
+	assert.True(t, hasCheck(lastTrace(t, h, id), "rules_vs_llm", false))
+	assert.Equal(t, "ASK_SLOT_SUNDAY", lastTemplate(h.Get(id)))
+	h.Send(id, "morning")
+	h.Send(id, "yes")
+	assertBooked(t, h, awb, "2026-12-28", "morning")
 }
