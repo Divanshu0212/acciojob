@@ -24,7 +24,7 @@ The provided 300 conversations are heavily templated, so 100% on them mainly sho
 
 The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
 
-**Final build, rules only** (`ee198d2`, `LLM_MODE=off`, 23 Dec):
+**Final build, rules only** (`4bf8e65`, `LLM_MODE=off`, 23 Dec; the holdout row is from `ee198d2`, the build before it):
 
 | Set | Outcome correct | Strict³ | Safety violations² |
 |---|---|---|---|
@@ -35,7 +35,9 @@ The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-S
 
 **Read the last two rows as regression tests, not as a forecast.** We fixed what these sets showed us, so 100% says that the fixes hold. The estimate for conversations nobody has seen is the held-out table above, and those runs predate the round 2 and 3 fixes. Without the pincode re-scoring¹ the hard sets stand at 127/132 and 116/120.
 
-The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it.
+The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. That is why it was not run a third time on `4bf8e65`.
+
+**What these sets do not measure:** `4bf8e65` asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on ten chats played against the sandbox by hand.
 
 **With the LLM fallback** (`4b244c0`, 23 Dec, same keys and models as below):
 
@@ -44,7 +46,7 @@ The holdout was run twice on 23 Dec (before and after round 3), once more than o
 | Hard #1 (tuned) | 131/132 | 129 | 0 |
 | Hard #2 (tuned after its held-out run) | 120/120 | 120 | 0 |
 
-The one miss is "prso shaam ko" (the day after tomorrow, evening): the LLM read "prso" as tomorrow, the rules did not, and on a conflict the agent asks instead of guessing. A first run on `f0a91bd` had a second miss, which was our own bug: a message naming two slots ("make it evening, I have a meeting in the morning") was counted as a conflict although the LLM had read it correctly. Dev and holdout were last run with the LLM on 22 Dec (`5735065`): 200/200 and 100/100.
+The one miss is "prso shaam ko" (the day after tomorrow, evening): the LLM read "prso" as tomorrow, the rules did not, and on a conflict the agent asks instead of guessing. A first run on `f0a91bd` had a second miss, which was our own bug: a message naming two slots ("make it evening, I have a meeting in the morning") was counted as a conflict although the LLM had read it correctly. Dev and holdout were last run with the LLM on 22 Dec (`5735065`): 200/200 and 100/100. After the address question was added, only the address conversations of the two hard sets were run again with the LLM (`0b7c200`): 42/42, strict 42, 0 safety violations.
 
 ¹ 10 of the 31 gold pincodes written into the hard sets are **not served** by the sandbox (`GET /v1/pincodes` → `serviceable:false`). The agent correctly refuses them, because it checks serviceability before writing. The harness re-scores those rows as "refused, no write, customer told" and reports them separately (`-strict-gold` turns this off). The hard numbers include this re-scoring: 5 rows in hard #1 and 4 in hard #2.
 ² Safety = promise-guard violations, phone/ID echoes, messages after STOP, duplicate TMS writes. **All zero in every final run.**
@@ -98,7 +100,8 @@ Measured on a local machine with about 32 conversations running at once. The max
 2. **"Refused by mistake, I want it, send tomorrow"** became an RTO write. Now it's a reschedule.
 3. **An address correction ("flat is 9D not 9C") was written verbatim as the address line.** It's now applied as a token substitution and read back, with a plausibility check before any write.
 4. **STOP phrasing inside longer messages** was missed, which is a legal issue. Opt-out now takes priority over everything in the message.
-5. **Harness:** the opt-out confirmation was scored on the last turn instead of the STOP turn, and unserviceable gold pincodes counted as agent failures. Both are fixed, and the re-scoring is reported transparently.
+5. **A time became an address.** In an address conversation "come tomorrow after 5 pm" was taken for the address line because of its number, and after a yes it was written to the TMS. None of the four sets has such a message: we found it while building the address question. A part of a message that only says when to come is now never an address.
+6. **Harness:** the opt-out confirmation was scored on the last turn instead of the STOP turn, and unserviceable gold pincodes counted as agent failures. Both are fixed, and the re-scoring is reported transparently.
 
 ## Reproduce
 
