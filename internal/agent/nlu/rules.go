@@ -270,6 +270,13 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 
 	lx.refusalEvents(toks, neg, refuseEvents, mistakeSent, positiveWant, tm.date != nil || tm.slot != nil, ev, &res.Reasons)
 
+	// Asked "do you want it, or should we return it?", the same words are an
+	// answer: they have heard that there is no discount.
+	if _, demand := ev.score[IntentDiscountDemand]; demand && ctx.Expected != ExpectWantOrReturn && lx.onlyThreatens(toks, neg, ms) {
+		delete(ev.score, IntentRefuseDontWant)
+		res.Reasons = append(res.Reasons, "the refusal is what happens without a discount (\"... or I cancel\"): not a request to return")
+	}
+
 	// --- STOP: exact / near-exact only -----------------------------------
 	if stopHit && lx.stopNamesInsult(toks, ms) {
 		// "stop calling me idiot": the complaint is the insult, not an opt-out
@@ -626,6 +633,47 @@ func (lx *lexicon) refusalEvents(toks []Token, neg []uint8, evs []match, mistake
 			ev.add(IntentRefuseDontWant, catScore[catDontWant], fmt.Sprintf("refusal event %q (%s)", raw, m.lang))
 		}
 	}
+}
+
+// onlyThreatens: every refusal in the message is the other side of a demand:
+// "50% off or I cancel", "discount do warna wapas le jao", "100 rs kam karo
+// nahi toh mat bhejna", "cancel it if there is no discount". The customer has
+// not decided yet, so it must not be read as "return it".
+func (lx *lexicon) onlyThreatens(toks []Token, neg []uint8, ms []match) bool {
+	found := false
+	for _, m := range ms {
+		switch m.cat {
+		case catDontWant, catRefuseEvent:
+		case catWantIt:
+			if negated, _ := lx.intentNegation(toks, neg, m.start, m.end); !negated {
+				continue
+			}
+		default:
+			continue
+		}
+		if !lx.conditional(toks, m.start) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// conditional: the sentence of token i makes it depend on something: an "or"
+// or "otherwise" before it, "nahi to" before it, or an "if" anywhere.
+func (lx *lexicon) conditional(toks []Token, i int) bool {
+	for k := range toks {
+		if toks[k].Sent != toks[i].Sent {
+			continue
+		}
+		if lx.inSet(tsNegCondPre, &toks[k]) || k < i && lx.inSet(tsOrElse, &toks[k]) {
+			return true
+		}
+		if k+1 < i && lx.inSet(tsNegPost, &toks[k]) && toks[k+1].Sent == toks[i].Sent && lx.inSet(tsNegCondPost, &toks[k+1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // stopNamesInsult: a stop phrase ending in "calling me"/"call us" directly

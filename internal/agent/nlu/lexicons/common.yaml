@@ -48,6 +48,10 @@ tokens:
   # Conditional negation: "if not tomorrow ...", "kal nahi to parso".
   neg_cond_pre: [if, agar, yadi, अगर, यदि, unless]
   neg_cond_post: [to, toh, tho, then, else, otherwise, warna, varna, तो, वरना]
+  # "or", "otherwise": what follows happens only if the demand before it is not met.
+  or_else: [or, else, otherwise, warna, varna, warnaa, varnaa, वरना, अन्यथा, illana, illanaa, illena, illenna, illati, illaati,
+            illaina, illainna, இல்லனா, இல்லன்னா, இல்லைனா, இல்லைன்னா, இல்லேனா, இல்லேன்னா, இல்லாட்டி, இல்லாவிட்டால், இல்லையென்றால்,
+            இல்லையெனில், அல்லது]
   # Glue inside a negated date+slot run: "shaam ko nahi", "tomorrow in the morning not".
   neg_run_glue: [ko, ke, ki, at, in, the, mein, me, hi, को, के, की, में, ही, la]
   days_unit: [day, days, din, dino, dinon, दिन, दिनों, நாள், நாட்கள், நாட்களில், naal, naatkal, நாள்ல, நாளில்,

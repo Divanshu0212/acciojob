@@ -118,6 +118,7 @@ const (
 	tsNegStrict   = "neg_strict"   // negator only when directly after the word: "kal na"
 	tsNegCondPre  = "neg_cond_pre" // "if not tomorrow": the negation is a condition
 	tsNegCondPost = "neg_cond_post"
+	tsOrElse      = "or_else"      // "or", "warna": what follows is the threat side of a demand
 	tsNegRunGlue  = "neg_run_glue" // words that keep a negated date+slot run together ("shaam ko")
 	tsDaysUnitIn  = "days_unit_in" // "நாள்ல": a day unit that already means "in N days"
 	tsAgreeFiller = "agree_filler" // small words around an agreement ("that", "for me", "bhai")
@@ -151,7 +152,7 @@ var addressCats = setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd, catPinc
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
 	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue,
-	tsDaysUnitIn, tsLoanword, tsAgreeFiller, tsNotPlace, tsDwelling)
+	tsDaysUnitIn, tsLoanword, tsAgreeFiller, tsNotPlace, tsDwelling, tsOrElse)
 
 // intentPassCats are scanned together in one greedy pass, so the longest
 // phrase across all of them wins ("nahi chahiye" beats "chahiye", "stop
