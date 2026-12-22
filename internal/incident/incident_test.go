@@ -549,7 +549,8 @@ func TestBlastRadius(t *testing.T) {
 func TestReportHasNoPersonalData(t *testing.T) {
 	b := newBench(t, enginetest.Options{})
 	id, awb := b.start(tms.ReasonAddressIssue)
-	b.say(id, "Flat 7C, Palm Grove Residency, Lake View Road, near Durga Mandir, 600017", "yes",
+	// 7Q: the report also holds random hex ids, in which "7c" turns up by chance.
+	b.say(id, "Flat 7Q, Palm Grove Residency, Lake View Road, near Durga Mandir, 600017", "yes",
 		"Zorawar here, call 9876543210. Leave it at Durga Mandir tomorrow evening", "yes",
 		"Zorawar Testwala again: wrong day, my pincode is 600017")
 	r := b.reportWith(id, incident.Options{TMS: b.shown(awb)})
@@ -562,13 +563,13 @@ func TestReportHasNoPersonalData(t *testing.T) {
 	var phone string
 	require.NoError(t, b.Pool.QueryRow(t.Context(), `SELECT phone FROM ndr_events WHERE id = $1`, ndr.NDREventID).Scan(&phone))
 	for _, secret := range []string{"Zorawar", "Testwala", "9876543210", phone[len(phone)-10:], sh.Address.Line1, "Palm Grove", "Lake View", "Durga",
-		"600017", "7C", "<NAME", "<PHONE"} {
+		"600017", "7Q", "<NAME", "<PHONE"} {
 		assert.NotContains(t, strings.ToLower(string(raw)), strings.ToLower(secret))
 	}
 
 	t.Run("a new address is only mentioned", func(t *testing.T) {
 		id, _ := b.start(tms.ReasonAddressIssue)
-		b.say(id, "Flat 7C, Palm Grove Residency, Lake View Road, near Durga Mandir, 600017", "yes")
+		b.say(id, "Flat 7Q, Palm Grove Residency, Lake View Road, near Durga Mandir, 600017", "yes")
 		r := b.report(id)
 		assertCause(t, r, incident.CauseNone, "", incident.VerdictOK)
 		assert.Nil(t, r.Mismatch)
