@@ -94,6 +94,7 @@ func NewRouter(deps Deps) http.Handler {
 	// cannot spoof it. Read with middleware.GetClientIP(ctx).
 	r.Use(middleware.ClientIPFromXFF(trustedProxyPrefixes...))
 	r.Use(requestLogger(log))
+	r.Use(securityHeaders)
 	r.Use(recoverer(log))
 
 	// Set before modules mount so sub-routers inherit them.

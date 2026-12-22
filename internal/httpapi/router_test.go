@@ -150,3 +150,22 @@ func TestDecodeJSON(t *testing.T) {
 		assert.Equal(t, want, rec.Code, body)
 	}
 }
+
+// Every kind of answer carries the headers: the app, the API, an error.
+func TestSecurityHeaders(t *testing.T) {
+	h := NewRouter(Deps{Static: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}})
+	for _, p := range []string{"/", "/c/some-chat", "/healthz", "/api/nope"} {
+		hd := do(t, h, "GET", p).Header()
+		assert.Contains(t, hd.Get("Content-Security-Policy"), "script-src 'self';", p)
+		assert.Contains(t, hd.Get("Content-Security-Policy"), "frame-ancestors 'none'", p)
+		assert.Equal(t, "DENY", hd.Get("X-Frame-Options"), p)
+		assert.Equal(t, "nosniff", hd.Get("X-Content-Type-Options"), p)
+		assert.Equal(t, "same-origin", hd.Get("Referrer-Policy"), p)
+		assert.Empty(t, hd.Get("Strict-Transport-Security"), "plain http: %s", p)
+	}
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.NotEmpty(t, rec.Header().Get("Strict-Transport-Security"))
+}
