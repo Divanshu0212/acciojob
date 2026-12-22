@@ -37,7 +37,7 @@ The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-S
 
 The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. That is why it was not run a third time on `4bf8e65`.
 
-**What these sets do not measure:** `4bf8e65` asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on ten chats played against the sandbox by hand.
+**What these sets do not measure:** `4bf8e65` asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on nine address chats played against the sandbox by hand. Two of those showed gaps ("post 6ish" read as an address, a "yes" met with silence), fixed in `4bf8e65` with a test each.
 
 **With the LLM fallback** (`4b244c0`, 23 Dec, same keys and models as below):
 
