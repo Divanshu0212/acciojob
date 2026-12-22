@@ -34,7 +34,8 @@ slots:
   unsupported: [iravu, raathiri, rathiri, "night la"]
 
 phrases:
-  yes: [aama, aamam, aamaa, seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
+  yes: [aama, aamam, aamaa, seringa, aamanga, aamaanga, "ippo seri", "ippo sari", "correct ah irukku",
+        "sari dhaan", "seri dhaan", seri, sari, "seri thaan", "correct dhaan", "correct thaan", "ok seri",
         "aamam seri", "sari thaan"]
   "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
   stop: ["message anuppa vendam", "message anuppadheenga", "msg anuppa vendam", "anuppa vendam",
@@ -42,10 +43,14 @@ phrases:
          "inime message anuppa vendam"]
   abuse: [loosu, muttal, muttaal, "poda", "podi", "waste fellow", "thollai pannadheenga", thollai,
           "naasama po", madaiyan, kevalam, "arivu illaya", "porambokku"]
-  discount: [thallupadi, "discount kudunga", "free ah", "kaasu thirumba", "panam thirumba", ilavasam,
+  discount: ["free pannunga", "free ah kudunga", "charge vendam", thallupadi, "discount kudunga", "free ah", "kaasu thirumba", "panam thirumba", ilavasam,
              "offer kudunga", "vilai korainga"]
   not_ordered: ["order pannala", "order panna illa", "naan order pannala", "order pannalai",
                 "order podala", "naan order podala"]
+  refuse_event: ["refuse pannitaanga", "refuse panniten", "refuse pannitom", "vendamnu sonnaanga",
+                 "vendamnu sonnen", maruthutaanga, maruthuten, "return pannitaanga"]
+  change_mind: ["manasu maaridichu", "manasu maariduchu", "manasu maaritu", "yosichu paatha"]
+  mistake: [thappa, thappaa, theriyama, theriyaama, theriyamal, kekkama, ketkama]
   dont_want: [vendam, venda, "enakku vendam", "thiruppi anuppunga", "thirupi anupunga",
               "return pannunga", "cancel pannunga", "ini vendam", "thevai illa"]
   want_it: [venum, vendum, "enakku venum", "aama venum", "vaangikiren", "vaanga", "kondu vaanga",
@@ -56,13 +61,17 @@ phrases:
   human: ["aal kitta pesanum", "yaaravadhu kitta pesanum", "manushan kitta pesanum", "customer care kitta"]
   ghost: ["yaarum varala", "yaarum varalai", "yaarum call pannala", "yaarum varavillai",
           "naan veetla dhaan irundhen", "veetla dhaan irundhen", "veetla irunthen"]
-  off_topic: ["yaar jeyichaa", "yaar jeichaanga", "match score", "nalla phone", "endha phone",
+  off_topic: [mazhai, "mazhai varuma", veyil, "yaar jeyichaa", "yaar jeichaanga", "match score", "nalla phone", "endha phone",
               "padam", "cinema"]
   neutral: ["kaasu illa", "panam illa", "cash illa", "veetla illa", "veetla illai", "phone edukkala",
             "oorla illa", "paravaillai", "paravaala", "prachanai illa"]
+  optout_stop: [niruth*, nirutth*, "stop pannunga", podhum, pothum]
+  optout_neg: [anuppatheenga, anupatheenga, anuppadheenga, anupadheenga, anuppaatheenga, anuppaadheenga,
+               podatheenga, podadheenga, podaatheenga, pannatheenga, pannadheenga, pannaatheenga,
+               "anuppa vendam", "anupa vendam", "panna vendam", "poda vendam", kupdatheenga, koopidatheenga]
   apology: [mannikkavum, "mannichidunga", "sorry pa", "sorry ma"]
 
 address:
-  landmark_post: [pakkathula, pakkathil, "pakkam", arugil, arugila, kitta, ethirla, "ethire", pinnadi]
+  landmark_post: [munnadi, "opposite la", pakkathula, pakkathil, "pakkam", arugil, arugila, kitta, ethirla, "ethire", pinnadi]
   pincode_cue: ["pin code", pincode]
   address_filler: ["address thappu", "address thappa irukku", "thappana address", "correct address"]

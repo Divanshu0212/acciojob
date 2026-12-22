@@ -161,11 +161,16 @@ type Flags struct {
 
 // Result is everything the rules layer extracted from one message.
 type Result struct {
-	Text              string       `json:"text"` // normalized input
-	Language          Language     `json:"language"`
-	Intents           []Intent     `json:"intents"` // Intents[0] is dominant; never empty
-	Date              *DateExpr    `json:"date,omitempty"`
-	Slot              *string      `json:"slot,omitempty"`
+	Text     string    `json:"text"` // normalized input
+	Language Language  `json:"language"`
+	Intents  []Intent  `json:"intents"` // Intents[0] is dominant; never empty
+	Date     *DateExpr `json:"date,omitempty"`
+	Slot     *string   `json:"slot,omitempty"`
+	// SlotMentions lists every distinct non-negated slot the message names,
+	// in order (Slot is the last one). Two entries make the parse
+	// non-confident; the engine uses them to read a change of mind against
+	// a pending confirm-back ("no, evening, I have a meeting in the morning").
+	SlotMentions      []string     `json:"slot_mentions,omitempty"`
 	YesNo             YesNo        `json:"yes_no"`
 	Address           *AddressExpr `json:"address,omitempty"`
 	PincodeCandidates []string     `json:"pincode_candidates,omitempty"`

@@ -8,7 +8,10 @@ tokens:
                 me, my, to, all, messages, message, msg, msgs, sms, texts, text, sending, send, here,
                 more, any, karo, kar, do, dijiye, ab, these, this, just, "the", immediately, right,
                 anymore, again, ok, okay, i, said, want, yaar, अब, कृपया, प्लीज, मुझे, जी, भाई, इनि, இனி,
-                தயவுசெய்து, ப்ளீஸ், எனக்கு, sorry, thanks, thank, you, it]
+                தயவுசெய்து, ப்ளீஸ், எனக்கு, sorry, thanks, thank, you, it, us, them, your, these, those,
+                every, everything, msging, messaging, texting, sms, calls, calling, spam, spamming,
+                பண்ணுங்க, பண்ணுங்கள், பண்ணு, செய்யுங்கள், செய்யுங்க, இனிமே, இனிமேல், pannunga, pannu,
+                pannidunga, inime, inimel, करो, करें, कीजिए, कर, दो, दें, दीजिए, करिए, kardo, kro, krdo]
   # Question words (off-topic heuristic)
   question: [what, who, when, why, how, which, whats, whos, kya, kaun, kab, kyun, kaise, kaunsa, kitna,
              kahan, क्या, कौन, कब, क्यों, कैसे, कितना, कहाँ, कहां, என்ன, யார், எப்போது, ஏன், எப்படி, எந்த,
@@ -37,11 +40,16 @@ tokens:
   neg_cond_post: [to, toh, tho, then, else, otherwise, warna, varna, तो, वरना]
   # Glue inside a negated date+slot run: "shaam ko nahi", "tomorrow in the morning not".
   neg_run_glue: [ko, ke, ki, at, in, the, mein, me, hi, को, के, की, में, ही, la]
-  days_unit: [day, days, din, dino, दिन, दिनों, நாள், நாட்கள், நாட்களில், naal, naatkal]
+  days_unit: [day, days, din, dino, dinon, दिन, दिनों, நாள், நாட்கள், நாட்களில், naal, naatkal, நாள்ல, நாளில்,
+              நாள்லே, naalla, naalula, naalil]
   days_pre: [after, in, within]
-  days_post: [baad, later, mein, me, बाद, में, கழித்து, பிறகு, kazhithu, kalichu, apram]
+  days_post: [baad, later, mein, me, बाद, में, கழித்து, கழிச்சு, கழிச்சி, பிறகு, அப்புறம், அப்றம், kazhithu,
+              kalichu, kazhichu, kazhichi, apram, appuram, hence, after, bad]
+  # A day unit that already says "in N days" (Tamil locative: "மூணு நாள்ல").
+  days_unit_in: [நாள்ல, நாளில், நாள்லே, naalla, naalula, naalil]
   # Words that mark a fragment as part of an address (line1 content).
-  address_word: [flat, flats, house, h, plot, sector, sec, lane, ln, cross, nagar, colony, apartment,
+  address_word: [flat, flats, house, hno, plot, door, doorno, qtr, quarter, room, shop, tenement, bungalow,
+                 bunglow, survey, ward, kothi, makaan, makan, மனை, டோர், வீட்டு, ரூம், எண், sector, sec, lane, ln, cross, nagar, colony, apartment,
                  apartments, apts, apt, society, soc, block, blk, tower, floor, flr, road, rd, street, st,
                  layout, extension, extn, enclave, vihar, park, residency, residence, phase, stage, gali,
                  marg, chowk, mohalla, wing, building, bldg, villa, villas, door, complex, chs, heights,
@@ -58,6 +66,14 @@ tokens:
   # Pincode cue words (also skipped when cutting the pincode out of a segment).
   pin_word: [pincode, pin, code, zip, postal, pinno, पिनकोड, पिन, कोड, பின்கோடு, பின், கோடு, அஞ்சல்,
              குறியீடு]
+
+# Number words for "in N days" / "N din baad" / "N நாள் கழித்து" (dates.go).
+numbers:
+  "1": [one, ek, एक, ஒன்று, ஒரு, ஒன்னு, onnu, oru, ondru]
+  "2": [two, do, दो, இரண்டு, ரெண்டு, இரெண்டு, rendu, irandu, randu]
+  "3": [three, teen, tin, तीन, மூன்று, மூணு, moonu, munu, moondru]
+  "4": [four, char, chaar, चार, நான்கு, நாலு, naalu, naangu]
+  "5": [five, paanch, panch, पांच, पाँच, ஐந்து, அஞ்சு, anju, ainthu]
 
 cities:
   Hyderabad: [hyderabad, hyd, secunderabad, हैदराबाद, ஹைதராபாத், hydrabad]

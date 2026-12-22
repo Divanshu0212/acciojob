@@ -39,6 +39,8 @@ type temporal struct {
 	dateCat       string
 	dateValue     string
 	slotSpan      *tspan
+	// slotValues: every distinct non-negated slot mentioned, in order.
+	slotValues []string
 }
 
 func (lx *lexicon) clauseHasPast(toks []Token, clause int) bool {
@@ -82,15 +84,22 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		wd := time.Weekday(weekdayNames[m.value])
 		addDate(temporalMention{pos: m.start, wd: &wd, raw: joinTokens(toks, m.start, m.end), cat: catWeekday, value: m.value}, m.start, m.end)
 	}
-	// "2 din baad", "after 2 days", "in 3 days", "2 दिन बाद", "2 நாள் கழித்து"
+	// "2 din baad", "after 2 days", "in 3 days", "2 दिन बाद", "2 நாள் கழித்து",
+	// with the count as digits or a number word ("three days later", "teen
+	// din baad", "तीन दिन बाद", "மூணு நாள் கழிச்சு", "ரெண்டு நாள்ல").
 	for i := 0; i+1 < len(toks); i++ {
-		if !toks[i].Number || len(toks[i].Text) > 2 || !lx.inSet(tsDaysUnit, &toks[i+1]) {
+		n, ok := lx.smallNumber(&toks[i])
+		if !ok || !lx.inSet(tsDaysUnit, &toks[i+1]) || toks[i+1].Clause != toks[i].Clause || out.dateTokens[i] {
 			continue
 		}
-		n, _ := strconv.Atoi(toks[i].Text)
-		pre := i > 0 && lx.inSet(tsDaysPre, &toks[i-1])
-		post := i+2 < len(toks) && lx.inSet(tsDaysPost, &toks[i+2])
-		if n < 1 || n > 30 || !(pre || post) {
+		pre := i > 0 && toks[i-1].Clause == toks[i].Clause && lx.inSet(tsDaysPre, &toks[i-1])
+		postAt := i + 2
+		if postAt+1 < len(toks) && (toks[postAt].Norm == "ke" || toks[postAt].Norm == "के") {
+			postAt++ // "3 din ke baad"
+		}
+		post := postAt < len(toks) && toks[postAt].Clause == toks[i].Clause && lx.inSet(tsDaysPost, &toks[postAt])
+		in := lx.inSet(tsDaysUnitIn, &toks[i+1])
+		if n < 1 || n > 30 || !(pre || post || in) {
 			continue
 		}
 		start, end := i, i+2
@@ -98,7 +107,7 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 			start = i - 1
 		}
 		if post {
-			end = i + 3
+			end = postAt + 1
 		}
 		addDate(temporalMention{pos: i, offset: &n, raw: joinTokens(toks, start, end)}, start, end)
 	}
@@ -189,6 +198,9 @@ func (lx *lexicon) extractTemporal(toks []Token, neg []uint8, reasons *[]string)
 		last := slots[0]
 		seen := map[string]bool{}
 		for _, s := range slots {
+			if !seen[s.slot] {
+				out.slotValues = append(out.slotValues, s.slot)
+			}
 			seen[s.slot] = true
 			if s.pos >= last.pos {
 				last = s
@@ -240,6 +252,20 @@ func (lx *lexicon) temporalNeedsSpellingFix(tm temporal, raw []Token, origin []i
 		return true
 	}
 	return false
+}
+
+// smallNumber reads a day count: one or two ASCII digits, or a number word
+// (lexicons/common.yaml numbers).
+func (lx *lexicon) smallNumber(t *Token) (int, bool) {
+	if t.Number {
+		if len(t.Text) > 2 {
+			return 0, false
+		}
+		n, err := strconv.Atoi(t.Text)
+		return n, err == nil
+	}
+	n, ok := lx.numberWords[t.Norm]
+	return n, ok
 }
 
 func clauseHasDate(toks []Token, dateTokens map[int]bool, clause int) bool {

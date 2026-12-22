@@ -38,9 +38,10 @@ slots:
   unsupported: [raat, raath, "der raat", "aadhi raat"]
 
 phrases:
-  yes: [haan, han, haa, haanji, "haan ji", "ji haan", ji, "sahi hai", sahi, theek, "theek hai",
+  yes: [haan, han, haa, ha, "ha ji", "ji ha", "haa ji", "ji haa", "haan haan", haanji, "haan ji", "ji haan", ji, "sahi hai", sahi, theek, "theek hai",
         thik, "thik hai", "thick hai", "bilkul", "haan sahi hai", "haan bhai", "kar do", "chalega",
-        "ho jayega", "done hai", "pakka", "sahi h", "thik h", "theek h", "hanji", "haan bilkul"]
+        "ho jayega", "done hai", "pakka", "sahi h", "thik h", "theek h", "hanji", "haan bilkul", "sahi hai ab", "ab sahi hai",
+        "ekdum sahi", "bilkul sahi", "haan yahi", "yahi hai", "correct hai", "thik hai ji"]
   "no": [nahi, nahin, nhi, nai, "nahi ji", galat, "galat hai", "sahi nahi", "sahi nahi hai", "mat karo",
          "bilkul nahi", "galat h", "nahi hai"]
   stop: ["band karo", "bhejna band karo", "message band karo", "messages band karo", "msg band karo",
@@ -53,7 +54,8 @@ phrases:
           "bhad mein jao", "bhaad me jao", harami, saala, saale, chutiya, chutiye, bewakoof, bevakoof,
           "pareshan mat karo", "pareshan kar rahe ho", "tang mat karo", nalayak, "dhokebaaz",
           "chor", "chor ho", "fraud ho", "tum log bekaar", "faltu", "faltu ho", "faltu company"]
-  discount: [discount, chhoot, chhut, "chhoot do", "discount do", "kam karo", "price kam",
+  discount: ["free karo", "free kar do", "free kardo", "charge mat lo", "delivery charge hatao",
+             "charge hata do", discount, chhoot, chhut, "chhoot do", "discount do", "kam karo", "price kam",
              "paisa kam", "paise kam", "kam paise", sasta, "saste mein", "free mein", "free me",
              "free do", "free de do", "muft", "muft mein", "refund do", "pehle refund", "paise wapas",
              "paisa wapas", "paise vapas", "cashback do", "offer do", "kuch kam", "thoda kam"]
@@ -61,12 +63,19 @@ phrases:
                 "nahi mangaya", "nahi mangwaya", "maine nahi mangaya", "maine nahi mangwaya",
                 "mera order nahi", "mera order nahi hai", "maine kuch order nahi kiya",
                 "order nahi kiya tha", "kisi ne galat order", "order nhi kiya"]
+  refuse_event: ["mana kar diya", "mana kar di", "mana kiya", "mana kiya tha", "lene se mana",
+                 "refuse kar diya", "refuse kiya", "refuse ho gaya", "reject kar diya", "reject ho gaya",
+                 "cancel kar diya", "cancel ho gaya", "wapas bhej diya", "lauta diya"]
+  change_mind: ["mann badal gaya", "man badal gaya", "mood badal gaya", "irada badal gaya", "soch ke dekha",
+                "socha toh", "ruko ruko"]
+  mistake: ["galti se", galti, "galati se", galati, "bhool se", "bhul se", "bina puche", "bina pooche",
+            "anjaane mein", "anjane me", "galti ho gayi", "galti hui"]
   dont_want: ["nahi chahiye", "nhi chahiye", "nahin chahiye", "nai chahiye", "nahi chaiye",
               "ab nahi chahiye", "wapas le jao", "wapas le jaiye", "wapas bhej do", "wapas kar do",
               "vapas le jao", "vapas bhej do", "return karo", "return kar do", "cancel karo",
               "cancel kar do", "rehne do", "nahi lena", "nahi lunga", "nahi lungi", "mat bhejo order",
               "zaroorat nahi", "zarurat nahi", "wapas karo", "wapas * le jao", "wapas * le jaiye",
-              "wapas * bhej do"]
+              "wapas * bhej do", "aap hi rakh lo", "tum hi rakh lo", "aap rakh lo", "tum rakh lo"]
   want_it: [chahiye, chaiye, "haan chahiye", "chahiye mujhe", "mujhe chahiye", "le lunga", "le lungi",
             lunga, lungi, "le lenge", "bhej do", "bhej dijiye", "de do", "de jao", "le jaunga",
             "lena hai", "rakh lunga", "aa jao", "aa jaiye", "aa jana", "deliver karo", "deliver kar do"]
@@ -84,7 +93,7 @@ phrases:
           "kisi ne call nahi kiya", "call nahi aaya", "koi nahi aya", "main ghar pe tha", "main ghar par tha",
           "ghar pe hi tha", "ghar par hi tha", "ghar pe hi thi", "delivery boy aaya hi nahi",
           "aaya hi nahi", "koi phone nahi aaya", "koi nahi aayi", "fake attempt"]
-  off_topic: ["match kaun jeeta", "kaun jeeta", "kon jeeta", "score kya hai", "kitna score",
+  off_topic: [baarish, barish, "baarish hogi", mausam, "match kaun jeeta", "kaun jeeta", "kon jeeta", "score kya hai", "kitna score",
               "accha phone", "acha phone", "achha phone", "phone batao", "phone suggest", "mobile batao",
               "kaunsa phone", "konsa phone", "movie", "picture dekhi", "gaana", "mausam", "joke sunao",
               "kahani sunao", "tum kaun ho", "aap kaun ho", "kya naam hai", "cricket", "aaj match",
@@ -96,12 +105,20 @@ phrases:
             "ghar par nahi thi", "main ghar pe nahi tha", "ghar pe nahi", "phone band tha",
             "phone band hai", "phone switch off tha", "phone nahi utha", "call nahi utha paya",
             "bahar tha", "bahar gaya tha", "shehar se bahar", "koi baat nahi", "dikkat nahi",
+            "call ki zarurat nahi", "call karne ki zarurat nahi", "phone karne ki zarurat nahi",
             "problem nahi", "ghar ka number missing tha", "ghar ka number missing hai", "number missing tha"]
+  optout_stop: ["band karo", "band kar do", "band kardo", "band kijiye", "band kar dijiye", "band karein",
+                "band kare", "band karna", "bnd karo", "bnd kro", "band kro", "rok do", "roko", "rokiye", "rok dijiye",
+                "bas karo", "bas kijiye", "bhejna band", "bhejna bnd"]
+  optout_neg: ["mat bhejo", "mat bhejna", "mat bhejiye", "mat bhejen", "mat karo", "mat kijiye", "mat kro",
+               "na bheje", "na bhejo", "nahi bhejna", "mat karna"]
+  optout_noun: [message*, msg*, mesage*, mssg*, sms*, call, calls, whatsapp*]
   apology: [maaf, "maaf kijiye", "maaf karna", "maaf karo", "sorry ji", maafi]
 
 address:
-  landmark_pre: ["landmark hai"]
-  landmark_post: ["ke paas", "ke pass", "ke paas mein", "ke paas me", "ke saamne", "ke samne",
+  landmark_pre: ["landmark hai", "bilkul saamne"]
+  landmark_post: ["ke peechhe", "ke pichhe", "ke pichhe wala", "ke saamne wala", "ke samne wala",
+                  "ke upar", "ke neeche", "ke bagal wala", "ke paas wala", "ke paas wali", "ke paas", "ke pass", "ke paas mein", "ke paas me", "ke saamne", "ke samne",
                   "ke peeche", "ke piche", "ke bagal", "ke bagal mein", "ke najdeek", "ke nazdeek",
                   "ke bilkul paas", "ke aage", "ke opposite", "ke near"]
   address_filler: ["address galat hai", "address galat", "galat address", "pata galat hai",

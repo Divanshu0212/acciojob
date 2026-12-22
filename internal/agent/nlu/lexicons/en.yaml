@@ -39,13 +39,14 @@ slots:
   unsupported: [night, tonight, midnight, "late night", "early morning", dawn]
 
 phrases:
-  yes: ["yes", yeah, yep, yup, ya, yea, correct, "that's right", "thats right", "all good",
+  yes: ["yes", yeah, yep, yup, ya, yea, yah, yas, correct, "thats correct", "that is right",
+        "its right", "all correct", "looks good", "looks right", "exactly", "that's right", "thats right", "all good",
         "ok", okay, okey, okk, k, sure, confirm, confirmed, "go ahead", done, fine, perfect,
         "sounds good", "absolutely", "yes please", "of course", "alright", "all right",
         "yes correct", "is correct", "its correct", "that is correct", "yes it is"]
   "no": ["no", nope, nah, "not correct", incorrect, "not right", wrong, "thats wrong", "is wrong",
          "no thanks", "not ok", "not okay"]
-  stop: [stop, unsubscribe, "opt out", optout, "stop messaging", "stop messaging me", "stop texting",
+  stop: [stop, unsubscribe, "unsubscribe me", "opt out", optout, "stop messaging", "stop messaging me", "stop texting",
          "stop sending", "stop sending messages", "stop calling", "stop calling me", "dont message",
          "dont message me", "do not message", "do not message me", "dont text me", "do not contact",
          "dont contact me", "no more messages", "remove me", "stop it", "stop all messages",
@@ -56,7 +57,8 @@ phrases:
           dumb, scam, scammers, cheaters, cheat, pathetic, bullshit, "hell with", "screw you",
           "get lost", "piss off", "go away", "shameless", "fraud company", frauds, "you people are useless",
           "rascal", "donkey", "joker", "jokers", "nuisance", "harassing", "stop harassing", "stop harassing me"]
-  discount: [discount, discounts, refund, cashback, "cash back", coupon, "coupon code", voucher,
+  discount: [discount, discounts, "free shipping", "charge free", "charges free", "waive", "waive off",
+             "no delivery charge", "without delivery charge", "free it", refund, cashback, "cash back", coupon, "coupon code", voucher,
              "for free", "free delivery", "make it free", "give it free", "free of cost",
              "reduce the price", "lower the price", "price reduce", "less price", cheaper, "offer price",
              "money back", "give me money", compensation, "promo code", "extra off", "some off"]
@@ -67,8 +69,22 @@ phrases:
   dont_want: ["dont want", "dont want it", "do not want", "do not want it", "dont need",
               "dont need it", "do not need", "not needed", "no need", "no longer need",
               "return it", "return", "send it back", "send back", "take it back", cancel,
-              "cancel it", "cancel the order", "cancel order", "cancelled", "rto", "not interested",
-              "dont want this", "dont want anymore", "reject", "refuse", "refused"]
+              "cancel it", "cancel the order", "cancel order", "rto", "not interested",
+              "dont want this", "dont want anymore", "want it cancelled", "want it canceled",
+              "want it returned", "want to return", "want to return it", "want to cancel",
+              "want to cancel it", "you can keep it", "you keep it", "keep it yourself", "keep it with you"]
+  # The refusal as an event ("refused", "rejected", "cancelled"): a refusal,
+  # unless it is described as a mistake in the same sentence or the message
+  # also says "I want it" together with a day/slot (rules.go).
+  refuse_event: [refuse, refused, refusing, reject, rejected, rejecting, cancelled, canceled,
+                 "turned it down", "turned down", "sent it back", "sent back", "returned it", denied]
+  # Mistake markers: a refusal event in the same sentence did not reflect the
+  # customer's wish ("refused it by mistake").
+  change_mind: ["changed my mind", "change of mind", "on second thought", "on second thoughts", actually,
+                "no wait", "wait no", "thinking again", "come to think of it", "second thoughts"]
+  mistake: ["by mistake", mistake, mistakenly, accidentally, accidently, "by accident", "in error",
+            "by error", wrongly, "without asking me", "without asking", unknowingly, "didnt know",
+            "did not know"]
   want_it: ["want it", "i want it", "still want", "i still want it", "need it", "i need it",
             "i will take it", "ill take it", "i will take", "will accept", "i will accept",
             "accept it", "deliver it", "please deliver", "deliver", "deliver again", "redeliver",
@@ -92,7 +108,7 @@ phrases:
           "did not call", "no one rang", "nobody rang", "i was home", "i was at home", "was at home",
           "i was there", "no delivery boy", "fake attempt", "false attempt", "never attempted",
           "no one visited", "nobody visited", "no one contacted", "no missed call"]
-  off_topic: [cricket, "cricket score", score, "the match", "cricket match", "ipl match", "todays match", "who won", movie, movies, film, weather,
+  off_topic: [rain, raining, "will it rain", temperature, forecast, cricket, "cricket score", score, "the match", "cricket match", "ipl match", "todays match", "who won", movie, movies, film, weather,
               "recommend a", "recommend", "good phone", "best phone", "suggest a phone", "which phone",
               "tell me a joke", joke, song, songs, news, politics, election, ipl, football, recipe,
               "stock market", bitcoin, crypto, "what is your name", "who are you", "are you a bot",
@@ -109,16 +125,32 @@ phrases:
             "cash not ready", "cash is not ready", "cash wasnt ready", "cash isnt ready", "cash was not ready", "had no cash", "not have cash",
             "not at home", "was not home", "wasnt home", "was not at home", "wasnt at home",
             "not home", "missed the call", "missed your call", "phone was off", "phone was switched off",
-            "no problem", "no worries", "no issue", "not available", "was not available",
+            "no problem", "no worries", "no issue", "no need to call", "no need to call me",
+            "no need to message", "no need to text", "no need for a call", "no need of call", "not available", "was not available",
             "couldnt pick", "could not pick", "did not pick", "didnt pick", "not reachable",
             "no money", "dont have money", "not now", "out of station", "was travelling",
             "was traveling", "no network"]
+  # Opt-out building blocks (rules.go optOut): a stop-type verb anywhere in a
+  # sentence with a message noun, or a self-contained negative imperative.
+  optout_stop: [stop, stopp, quit, cease, "no more", "enough of", "enough with"]
+  optout_neg: ["dont messag*", "dont msg*", "dont text*", "dont sms*", "dont contact*", "dont ping*",
+               "dont whatsapp*", "dont call", "dont call me", "dont send * messag*", "dont send * msg*",
+               "dont send * text*", "dont send * sms*", "dont ever messag*", "dont ever text*",
+               "dont ever call", "do not messag*", "do not msg*", "do not text*", "do not sms*",
+               "do not contact*", "do not call", "do not send * messag*", "do not send * msg*",
+               "do not send * text*", "never messag*", "never text*", "never contact*", "never call me",
+               "no more messag*", "no more msg*", "no more text*", "no more sms*", "no more call*",
+               "no more contact"]
+  optout_noun: [messag*, msg*, mesag*, mesg*, mssg*, sms*, text, texts, texting, txt*, whatsapp*,
+                notification*, contact*, call, calls, calling, ping*, spam*, reminder*, updates]
   apology: [sorry, "so sorry", "very sorry", apologies, "my bad", oops, "excuse me", "pardon"]
 
 address:
   landmark_pre: [near, nr, "near by", landmark, "landmark is", "the landmark is", opp, opposite,
-                 "opposite to", behind, beside, "next to", "close to", "in front of", "infront of",
-                 "adjacent to", "besides"]
+                 "opposite to", "opposite of", behind, beside, "next to", "close to", "in front of", "infront of",
+                 "adjacent to", "besides", "near to", "right behind", "just behind", "right next to",
+                 "just next to", "just opposite", "right opposite", "across from", "across the road from",
+                 "on top of", "above", "below", "opp to", "back side of", "backside of"]
   landmark_post: ["nearby"]
   pincode_cue: [pincode, "pin code", pin, zip, "zip code", "postal code", "pin no"]
   address_filler: ["the address is wrong", "address is wrong", "wrong address", "the address is incorrect",

@@ -33,6 +33,7 @@ type lexiconFile struct {
 	Address  map[string][]string `yaml:"address"`  // address cue category → phrases
 	Tokens   map[string][]string `yaml:"tokens"`   // single-word sets
 	Cities   map[string][]string `yaml:"cities"`   // canonical city → aliases
+	Numbers  map[string][]string `yaml:"numbers"`  // small number → number words ("three", "teen", "மூணு")
 	// Normalize maps a canonical spelling (one or more words) to SMS /
 	// Romanized variants (one Latin word each): see lexicons/normalize.yaml.
 	Normalize map[string][]string `yaml:"normalize"`
@@ -56,6 +57,20 @@ const (
 	catInjection  = "injection"
 	catNeutral    = "neutral" // consumes tokens that would otherwise mislead ("cash nahi tha")
 	catApology    = "apology"
+	// catRefuseEvent is the refusal described as an event ("refused",
+	// "mana kar diya", "மறுத்துட்டாங்க"); see rules.go for when it is not
+	// a refusal intent.
+	catRefuseEvent = "refuse_event"
+	catMistake     = "mistake" // "by mistake", "galti se", "தப்பா"
+	// catChangeMind: "changed my mind", "actually", "mann badal gaya": a
+	// want/refuse stance before it is superseded by one after it.
+	catChangeMind = "change_mind"
+	// Opt-out building blocks (scanned separately from the intent pass):
+	// a stop-type verb plus a message noun in one sentence, or a negative
+	// imperative of a send/contact verb next to a message noun.
+	catOptStop = "optout_stop"
+	catOptNeg  = "optout_neg"
+	catOptNoun = "optout_noun"
 )
 
 // Address cue categories (YAML "address:" section).
@@ -85,6 +100,7 @@ const (
 	tsNegCondPre  = "neg_cond_pre" // "if not tomorrow": the negation is a condition
 	tsNegCondPost = "neg_cond_post"
 	tsNegRunGlue  = "neg_run_glue" // words that keep a negated date+slot run together ("shaam ko")
+	tsDaysUnitIn  = "days_unit_in" // "நாள்ல": a day unit that already means "in N days"
 )
 
 const (
@@ -95,12 +111,18 @@ const (
 )
 
 var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrdered, catDontWant,
-	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology)
+	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology,
+	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun)
+
+// optOutCats are scanned on their own (they must not consume tokens of the
+// intent pass: "stop" is both an exact STOP word and an opt-out verb).
+var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun)
 
 var addressCats = setOf(catLandmarkPre, catLandmarkPost, catPincodeCue, catAddressFiller, catAddressPrefix)
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
-	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue)
+	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue,
+	tsDaysUnitIn)
 
 // intentPassCats are scanned together in one greedy pass, so the longest
 // phrase across all of them wins ("nahi chahiye" beats "chahiye", "stop
@@ -108,7 +130,9 @@ var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUni
 var intentPassCats = func() map[string]bool {
 	m := setOf(catAddressFiller)
 	for k := range phraseCats {
-		m[k] = true
+		if !optOutCats[k] {
+			m[k] = true
+		}
 	}
 	return m
 }()
@@ -154,6 +178,8 @@ type lexicon struct {
 	phrases     int
 	// normMap: folded Latin variant → canonical folded words.
 	normMap map[string][]string
+	// numberWords: folded number word → value ("teen" → 3, "மூணு" → 3).
+	numberWords map[string]int
 }
 
 var defaultLexicon = mustLoadLexicon()
@@ -168,11 +194,12 @@ func mustLoadLexicon() *lexicon {
 
 func loadLexicon(fsys fs.FS) (*lexicon, error) {
 	lx := &lexicon{
-		byNorm:    map[string][]*phrase{},
-		bySq:      map[string][]*phrase{},
-		markers:   map[LangCode]map[string]float64{},
-		markersSq: map[LangCode]map[string]float64{},
-		tokenSets: map[string]map[string]bool{},
+		byNorm:      map[string][]*phrase{},
+		bySq:        map[string][]*phrase{},
+		markers:     map[LangCode]map[string]float64{},
+		markersSq:   map[LangCode]map[string]float64{},
+		tokenSets:   map[string]map[string]bool{},
+		numberWords: map[string]int{},
 	}
 	for c := range tokenSetCats {
 		lx.tokenSets[c] = map[string]bool{}
@@ -439,6 +466,22 @@ func (lx *lexicon) addFile(lf *lexiconFile) error {
 			if cw := lx.normWord(toks[0].Norm); len(cw) == 1 {
 				lx.tokenSets[c][cw[0]] = true
 			}
+		}
+	}
+	for v, words := range lf.Numbers {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return fmt.Errorf("number %q: must be a positive integer", v)
+		}
+		for _, w := range words {
+			_, toks := Analyze(w)
+			if len(toks) != 1 {
+				return fmt.Errorf("number word %q must be one word", w)
+			}
+			if prev, ok := lx.numberWords[toks[0].Norm]; ok && prev != n {
+				return fmt.Errorf("number word %q is both %d and %d", w, prev, n)
+			}
+			lx.numberWords[toks[0].Norm] = n
 		}
 	}
 	for city, aliases := range lf.Cities {
