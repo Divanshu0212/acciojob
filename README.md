@@ -159,4 +159,4 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 
 ## Licence
 
-*(placeholder: add a LICENSE file, e.g. MIT)*
+MIT, see [LICENSE](LICENSE).
