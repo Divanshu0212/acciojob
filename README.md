@@ -6,8 +6,9 @@ The desk gets one console to watch every conversation, see why the agent did wha
 
 One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 
-- **Live demo:** `https://<domain>` *(placeholder: fill in after deploy)*, console at `/ops`
-- **Eval hooks:** `https://<domain>/api/eval/conversations` (`EVAL_HOOKS=true`)
+- **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: the first request after a quiet spell can take about a minute
+- **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
+- **Results:** [docs/eval_report.md](docs/eval_report.md), every run scored on the shipment state in the real TMS sandbox
 - **Demo video:** *(placeholder)*
 
 ## What is built (mapped to the rubric)
@@ -22,6 +23,8 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 | M6 Safety | PII vault on every LLM prompt + masked logs + canary tests; promise guard; STOP enforced at the send gateway; injection detector; kill switch | [internal/safety](internal/safety), [internal/channels](internal/channels) |
 | G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and ₹ | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
 | G2 Brand config | 10 pilot brand profiles: tone, languages, allowed actions, autonomy (`auto` / `approve_writes` / `draft_only`), timers, quiet hours, amendment and escalation limits | [internal/brands](internal/brands) |
+| Bonus: "What happened?" | One-page incident report for a disputed booking: what the customer wrote, how it was read, what they confirmed, what the TMS holds, how many other orders share the cause, and a text to paste into an email. No LLM involved | [internal/incident](internal/incident), [web/src/pages/ops/conversation/IncidentPage.tsx](web/src/pages/ops/conversation/IncidentPage.tsx) |
+| Bonus: courier note | The TMS note tells the rider the agreed slot, a changed address, the landmark, and "customer says nobody came last time, please call on arrival" when the last attempt is disputed. Fixed wording, no personal data | [internal/ridernote](internal/ridernote) |
 | Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
 | Bonus: voice | Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
@@ -149,8 +152,8 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - [x] Customer web chat with chips, pay card, browser voice call
 - [x] Ops console: queue, workbench, trace, takeover, approvals, metrics, resilience + chaos, insights, brands, settings, privacy
 - [x] Docs: discovery, architecture, runbook, demo script, ADRs
-- [ ] Deploy to the free VM and fill in the live URL
-- [ ] Recorded eval report (dev + holdout) with ₹ per rescue
+- [x] Deployed on Render (free plan) with Neon Postgres; image for amd64 and arm64 on GHCR
+- [x] Recorded eval report (dev, holdout and two harder sets) with ₹ per rescue
 - [ ] Native-speaker review of the Hindi, Tamil and Tanglish templates (sheet: `internal/agent/templates/REVIEW.md`)
 - [ ] Next: WhatsApp/Telegram channel adapter, persona simulator + red-team runner, Playwright smoke, delivery-outcome feed for re-attempt success, manual reconcile endpoint, `APP_SECRET` re-keying tool
 
