@@ -14,7 +14,9 @@ import (
 func ExtractAddress(text string) *AddressExpr {
 	n := Normalize(text)
 	var reasons []string
-	a, _ := defaultLexicon.extractAddress(n, Tokenize(n), &reasons)
+	raw := Tokenize(n)
+	toks, _, _ := defaultLexicon.normalizeTokens(raw)
+	a, _ := defaultLexicon.extractAddress(n, raw, defaultLexicon.whenOf(toks), &reasons)
 	return a
 }
 
@@ -22,6 +24,7 @@ const addrTrim = " \t\n.,;:-–—।|/\\\"'()[]{}!?"
 
 type addrBuilder struct {
 	lx       *lexicon
+	when     whenTokens
 	parts    []addrPart
 	landmark string
 	city     string
@@ -43,9 +46,10 @@ type addrPart struct {
 //     cue are cut out; a landmark cue (near X / landmark X / X ke paas /
 //     X के पास / X அருகில்) yields the landmark; a bare city name becomes
 //     CityMention.
+//     Segments that only say when ("come tomorrow after 5 pm") are dropped.
 //  4. line1 = remaining segments in order, starting at the first one with a
 //     digit or an address word (flat, house, plot, sector, lane, nagar...).
-func (lx *lexicon) extractAddress(s string, toks []Token, reasons *[]string) (*AddressExpr, []string) {
+func (lx *lexicon) extractAddress(s string, toks []Token, when whenTokens, reasons *[]string) (*AddressExpr, []string) {
 	runs := pincodeRuns(s)
 	var cands []string
 	for _, r := range runs {
@@ -62,7 +66,7 @@ func (lx *lexicon) extractAddress(s string, toks []Token, reasons *[]string) (*A
 		pin = &runs[len(runs)-1]
 	}
 
-	b := &addrBuilder{lx: lx}
+	b := &addrBuilder{lx: lx, when: when}
 	sents := splitSentences(s)
 	anyDigit := false
 	for _, sp := range sents {
@@ -140,7 +144,10 @@ func (lx *lexicon) pinCueBefore(s string, toks []Token, at int) bool {
 }
 
 func (lx *lexicon) hasLandmarkCue(text string) bool {
-	toks := Tokenize(text)
+	return landmarkCueIn(lx, Tokenize(text))
+}
+
+func landmarkCueIn(lx *lexicon, toks []Token) bool {
 	for _, m := range lx.scan(toks, setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd)) {
 		if m.cat != catLandmarkEnd || m.end == len(toks) {
 			return true
@@ -175,11 +182,17 @@ func (b *addrBuilder) segment(s string, a, e int, pin *digitRun) {
 			}
 			break
 		}
-		b.piece(left[:cut], forcedLandmark)
-		b.piece(s[pin.end:e], false)
+		if !b.lx.saysWhen(b.when, a, a+cut) {
+			b.piece(left[:cut], forcedLandmark)
+		}
+		if !b.lx.saysWhen(b.when, pin.end, e) {
+			b.piece(s[pin.end:e], false)
+		}
 		return
 	}
-	b.piece(text, forcedLandmark)
+	if !b.lx.saysWhen(b.when, a, e) {
+		b.piece(text, forcedLandmark)
+	}
 }
 
 // piece handles a fragment with no pincode in it.

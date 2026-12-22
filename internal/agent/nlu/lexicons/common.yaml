@@ -67,6 +67,10 @@ tokens:
                  quarters, chawl, bazaar, bazar, market, galli, khand, bagh, ganj, pura, puri, abad,
                  मकान, गली, नगर, सेक्टर, फ्लैट, कॉलोनी, मोहल्ला, प्लॉट, रोड, मार्ग, ब्लॉक, अपार्टमेंट,
                  தெரு, நகர், வீடு, சாலை, கதவு, பிளாட், அடுக்குமாடி, காலனி, குடியிருப்பு]
+  # Address words that name no place without a number: "come to my house
+  # tomorrow after 5" says when. ("main" is also Hinglish for "I".)
+  dwelling: [house, home, flat, flats, door, room, shop, building, main, makaan, makan, kothi, ghar,
+             मकान, फ्लैट, घर, வீடு, வீட்டு, வீட்டுக்கு, கதவு, பிளாட், veedu, veetuku, veettukku]
   # Fragments made only of these are dropped from addresses.
   noise: [is, it, its, hai, h, the, a, an, my, here, please, pls, plz, thanks, thank, you, ji, sir,
           madam, ok, okay, number, no, correct, sahi, this, that, wala, wali, hain, है, हैं, यह, ये,

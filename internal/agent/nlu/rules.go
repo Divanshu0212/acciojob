@@ -305,7 +305,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		}
 	}
 	if addrCtx || (hasAddrWord && tm.numberBesides(toks)) {
-		a, cands := lx.extractAddress(n, rawToks, &res.Reasons)
+		a, cands := lx.extractAddress(n, rawToks, whenTokens{toks, tm}, &res.Reasons)
 		if a != nil && a.Pincode == "" && a.Landmark == "" && a.CityMention == "" && (res.Date != nil || res.Slot != nil) &&
 			!tm.numberBesides(toks) && hasAnyPhrase(toks, presence) {
 			a = nil

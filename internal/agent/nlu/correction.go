@@ -372,7 +372,8 @@ func occurrences(toks []Token, want []string) []int {
 // PlausibleLine1 reports whether s looks like the first address line: at
 // least two words, a digit or an address word (flat, gali, नगर, தெரு...),
 // and no negator, "wrong" word or yes/no phrase ("flat is 9D not 9C",
-// "ha correct h" are not addresses). "No 8" / "door no 14" are numbers.
+// "ha correct h" are not addresses), and does not only say when ("tomorrow
+// after 6"). "No 8" / "door no 14" are numbers.
 func PlausibleLine1(s string) bool { return defaultLexicon.plausibleLine1(s) }
 
 func (lx *lexicon) plausibleLine1(s string) bool {
@@ -394,6 +395,9 @@ func (lx *lexicon) plausibleLine1(s string) bool {
 		return false
 	}
 	nt, _, _ := lx.normalizeTokens(toks)
+	if lx.saysWhen(lx.whenOf(nt), 0, len(s)) {
+		return false // "come tomorrow after 5 pm"
+	}
 	covered := make([]bool, len(nt))
 	for _, m := range lx.scan(nt, setOf(catYes, catNo)) {
 		if m.cat == catNo && m.end-m.start == 1 && nt[m.start].Norm == "no" {
