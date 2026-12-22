@@ -52,6 +52,7 @@ func TestAddressIsAskedForBeforeADayIsBooked(t *testing.T) {
 		st := h.Get(id)
 		ts := templatesOf(st)
 		assert.Equal(t, []string{"ADDRESS_DONE", "REATTEMPT_CONFIRM"}, ts[len(ts)-2:], c.yes)
+		assert.Empty(t, st.Messages[len(st.Messages)-2].Chips, "one day is offered, not all of them")
 		assert.Equal(t, "RESOLVED", st.State, "the saved address stands, whatever they answer now")
 		require.NotNil(t, st.Outcome)
 		assert.Equal(t, "address_update", st.Outcome.Action)
@@ -79,6 +80,10 @@ func TestYesToTheAddressQuestionBooksTheDay(t *testing.T) {
 		{"hi", "कल सुबह", "पता सही है"},
 		{"ta", "நாளை காலை", "முகவரி சரியா இருக்கு"},
 		{"en", "tomorrow morning please", "YES"},
+		{"en", "tomorrow at 11 am", "same address only"},
+		{"hinglish", "kal 11 baje aa jao", "wahi address hai"},
+		{"hi", "कल सुबह 11 बजे", "वही पता है"},
+		{"ta", "நாளை காலை 11 மணிக்கு", "அதே முகவரி தான்"},
 	} {
 		n, id := startAddress(h, c.lang)
 		h.Send(id, c.day)

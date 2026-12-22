@@ -67,6 +67,10 @@ phrases:
           "lets do it", "lets do that", "lets go", "sounds great", "sounds fine", "sounds perfect", "sounds right", "seems good",
           "seems fine", "seems right", "looks fine", "looks great", "looks ok", "happy with", "is good", "is great", "is perfect",
           "is fine", "is ok", "is right", "y"]
+  # A yes only to "is the address on the order complete?" (agree.go).
+  same_address: ["same address", "address is same", "address is the same", "address same", "no change in address",
+                 "no change in the address", "address has not changed", "address hasnt changed", "address is unchanged",
+                 "same place", "as on the order", "the one on the order"]
   stop: [stop, unsubscribe, "unsubscribe me", "opt out", optout, "stop messaging", "stop messaging me", "stop texting",
          "stop sending", "stop sending messages", "stop calling", "stop calling me", "dont message",
          "dont message me", "do not message", "do not message me", "dont text me", "do not contact",

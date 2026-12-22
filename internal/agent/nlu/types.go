@@ -84,6 +84,10 @@ type Context struct {
 	// ("Tuesday evening it is. Which landmark is nearby?"), so a bare place
 	// name is an answer too.
 	LandmarkAsked bool
+	// AddressOnOrder: a yes to the pending question keeps the address on the
+	// order, so "same address" is a yes. To any other read-back (a return,
+	// say) it is not.
+	AddressOnOrder bool
 }
 
 // IntentName enumerates customer intents.

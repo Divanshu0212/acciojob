@@ -363,8 +363,10 @@ func (t *turn) doneReply(p Proposal, res writeback.Result) {
 	case ActionAddressUpdate:
 		// No automatic re-attempt write (§17 #2): the courier retries on its
 		// next run; a day the customer picks becomes a reattempt write.
-		days, cs := dayChips(t.e.rules, t.now, lang, "")
-		_ = days
+		var cs []store.Chip
+		if !t.dayKept() { // else that day is offered next, not all of them
+			_, cs = dayChips(t.e.rules, t.now, lang, "")
+		}
 		t.say(reply{id: templates.AddressDone, vars: templates.Vars{Line1: p.Line1, Landmark: p.Landmark, City: p.City, Pincode: p.Pincode},
 			echoes: true, chips: cs})
 		t.conv.Expected = string(nlu.ExpectDateSlot)

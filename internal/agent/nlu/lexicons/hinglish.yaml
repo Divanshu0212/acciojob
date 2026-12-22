@@ -55,6 +55,8 @@ phrases:
           "book kar dijiye", "confirm karo", "confirm kar do", "confirm kar dijiye", "confirm hai", "kar dijiye", "kar dena",
           "kar lo", kardo, kardijiye, "aisa hi karo", "aise hi karo", "yahi karo", "yahi kar do", zaroor, zarur, jaroor, jarur,
           "accha hai", "acha hai", "accha rahega", "acha rahega", "bahut accha", "bahut acha", "perfect hai"]
+  same_address: ["wahi address", "address wahi", "address wahi hai", "same address hai", "address same hai", "usi address pe",
+                 "usi address par", "wahi pata", "pata wahi", "pata wahi hai", "usi pate par", "usi pate pe", "address nahi badla"]
   "no": [nahi, nahin, nhi, nai, "nahi ji", galat, "galat hai", "sahi nahi", "sahi nahi hai", "mat karo",
          "bilkul nahi", "galat h", "nahi hai"]
   stop: ["band karo", "bhejna band karo", "message band karo", "messages band karo", "msg band karo",

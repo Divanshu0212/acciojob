@@ -214,7 +214,7 @@ func (t *turn) pipeline(text string) {
 		return
 	}
 	in := nlu.Parse(text, nlu.Context{Expected: nlu.Expected(t.conv.Expected), ReasonCode: t.conv.ReasonCode, City: t.ndr.City,
-		LandmarkAsked: t.landmarkAsked()})
+		LandmarkAsked: t.landmarkAsked(), AddressOnOrder: t.addressFirstPending()})
 	t.recordRules(in)
 
 	// 3. language follows the customer (replies in their language/script)

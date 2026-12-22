@@ -67,11 +67,13 @@ func (t *turn) landmarkOnly() bool {
 	return playbookFor(t.conv.ReasonCode).Expected(t.ndr) == nlu.ExpectLandmark
 }
 
-// landmarkAsked: the pending question is the one for a landmark next to a day.
-func (t *turn) landmarkAsked() bool {
-	p := t.slots.Proposal
-	return p != nil && p.AddressFirst && t.landmarkOnly()
+// addressFirstPending: the question of addressFirstQuestion is unanswered.
+func (t *turn) addressFirstPending() bool {
+	return t.slots.Proposal != nil && t.slots.Proposal.AddressFirst
 }
+
+// landmarkAsked: the pending question is the one for a landmark next to a day.
+func (t *turn) landmarkAsked() bool { return t.addressFirstPending() && t.landmarkOnly() }
 
 // noToAddressFirst: "no" means there is no landmark (go on with the day), or
 // that the address on the order is not complete (ask for the whole address).
@@ -84,11 +86,15 @@ func (t *turn) noToAddressFirst() {
 	t.collect(nlu.ExpectAddress, DecisionAsk)
 }
 
+// dayKept: the customer named a day or a time of day that can still be booked
+// after another topic.
+func (t *turn) dayKept() bool { return t.brand.Allows(ActionReattempt) && t.dateOrSlotKnown() }
+
 // offerKeptDay follows a saved address with the day the customer had named
 // before it. The address stays the written outcome, and the day is booked
 // only on another yes: nothing is written that was not read back.
 func (t *turn) offerKeptDay() {
-	if !t.brand.Allows(ActionReattempt) || !t.dateOrSlotKnown() {
+	if !t.dayKept() {
 		return
 	}
 	p := Proposal{Action: ActionReattempt, Date: t.slots.Date, Slot: t.slots.Slot}

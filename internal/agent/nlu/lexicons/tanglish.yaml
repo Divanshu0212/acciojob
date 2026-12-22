@@ -82,6 +82,7 @@ phrases:
           "prachanai illai", "prachanaiyum illa", "problem illa", "problem illai", "apdiye pannunga", "apdiye pannidunga",
           "appadiye pannunga", "appadiye pannidunga", pannunga, pannidunga, "book pannunga", "book pannidunga",
           "confirm pannunga", "confirm pannidunga", sammadham, sammatham]
+  same_address: ["adhe address", "athe address", "address adhe", "address athe", "same address dhaan", "adhe idam", "address maarala"]
   "no": [illa, illai, illae, "illa illa", thappu, "seri illa", "sari illa", venaam]
   # "messages vendaam" is how our own STOP line begins: a customer who repeats
   # it wants no messages, not a return

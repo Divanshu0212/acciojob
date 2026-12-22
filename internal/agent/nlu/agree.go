@@ -15,19 +15,20 @@ var questionOpeners = setOf("is", "are", "will", "can", "could", "does", "do", "
 // nothing else: every word is an agreement phrase, a yes word or a small word
 // around them, with at least one agreement phrase. One word left over
 // ("great, still not delivered", "good service") and it does not apply. The
-// caller uses it only as the answer to a read-back.
-func (lx *lexicon) onlyAgreement(n string, toks []Token) (string, bool) {
+// caller uses it only as the answer to a read-back. cats is agreeCats, or
+// addressAgreeCats when the question offers the address on the order.
+func (lx *lexicon) onlyAgreement(n string, toks []Token, cats map[string]bool) (string, bool) {
 	if len(toks) == 0 || len(toks) > maxAgreementTokens || lx.isQuestion(n, toks) {
 		return "", false
 	}
-	ms := lx.scan(toks, agreeCats)
+	ms := lx.scan(toks, cats)
 	covered := make([]bool, len(toks))
 	raw := ""
 	for _, m := range ms {
 		for k := m.start; k < m.end; k++ {
 			covered[k] = true
 		}
-		if m.cat == catAgree && raw == "" {
+		if m.cat != catYes && raw == "" {
 			raw = joinTokens(toks, m.start, m.end)
 		}
 	}

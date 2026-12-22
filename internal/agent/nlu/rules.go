@@ -387,7 +387,11 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	// --- yes / no ---------------------------------------------------------
 	agreed := false
 	if ctx.Expected == ExpectConfirm && len(res.PincodeCandidates) == 0 && res.Date == nil && res.Slot == nil {
-		if raw, ok := lx.onlyAgreement(n, toks); ok {
+		cats := agreeCats
+		if ctx.AddressOnOrder {
+			cats = addressAgreeCats
+		}
+		if raw, ok := lx.onlyAgreement(n, toks, cats); ok {
 			// "no issues" holds a no word and is a yes
 			agreed, yes, no = true, true, false
 			res.Reasons = append(res.Reasons, fmt.Sprintf("nothing but agreement (%q) after a read-back: yes", raw))
