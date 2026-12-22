@@ -51,7 +51,7 @@ The script installs Docker, clones the repo, generates all secrets on the VM, cr
 - **Own domain:** point it at the VM first and set `DOMAIN=` in the `write_files` part of `cloud-init.yaml`, or run `DOMAIN=ndr.example.org make prod`.
 - **Update:** `sudo ndr-update`. Secrets and data are kept.
 - **No answer?** `tail -50 /var/log/cloud-init-output.log`, then `cd /opt/ndr-rescue && sudo docker compose --profile prod logs caddy api`. No certificate almost always means port 80 or 443 is still closed.
-- **Prebuilt image:** the `release` workflow publishes `ghcr.io/divanshu0212/acciojob:latest` for both CPU types after each green CI run on `main`. After its first run, set the package to *Public* once (GitHub → your profile → *Packages* → *acciojob* → *Package settings*). Until then the VM builds from source.
+- **Prebuilt image:** the `release` workflow publishes `ghcr.io/divanshu0212/acciojob:latest` for both CPU types after each green CI run on `main`. The package is public, so the VM can pull it without logging in; if a pull ever fails, the VM builds from source.
 
 ## 3. Laptop tunnel
 
