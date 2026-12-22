@@ -1,10 +1,23 @@
 import { format } from "date-fns";
-import type { ConversationDetail } from "@/api/types";
+import type { ConversationDetail, Write } from "@/api/types";
 import { WriteStatusBadge } from "@/components/badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OUTCOME_LABEL, SLOT_LABEL } from "@/lib/labels";
 import { formatDay } from "@/lib/dates";
+
+const LANDED = new Set(["SUCCEEDED", "SUCCEEDED_RECONCILED"]);
+const NOT_WRITTEN = new Set(["REJECTED", "FAILED"]);
+
+/** The instruction on the courier's run sheet; a write the TMS refused never gets there. */
+export function CourierNote({ write: w }: { write: Write }) {
+  if (!w.courier_note || NOT_WRITTEN.has(w.status)) return null;
+  return (
+    <p className="mt-1.5 rounded-md bg-muted px-2 py-1.5 text-sm">
+      <span className="text-muted-foreground">{LANDED.has(w.status) ? "Courier sees:" : "Courier will see:"}</span> {w.courier_note}
+    </p>
+  );
+}
 
 export function WritesTab({ detail, onApprove, approving, canApprove }: { detail: ConversationDetail; onApprove: (writeId: string) => void; approving: boolean; canApprove: boolean }) {
   const o = detail.conversation.outcome;
@@ -64,7 +77,8 @@ export function WritesTab({ detail, onApprove, approving, canApprove }: { detail
                   </Badge>
                   <span className="ml-auto text-xs text-muted-foreground">{format(new Date(w.updated_at), "d MMM HH:mm:ss")}</span>
                 </div>
-                <div className="mt-1.5 break-all font-mono text-[11px] text-muted-foreground">key {w.idempotency_key}</div>
+                <CourierNote write={w} />
+                {w.idempotency_key ? <div className="mt-1.5 break-all font-mono text-[11px] text-muted-foreground">key {w.idempotency_key}</div> : null}
                 {Object.keys(w.payload).length ? <div className="mt-1 break-all font-mono text-[11px]">{JSON.stringify(w.payload)}</div> : null}
                 {w.last_error ? <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">{w.last_error}</div> : null}
                 {w.status === "AWAITING_APPROVAL" ? (

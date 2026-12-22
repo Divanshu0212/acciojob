@@ -163,6 +163,8 @@ export interface Write {
   created_at: string;
   updated_at: string;
   payload: Record<string, unknown>;
+  /** What the courier reads with this write (re-attempt and RTO only). */
+  courier_note?: string;
 }
 
 export interface TraceStep {

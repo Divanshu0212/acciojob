@@ -78,6 +78,7 @@ interface Write {
   id: string; action: OutcomeAction; idempotency_key: string; status: string;
   attempts: number; last_error?: string; created_at: string; updated_at: string;
   payload: Record<string, unknown>;
+  courier_note?: string;     // what the courier reads with a reattempt or rto write; omitted when empty
 }
 
 interface TraceStep {           // Decision Trace, one per customer turn

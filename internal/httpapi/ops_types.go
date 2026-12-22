@@ -125,6 +125,9 @@ type APIWrite struct {
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 	Payload        json.RawMessage `json:"payload"`
+	// CourierNote is the instruction the courier reads with this write
+	// (reattempt and RTO only; no PII).
+	CourierNote string `json:"courier_note,omitempty"`
 }
 
 // WriteStatusAwaitingApproval is the pseudo status of a write a customer
@@ -138,7 +141,8 @@ func APIWriteFrom(w store.TMSWrite) APIWrite {
 		p = json.RawMessage("{}")
 	}
 	return APIWrite{ID: w.ID, Action: w.Action, IdempotencyKey: w.IdempotencyKey, Status: w.Status, Attempts: w.Attempts,
-		LastError: w.LastError, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC(), Payload: p}
+		LastError: w.LastError, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC(), Payload: p,
+		CourierNote: w.CourierNote}
 }
 
 // TMSTimelineEntry is one entry of the TMS's own shipment timeline.

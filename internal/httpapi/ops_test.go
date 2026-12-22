@@ -127,6 +127,7 @@ type tsWrite struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	Payload        map[string]any `json:"payload"`
+	CourierNote    string         `json:"courier_note"`
 }
 
 type tsTraceStep struct {
@@ -450,17 +451,23 @@ func TestOpsDetailShape(t *testing.T) {
 	assert.Equal(t, "reattempt", d.Writes[0].Action)
 	assert.Equal(t, "SUCCEEDED", d.Writes[0].Status)
 	assert.True(t, strings.HasPrefix(d.Writes[0].IdempotencyKey, "ndr-"))
+	rows, err := store.ListWritesByConversation(context.Background(), e.h.Pool, id)
+	require.NoError(t, err)
+	require.NotEmpty(t, rows[0].CourierNote)
+	assert.Equal(t, rows[0].CourierNote, d.Writes[0].CourierNote, "the desk sees what the courier sees")
 
 	// the shipment's own history comes from the TMS, on its own endpoint
 	var tl tsTMSTimeline
 	code, b = desk.do("GET", "/api/ops/conversations/"+id+"/tms-timeline", nil)
 	require.Equal(t, 200, code, string(b))
 	strictJSON(t, b, &tl)
-	evs := []string{}
+	booked := ""
 	for _, x := range tl.Entries {
-		evs = append(evs, x.Event)
+		if x.Event == tms.EventReattemptScheduled {
+			booked = x.Detail
+		}
 	}
-	assert.Contains(t, evs, tms.EventReattemptScheduled)
+	assert.Contains(t, booked, d.Writes[0].CourierNote, "and the TMS timeline carries it")
 	assert.False(t, tl.Stale)
 	require.NotNil(t, tl.ReadAt)
 
