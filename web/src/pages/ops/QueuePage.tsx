@@ -35,11 +35,13 @@ interface Column {
   cell: (r: ConversationSummary, now: number, starter: Starter) => ReactNode;
 }
 
+// The widths add up to less than a 1280 px screen leaves beside the menu, so
+// that the Start button is in view without scrolling sideways.
 const COLUMNS: Column[] = [
   {
     id: "awb",
     header: "Shipment",
-    width: "172px",
+    width: "156px",
     cell: (r) => (
       <div className="min-w-0">
         <div className="truncate font-mono text-xs font-medium">{r.awb}</div>
@@ -49,11 +51,11 @@ const COLUMNS: Column[] = [
       </div>
     ),
   },
-  { id: "risk", header: "₹ at risk", width: "146px", sort: "priority", cell: (r) => <RiskCell row={r} /> },
+  { id: "risk", header: "₹ at risk", width: "134px", sort: "priority", cell: (r) => <RiskCell row={r} /> },
   {
     id: "reason",
     header: "Reason",
-    width: "134px",
+    width: "128px",
     cell: (r) => (
       <span title={r.courier_remark}>
         <ReasonBadge reason={r.reason_code} />
@@ -61,8 +63,8 @@ const COLUMNS: Column[] = [
     ),
   },
   { id: "lang", header: "Lang", width: "62px", cell: (r) => <LangCell row={r} /> },
-  { id: "state", header: "State", width: "180px", cell: (r) => <StateCell row={r} /> },
-  { id: "note", header: "Last message", width: "minmax(230px, 1fr)", sort: "recent", cell: (r) => <NoteCell row={r} /> },
+  { id: "state", header: "State", width: "152px", cell: (r) => <StateCell row={r} /> },
+  { id: "note", header: "Last message", width: "minmax(150px, 1fr)", sort: "recent", cell: (r) => <NoteCell row={r} /> },
   {
     id: "age",
     header: "Age",
@@ -74,8 +76,8 @@ const COLUMNS: Column[] = [
       </span>
     ),
   },
-  { id: "sla", header: "SLA", width: "92px", sort: "sla", cell: (r, now) => <SlaCell row={r} now={now} /> },
-  { id: "action", header: "", width: "122px", cell: (r, _now, st) => <StartButton row={r} busy={st.busy.has(r.id)} onStart={st.startRow} /> },
+  { id: "sla", header: "SLA", width: "88px", sort: "sla", cell: (r, now) => <SlaCell row={r} now={now} /> },
+  { id: "action", header: "", width: "104px", cell: (r, _now, st) => <StartButton row={r} busy={st.busy.has(r.id)} onStart={st.startRow} /> },
 ];
 const GRID = COLUMNS.map((c) => c.width).join(" ");
 
