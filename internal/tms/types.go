@@ -208,7 +208,7 @@ type PincodeResult struct {
 type ReattemptReq struct {
 	Date string `json:"date"` // YYYY-MM-DD, today..today+3 IST, not Sunday
 	Slot string `json:"slot"`
-	Note string `json:"note,omitempty"` // appears verbatim in timeline detail
+	Note string `json:"note,omitempty"` // appears in timeline detail, silently cut at 200 characters
 }
 
 // AddressReq is the body of POST /v1/shipments/{awb}/address.
@@ -221,7 +221,7 @@ type AddressReq struct {
 
 // RTOReq is the body of POST /v1/shipments/{awb}/rto.
 type RTOReq struct {
-	Reason string `json:"reason"` // appears verbatim in timeline detail
+	Reason string `json:"reason"` // appears in timeline detail, silently cut at 200 characters
 }
 
 // SandboxNDRReq is the body of POST /v1/sandbox/ndr.
