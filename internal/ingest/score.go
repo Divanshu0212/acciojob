@@ -145,3 +145,18 @@ func earlierOf(a, b time.Time) time.Time {
 	}
 	return b
 }
+
+// FirstContactDue is the first-contact target of an NDR whose SLA clock
+// started at from: that many contactable minutes later, so a clock that
+// starts at 20:50 with 30 minutes to go runs out at 08:20 the next morning.
+func FirstContactDue(w config.ContactWindow, from time.Time, sla time.Duration) time.Time {
+	due := ContactableAt(w, from).Add(sla)
+	for range 7 { // a very short window can need several days
+		short := sla - time.Duration(math.Round(ContactableMinutes(w, from, due)*float64(time.Minute)))
+		if short <= 0 {
+			break
+		}
+		due = ContactableAt(w, due).Add(short)
+	}
+	return due
+}

@@ -253,6 +253,16 @@ func HasConversation(ctx context.Context, q DBTX, ndrEventID string) (bool, erro
 	return ok, nil
 }
 
+// LatestConversationID is the newest conversation of an NDR (ErrNotFound if none).
+func LatestConversationID(ctx context.Context, q DBTX, ndrEventID string) (string, error) {
+	var id string
+	err := q.QueryRow(ctx, `SELECT id FROM conversations WHERE ndr_event_id = $1 ORDER BY opened_at DESC, id LIMIT 1`, ndrEventID).Scan(&id)
+	if err != nil {
+		return "", NotFound(err)
+	}
+	return id, nil
+}
+
 // MarkNDRSkipped records why an NDR will not be started automatically.
 // tmsStatus, when non-empty, also refreshes tms_status.
 func MarkNDRSkipped(ctx context.Context, q DBTX, ndrEventID, reason, tmsStatus string, now time.Time) error {

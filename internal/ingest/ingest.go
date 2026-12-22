@@ -5,8 +5,9 @@
 //
 // One path for every source: Ingest upserts by (tenant, ndr_id), so the
 // webhook and the poller dedupe against each other. Starting conversations
-// is separate (StartTop / Dispatch) and never sends anything outside the
-// contact window.
+// is separate: automatic rounds (Dispatch / StartTop) never send anything
+// outside the contact window, and starts a person asks for (start.go) only
+// when that person says so.
 package ingest
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Divanshu0212/acciojob/internal/agent/engine"
+	"github.com/Divanshu0212/acciojob/internal/channels"
 	"github.com/Divanshu0212/acciojob/internal/clock"
 	"github.com/Divanshu0212/acciojob/internal/config"
 	"github.com/Divanshu0212/acciojob/internal/safety"
@@ -83,8 +85,10 @@ type Config struct {
 	// PagePause paces pages within a poll (default 500ms; negative = none),
 	// on top of lane P2 yielding to live turns and write-back.
 	PagePause time.Duration
-	Clock     clock.Clock
-	Logger    *slog.Logger
+	// Broker receives a QueueEvent when the waiting queue changes (nil = none).
+	Broker *channels.Broker
+	Clock  clock.Clock
+	Logger *slog.Logger
 }
 
 // Ingestor ingests and prioritises NDRs for one tenant. Safe for concurrent use.
@@ -95,10 +99,12 @@ type Ingestor struct {
 	log    *slog.Logger
 	budget *Budget
 
-	startMu sync.Mutex // one start round at a time (no double starts)
+	startMu sync.Mutex // one start at a time (no double starts)
 
 	mu     sync.Mutex
 	tenant tenants.Tenant
+
+	req requests // starts asked for by a person, waiting for the budget (start.go)
 }
 
 // New builds an Ingestor.
@@ -127,11 +133,13 @@ func New(cfg Config) (*Ingestor, error) {
 	if cfg.PagePause == 0 {
 		cfg.PagePause = 500 * time.Millisecond
 	}
-	return &Ingestor{
+	i := &Ingestor{
 		cfg: cfg, st: cfg.Store, clock: cfg.Clock,
 		log:    cfg.Logger.With("component", "ingest", "key_fp", tms.KeyFingerprint(cfg.APIKey)),
 		budget: NewBudget(cfg.StartsPerMin, cfg.Clock),
-	}, nil
+	}
+	i.req.init()
+	return i, nil
 }
 
 // AutoStart reports whether Dispatch starts conversations.
@@ -194,6 +202,7 @@ func (i *Ingestor) Ingest(ctx context.Context, ndrs []tms.NDR, source string) (I
 	now := i.clock.Now()
 	contactable := ContactableAt(i.cfg.Window, now)
 	seen := map[string]bool{}
+	var added []string
 	ids := make([]string, 0, len(ndrs))
 	for _, n := range ndrs {
 		ids = append(ids, n.NDRID)
@@ -230,6 +239,7 @@ func (i *Ingestor) Ingest(ctx context.Context, ndrs []tms.NDR, source string) (I
 				res.Updated++
 			} else {
 				res.New++
+				added = append(added, ev.ID)
 			}
 		}
 		return nil
@@ -237,6 +247,7 @@ func (i *Ingestor) Ingest(ctx context.Context, ndrs []tms.NDR, source string) (I
 	if err != nil {
 		return IngestResult{Received: len(ndrs)}, err
 	}
+	i.publish(QueueEvent{Added: added})
 	return res, nil
 }
 
@@ -318,169 +329,6 @@ func (i *Ingestor) RegisterWebhook(ctx context.Context, hookURL string) error {
 	return client.RegisterWebhook(ctx, tms.P2, hookURL)
 }
 
-// ---- Starting conversations ---------------------------------------------------
-
-// StartOptions tune StartTop.
-type StartOptions struct {
-	// IgnoreWindow starts even outside CONTACT_WINDOW (explicit ops action).
-	IgnoreWindow bool
-	// IgnoreBudget does not consume or respect INGEST_STARTS_PER_MIN.
-	IgnoreBudget bool
-}
-
-// Started is one conversation opened by StartTop.
-type Started struct {
-	NDREventID     string  `json:"ndr_event_id"`
-	AWB            string  `json:"awb"`
-	ConversationID string  `json:"conversation_id"`
-	Priority       float64 `json:"priority_score"`
-}
-
-// Deferral reasons in StartReport.Deferred.
-const (
-	DeferQuietHours = "quiet_hours"
-	DeferBudget     = "budget"
-	DeferTMS        = "tms_unavailable"
-	DeferNoStarter  = "no_starter"
-)
-
-// StartReport is the outcome of one start round.
-type StartReport struct {
-	Started []Started      `json:"started"`
-	Skipped map[string]int `json:"skipped"` // reason → count
-	Failed  int            `json:"failed"`
-	// Deferred says why the round stopped early ("" = ran out of work or hit n).
-	Deferred   string    `json:"deferred,omitempty"`
-	NextWindow time.Time `json:"next_window,omitzero"`
-	BudgetLeft int       `json:"budget_left"`
-}
-
-// Dispatch is the automatic start round (INGEST_AUTOSTART): inside the
-// contact window, start as many top-priority NDRs as the budget allows.
-func (i *Ingestor) Dispatch(ctx context.Context) (StartReport, error) {
-	if !i.AutoStart() {
-		return StartReport{Skipped: map[string]int{}, BudgetLeft: i.budget.Available()}, nil
-	}
-	return i.StartTop(ctx, i.budget.PerMinute(), StartOptions{})
-}
-
-// StartTop opens conversations for up to n of the highest-priority queued
-// NDRs, in priority order. It never starts an NDR that already has a
-// conversation, is closed in the TMS (checked live on lane P2) or is opted
-// out, and (unless overridden) only inside the contact window and within
-// the per-minute budget. Engine-independent: it only needs Config.Start.
-func (i *Ingestor) StartTop(ctx context.Context, n int, o StartOptions) (StartReport, error) {
-	rep := StartReport{Skipped: map[string]int{}}
-	defer func() { rep.BudgetLeft = i.budget.Available() }()
-	if i.cfg.Start == nil {
-		rep.Deferred = DeferNoStarter
-		return rep, nil
-	}
-	if n <= 0 {
-		return rep, nil
-	}
-	i.startMu.Lock()
-	defer i.startMu.Unlock()
-
-	now := i.clock.Now()
-	if !o.IgnoreWindow && !i.cfg.Window.Contains(now.In(clock.IST)) {
-		rep.Deferred, rep.NextWindow = DeferQuietHours, ContactableAt(i.cfg.Window, now)
-		return rep, nil
-	}
-	ten, client, err := i.resolve(ctx)
-	if err != nil {
-		return rep, err
-	}
-	asOf := now
-	if o.IgnoreWindow {
-		asOf = now.Add(24 * time.Hour) // also NDRs waiting for the next window
-	}
-	cands, err := store.ListStartable(ctx, i.st.Pool, ten.ID, asOf, n*2+10)
-	if err != nil {
-		return rep, err
-	}
-	skip := func(c store.QueuedNDR, reason, status string) error {
-		rep.Skipped[reason]++
-		i.log.Info("ingest start skipped", "ndr_event_id", c.ID, "awb", c.AWB, "reason", reason)
-		return store.MarkNDRSkipped(ctx, i.st.Pool, c.ID, reason, status, i.clock.Now())
-	}
-	for _, c := range cands {
-		if len(rep.Started) >= n || ctx.Err() != nil {
-			break
-		}
-		if has, err := store.HasConversation(ctx, i.st.Pool, c.ID); err != nil {
-			return rep, err
-		} else if has {
-			continue
-		}
-		if c.Phone != "" || c.AWB != "" {
-			ph := ""
-			if c.Phone != "" {
-				ph = safety.PhoneHash(c.Phone, i.cfg.Secret)
-			}
-			sup, err := store.IsSuppressed(ctx, i.st.Pool, ten.ID, ph, c.AWB, store.ScopeForChannel("webchat", i.cfg.OptOutScope))
-			if err != nil {
-				return rep, err
-			}
-			if sup {
-				if err := skip(c, store.SkipOptedOut, ""); err != nil {
-					return rep, err
-				}
-				continue
-			}
-		}
-		if !o.IgnoreBudget && !i.budget.Take() {
-			rep.Deferred = DeferBudget
-			break
-		}
-		live, err := client.GetNDRByAWB(ctx, tms.P2, c.AWB)
-		switch {
-		case errors.Is(err, tms.ErrNotFound):
-			if err := skip(c, store.SkipNotFound, ""); err != nil {
-				return rep, err
-			}
-			continue
-		case err != nil:
-			rep.Deferred = DeferTMS
-			i.log.Warn("ingest start: TMS check failed", "awb", c.AWB, "err", safety.LogMasker()(err.Error()))
-			return rep, nil
-		case live.Status == tms.NDRStatusClosed:
-			if err := skip(c, store.SkipClosedInTMS, tms.NDRStatusClosed); err != nil {
-				return rep, err
-			}
-			continue
-		}
-		convID, err := i.cfg.Start(ctx, ten.APIKey, c.AWB, c.Source)
-		switch {
-		case err == nil:
-			rep.Started = append(rep.Started, Started{NDREventID: c.ID, AWB: c.AWB, ConversationID: convID, Priority: c.Priority})
-			i.log.Info("ingest conversation started", "ndr_event_id", c.ID, "awb", c.AWB, "conversation_id", convID,
-				"priority", c.Priority, "ghost", c.Ghost)
-		case errors.Is(err, engine.ErrNDRNotFound):
-			if err := skip(c, store.SkipNotFound, ""); err != nil {
-				return rep, err
-			}
-		case errors.Is(err, engine.ErrTMSUnavailable), errors.Is(err, engine.ErrTMSAuth):
-			rep.Deferred = DeferTMS
-			i.log.Warn("ingest start: TMS unavailable", "awb", c.AWB, "err", safety.LogMasker()(err.Error()))
-			return rep, nil
-		default:
-			rep.Failed++
-			i.log.Warn("ingest start failed", "ndr_event_id", c.ID, "awb", c.AWB, "err", safety.LogMasker()(err.Error()))
-			k, nerr := store.NoteStartFailure(ctx, i.st.Pool, c.ID)
-			if nerr != nil {
-				return rep, nerr
-			}
-			if k >= MaxStartAttempts {
-				if err := skip(c, store.SkipStartFailed, ""); err != nil {
-					return rep, err
-				}
-			}
-		}
-	}
-	return rep, nil
-}
-
 // ---- Console ----------------------------------------------------------------
 
 // Queue lists not-yet-started NDRs, highest priority first.
@@ -500,3 +348,16 @@ func (i *Ingestor) Stats(ctx context.Context) (store.QueueStats, error) {
 	}
 	return store.GetQueueStats(ctx, i.st.Pool, ten.ID, i.clock.Now())
 }
+
+// Scope selects the waiting NDRs of the ingested tenant for the console queue.
+func (i *Ingestor) Scope(ctx context.Context) (store.WaitingScope, error) {
+	ten, _, err := i.resolve(ctx)
+	if err != nil {
+		return store.WaitingScope{}, err
+	}
+	now := i.clock.Now()
+	return store.WaitingScope{TenantID: ten.ID, Now: now, OpensAt: ContactableAt(i.cfg.Window, now)}, nil
+}
+
+// Window is the contact window first contacts are held to.
+func (i *Ingestor) Window() config.ContactWindow { return i.cfg.Window }

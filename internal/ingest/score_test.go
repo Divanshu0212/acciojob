@@ -82,3 +82,11 @@ func TestBudgetSlidingWindow(t *testing.T) {
 	assert.True(t, b.Take())
 	assert.False(t, b.Take())
 }
+
+func TestFirstContactDueSkipsQuietHours(t *testing.T) {
+	const sla = 30 * time.Minute
+	assert.Equal(t, ist(10, 30), FirstContactDue(window, ist(10, 0), sla).In(clock.IST))
+	assert.Equal(t, ist(8, 30), FirstContactDue(window, ist(2, 0), sla).In(clock.IST), "overnight: 08:00 + 30 min")
+	assert.Equal(t, ist(8, 20).AddDate(0, 0, 1), FirstContactDue(window, ist(20, 50), sla).In(clock.IST), "10 min tonight, 20 tomorrow")
+	assert.Equal(t, ist(21, 0), FirstContactDue(window, ist(20, 30), sla).In(clock.IST))
+}
