@@ -248,7 +248,10 @@ export interface TraceStep {
 export interface ConversationDetailConversation extends ConversationSummary {
   customer_name: string;
   phone_masked: string;
+  /** Where the courier goes now. */
   address: string;
+  /** What the order said, once a new address has been written. */
+  address_on_order?: string;
   items: string;
 }
 

@@ -167,6 +167,7 @@ type tsDetail struct {
 		CustomerName string `json:"customer_name"`
 		PhoneMasked  string `json:"phone_masked"`
 		Address      string `json:"address"`
+		OnOrder      string `json:"address_on_order"`
 		Items        string `json:"items"`
 	} `json:"conversation"`
 	Messages []tsMessage       `json:"messages"`
@@ -479,6 +480,32 @@ func TestOpsDetailShape(t *testing.T) {
 		code, _ = desk.do("GET", "/api/ops/conversations/"+p, nil)
 		assert.Equal(t, 404, code, p)
 	}
+}
+
+// The page shows where the courier goes now, not only what the order said.
+func TestOpsDetailShowsTheNewAddress(t *testing.T) {
+	e := newOpsEnv(t, enginetest.Options{})
+	desk := e.desk()
+	id, n := e.start(tms.ReasonAddressIssue)
+	detail := func() (address, onOrder string) {
+		var d tsDetail
+		desk.json("GET", "/api/ops/conversations/"+id, nil, &d)
+		return d.Conversation.Address, d.Conversation.OnOrder
+	}
+	before, onOrder := detail()
+	assert.Contains(t, before, n.Address.Line1)
+	assert.Empty(t, onOrder)
+
+	e.h.Send(id, "Flat 7C, Nandini Heights, Baner Road, near the post office, "+n.Address.Pincode)
+	now, onOrder := detail()
+	assert.Equal(t, before, now, "read back, not written yet")
+	assert.Empty(t, onOrder)
+
+	e.h.Send(id, "yes")
+	now, onOrder = detail()
+	assert.Contains(t, now, "Flat 7C, Nandini Heights, Baner Road")
+	assert.Contains(t, now, n.Address.Pincode)
+	assert.Equal(t, before, onOrder)
 }
 
 // A slow TMS (a sweep holding the request budget) must not hold up the page.

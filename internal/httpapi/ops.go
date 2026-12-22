@@ -438,7 +438,26 @@ func (m *OpsModule) detail(w http.ResponseWriter, r *http.Request) {
 		m.internal(w, err)
 		return
 	}
+	if a, ok := writtenAddress(d.Writes); ok {
+		if now := addressString(a); now != d.Conversation.Address {
+			d.Conversation.Address, d.Conversation.AddressOnOrder = now, d.Conversation.Address
+		}
+	}
 	WriteJSON(w, http.StatusOK, d)
+}
+
+// writtenAddress is the last address the TMS accepted in this conversation.
+func writtenAddress(writes []APIWrite) (tms.Address, bool) {
+	for _, w := range slices.Backward(writes) {
+		if w.Action != engine.ActionAddressUpdate || w.Status != store.WriteStatusSucceeded && w.Status != store.WriteStatusSucceededReconciled {
+			continue
+		}
+		var a tms.Address
+		if json.Unmarshal(w.Payload, &a) == nil && a.Line1 != "" {
+			return a, true
+		}
+	}
+	return tms.Address{}, false
 }
 
 func approvalWriteID(convID string) string { return "approval-" + convID }

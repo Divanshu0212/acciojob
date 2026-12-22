@@ -64,6 +64,7 @@ function Header({ detail }: { detail: ConversationDetail }) {
           </div>
           <div className="mt-0.5 text-xs text-muted-foreground">
             {c.items} · {c.address}
+            {c.address_on_order ? <span className="block">New address. On the order: {c.address_on_order}</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">

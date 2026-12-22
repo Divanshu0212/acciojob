@@ -110,8 +110,11 @@ type ConversationDetailConv struct {
 	ConversationSummary
 	CustomerName string `json:"customer_name"`
 	PhoneMasked  string `json:"phone_masked"`
-	Address      string `json:"address"`
-	Items        string `json:"items"`
+	Address      string `json:"address"` // where the courier goes now
+	// AddressOnOrder is the address the order came with, once a new one has
+	// been written to the TMS.
+	AddressOnOrder string `json:"address_on_order,omitempty"`
+	Items          string `json:"items"`
 }
 
 // APIWrite is the contract's Write.
