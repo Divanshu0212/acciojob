@@ -252,7 +252,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if cfg.IngestEnabled && cfg.TMSAPIKey != "" {
 		ing, err = ingest.New(ingest.Config{Store: st, Registry: registry, Tenants: tenantSvc, APIKey: cfg.TMSAPIKey,
 			Secret: cfg.AppSecret, OptOutScope: optOutScope, Window: cfg.ContactWindow, Start: ingest.EngineStarter(eng),
-			AutoStart: cfg.IngestAutostart, StartsPerMin: cfg.IngestStartsPerMin, Logger: log})
+			AutoStart: cfg.IngestAutostart, StartsPerMin: cfg.IngestStartsPerMin, Broker: broker, Logger: log})
 		if err != nil {
 			return nil, fmt.Errorf("ingest: %w", err)
 		}
@@ -281,7 +281,8 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 			if err != nil {
 				return tms.Shipment{}, err
 			}
-			return registry.GetForTenant(key, tenantID).GetShipment(ctx, tms.P2, awb)
+			// P1: a person is looking at the page, so this goes before the NDR sweep.
+			return registry.GetForTenant(key, tenantID).GetShipment(ctx, tms.P1, awb)
 		},
 	}
 	rt.Resilience = func(ctx context.Context) (any, error) { return ops.ResiliencePayload(ctx) }
@@ -295,6 +296,9 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 }
 
 func (a *app) close() {
+	if a.ingestor != nil {
+		a.ingestor.Close()
+	}
 	a.registry.Close()
 	a.recorder.Close()
 }

@@ -68,8 +68,25 @@ type tsTimelineEvent struct {
 	CorrelationID string         `json:"correlation_id"`
 }
 
+type tsQueueRow struct {
+	ContactAt     time.Time `json:"contact_at"`
+	Source        string    `json:"source"`
+	GhostSignals  []string  `json:"ghost_signals"`
+	LanguageKnown bool      `json:"language_known"`
+	Starting      bool      `json:"starting"`
+	StartFailed   bool      `json:"start_failed"`
+}
+
+type tsPriorityFactors struct {
+	CODINR        int64   `json:"cod_inr"`
+	RescueOdds    float64 `json:"rescue_odds"`
+	AttemptWeight float64 `json:"attempt_weight"`
+}
+
 type tsSummary struct {
 	ID                 string     `json:"id"`
+	NDREventID         string     `json:"ndr_event_id"`
+	View               string     `json:"view"`
 	AWB                string     `json:"awb"`
 	Brand              string     `json:"brand"`
 	ReasonCode         string     `json:"reason_code"`
@@ -89,6 +106,9 @@ type tsSummary struct {
 	SLADueAt           *time.Time `json:"sla_due_at"`
 	ResolvedAt         *time.Time `json:"resolved_at"`
 	ChatURL            string     `json:"chat_url"`
+
+	PriorityFactors *tsPriorityFactors `json:"priority_factors"`
+	Queue           *tsQueueRow        `json:"queue"`
 }
 
 type tsListResponse struct {
@@ -148,19 +168,27 @@ type tsDetail struct {
 		Address      string `json:"address"`
 		Items        string `json:"items"`
 	} `json:"conversation"`
-	Messages    []tsMessage       `json:"messages"`
-	Timeline    []tsTimelineEvent `json:"timeline"`
-	TMSTimeline []struct {
+	Messages []tsMessage       `json:"messages"`
+	Timeline []tsTimelineEvent `json:"timeline"`
+	Writes   []tsWrite         `json:"writes"`
+	Trace    []tsTraceStep     `json:"trace"`
+}
+
+type tsTMSTimeline struct {
+	Entries []struct {
 		At     time.Time `json:"at"`
 		Event  string    `json:"event"`
 		Detail string    `json:"detail"`
-	} `json:"tms_timeline"`
-	TMSTimelineStale bool          `json:"tms_timeline_stale"` // extension
-	Writes           []tsWrite     `json:"writes"`
-	Trace            []tsTraceStep `json:"trace"`
-	Handoff          *struct {
+	} `json:"entries"`
+	ReadAt *time.Time `json:"read_at"`
+	Stale  bool       `json:"stale"`
+}
+
+type tsHandoff struct {
+	Handoff *struct {
 		Summary        string `json:"summary"`
 		SuggestedReply string `json:"suggested_reply"`
+		Source         string `json:"source"`
 	} `json:"handoff"`
 }
 
@@ -423,33 +451,128 @@ func TestOpsDetailShape(t *testing.T) {
 	assert.Equal(t, "SUCCEEDED", d.Writes[0].Status)
 	assert.True(t, strings.HasPrefix(d.Writes[0].IdempotencyKey, "ndr-"))
 
-	// live TMS timeline from the fake
+	// the shipment's own history comes from the TMS, on its own endpoint
+	var tl tsTMSTimeline
+	code, b = desk.do("GET", "/api/ops/conversations/"+id+"/tms-timeline", nil)
+	require.Equal(t, 200, code, string(b))
+	strictJSON(t, b, &tl)
 	evs := []string{}
-	for _, x := range d.TMSTimeline {
+	for _, x := range tl.Entries {
 		evs = append(evs, x.Event)
 	}
 	assert.Contains(t, evs, tms.EventReattemptScheduled)
-	assert.False(t, d.TMSTimelineStale)
-	assert.Nil(t, d.Handoff, "no handoff card for an agent-resolved conversation")
-
-	// TMS down: cached copy (30s) is served; with no cache, stale + empty
-	e.h.TMS.Close()
-	var d2 tsDetail
-	desk.json("GET", "/api/ops/conversations/"+id, nil, &d2)
-	assert.Len(t, d2.TMSTimeline, len(d.TMSTimeline))
-
-	// handoff card after takeover
-	desk.json("POST", "/api/ops/conversations/"+id+"/takeover", map[string]any{}, nil)
-	var d3 tsDetail
-	desk.json("GET", "/api/ops/conversations/"+id, nil, &d3)
-	require.NotNil(t, d3.Handoff)
-	assert.Contains(t, d3.Handoff.Summary, "Reason:")
-	assert.NotEmpty(t, d3.Handoff.SuggestedReply)
+	assert.False(t, tl.Stale)
+	require.NotNil(t, tl.ReadAt)
 
 	code, _ = desk.do("GET", "/api/ops/conversations/00000000-0000-0000-0000-000000000000", nil)
 	assert.Equal(t, 404, code)
-	code, _ = desk.do("GET", "/api/ops/conversations/not-a-uuid", nil)
-	assert.Equal(t, 404, code)
+	for _, p := range []string{"not-a-uuid", "not-a-uuid/tms-timeline", "not-a-uuid/handoff"} {
+		code, _ = desk.do("GET", "/api/ops/conversations/"+p, nil)
+		assert.Equal(t, 404, code, p)
+	}
+}
+
+// A slow TMS (a sweep holding the request budget) must not hold up the page.
+func TestOpsDetailDoesNotWaitForTheTMS(t *testing.T) {
+	e := newOpsEnv(t, enginetest.Options{})
+	desk := e.desk()
+	id, _ := e.start(tms.ReasonCustomerNotReachable)
+	read, calls := e.ops.Shipments, 0
+	release := make(chan struct{})
+	e.ops.Shipments = func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
+		calls++
+		select {
+		case <-release:
+			return read(ctx, tenantID, awb)
+		case <-ctx.Done():
+			return tms.Shipment{}, ctx.Err()
+		}
+	}
+	e.ops.TMSTimelineTimeout = 50 * time.Millisecond
+
+	var d tsDetail
+	desk.json("GET", "/api/ops/conversations/"+id, nil, &d)
+	assert.NotEmpty(t, d.Messages)
+	assert.Zero(t, calls, "the detail never reads the TMS")
+
+	path := "/api/ops/conversations/" + id + "/tms-timeline"
+	var tl tsTMSTimeline
+	desk.json("GET", path, nil, &tl)
+	assert.True(t, tl.Stale)
+	assert.Nil(t, tl.ReadAt, "never read: not the same as an empty history")
+	assert.NotNil(t, tl.Entries)
+
+	close(release)
+	e.ops.TMSTimelineTimeout = 5 * time.Second
+	var ok tsTMSTimeline
+	desk.json("GET", path, nil, &ok)
+	assert.False(t, ok.Stale)
+	assert.NotEmpty(t, ok.Entries)
+
+	// TMS down after a change: the last copy, marked as such.
+	e.h.TMS.Close()
+	e.h.Clock.Advance(time.Minute)
+	desk.json("POST", "/api/ops/conversations/"+id+"/takeover", map[string]any{}, nil)
+	var old tsTMSTimeline
+	desk.json("GET", path, nil, &old)
+	assert.True(t, old.Stale)
+	assert.Equal(t, ok.Entries, old.Entries)
+	require.NotNil(t, old.ReadAt)
+	assert.True(t, old.ReadAt.Equal(*ok.ReadAt))
+}
+
+func TestOpsHandoffCard(t *testing.T) {
+	e := newOpsEnv(t, enginetest.Options{})
+	desk := e.desk()
+	card := func(id string) tsHandoff {
+		var h tsHandoff
+		code, b := desk.do("GET", "/api/ops/conversations/"+id+"/handoff", nil)
+		require.Equal(t, 200, code, string(b))
+		strictJSON(t, b, &h)
+		return h
+	}
+	takeover := func(id string) {
+		desk.json("POST", "/api/ops/conversations/"+id+"/takeover", map[string]any{}, nil)
+	}
+	lines := func(h tsHandoff) []string {
+		require.NotNil(t, h.Handoff)
+		ls := strings.Split(h.Handoff.Summary, "\n")
+		require.Len(t, ls, 3, "a three-line summary")
+		return ls
+	}
+
+	id, n := e.start(tms.ReasonFutureDeliveryRequested)
+	assert.Nil(t, card(id).Handoff, "no card while the agent handles it")
+	takeover(id)
+	h := card(id)
+	ls := lines(h)
+	assert.Contains(t, ls[0], n.CourierRemark)
+	assert.Contains(t, ls[1], "has not replied")
+	assert.Contains(t, ls[2], "day and time")
+	assert.Equal(t, "record", h.Handoff.Source)
+	assert.NotContains(t, h.Handoff.Summary, n.Customer.Phone)
+
+	// The card follows the conversation: what the customer wrote, and the
+	// proposal that still needs their yes, in their language.
+	hiNDR := e.h.NewNDR(tms.ReasonCustomerNotReachable, "hi")
+	hi, _ := e.h.Start(hiNDR.AWB)
+	e.h.Send(hi, "कल शाम को भेज दीजिए")
+	takeover(hi)
+	h = card(hi)
+	ls = lines(h)
+	assert.Contains(t, ls[1], "कल शाम को भेज दीजिए")
+	assert.Contains(t, ls[2], "evening")
+	assert.Regexp(t, `[\x{0900}-\x{097F}]`, h.Handoff.SuggestedReply, "suggested in the customer's language")
+
+	// The agent gave up: the card says why.
+	ask, _ := e.start(tms.ReasonCustomerRefused)
+	e.h.Send(ask, "I want to talk to a human")
+	ls = lines(card(ask))
+	assert.Contains(t, ls[2], "asked for a person")
+
+	// Handed back: no card, nothing is waiting for the desk.
+	desk.json("POST", "/api/ops/conversations/"+hi+"/handback", map[string]any{}, nil)
+	assert.Nil(t, card(hi).Handoff)
 }
 
 // ---- human controls -------------------------------------------------------------------
@@ -628,7 +751,11 @@ func TestOpsApproveFlow(t *testing.T) {
 	require.NotNil(t, pending, "a pending write is listed: %+v", d.Writes)
 	assert.Equal(t, "reattempt", pending.Action)
 	assert.Equal(t, "2026-12-23", pending.Payload["date"])
-	require.NotNil(t, d.Handoff, "awaiting approval shows the card")
+	assert.Equal(t, "needs_human", d.Conversation.View)
+	var card tsHandoff
+	lead.json("GET", "/api/ops/conversations/"+id+"/handoff", nil, &card)
+	require.NotNil(t, card.Handoff, "awaiting approval shows the card")
+	assert.Contains(t, card.Handoff.Summary, "waits for your approval")
 
 	var r tsActionResponse
 	lead.json("POST", "/api/ops/conversations/"+id+"/approve", map[string]string{"write_id": pending.ID}, &r)

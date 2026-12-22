@@ -194,6 +194,9 @@ type SettingsResp struct {
 	LLM            LLMInfo             `json:"llm"`
 	ReminderDelayS int                 `json:"reminder_delay_s"`
 	HandoffDelayS  int                 `json:"handoff_delay_s"`
+	// Unit costs behind the money figures (RTO_COST_INR, MSG_COST_INR).
+	RTOCostINR float64 `json:"rto_cost_inr"`
+	MsgCostINR float64 `json:"msg_cost_inr"`
 }
 
 func (m *OpsModule) settingsResp(r *http.Request, s store.Settings) (SettingsResp, error) {
@@ -212,6 +215,9 @@ func (m *OpsModule) settingsResp(r *http.Request, s store.Settings) (SettingsRes
 		ReminderDelayS: int(m.ReminderDelay / time.Second), HandoffDelayS: int(m.HandoffDelay / time.Second)}
 	if m.Chaos != nil {
 		out.Chaos = m.Chaos.T.Get().Settings()
+	}
+	if m.Metrics != nil {
+		out.RTOCostINR, out.MsgCostINR = m.Metrics.RTOCostINR, m.Metrics.MsgCostINR
 	}
 	if s.ReminderDelayS > 0 {
 		out.ReminderDelayS = s.ReminderDelayS

@@ -75,28 +75,34 @@ func APIMessages(ms []store.Message, includeDrafts bool) []APIMessage {
 	return out
 }
 
-// ConversationSummary is the contract's ConversationSummary.
+// ConversationSummary is one row of the live queue: a conversation, or (with
+// Queue set) an NDR nobody has contacted yet, whose id is its NDR event id.
 type ConversationSummary struct {
-	ID                 string          `json:"id"`
-	AWB                string          `json:"awb"`
-	Brand              string          `json:"brand"`
-	ReasonCode         string          `json:"reason_code"`
-	CourierRemark      string          `json:"courier_remark"`
-	Language           string          `json:"language"`
-	State              string          `json:"state"`
-	Owner              string          `json:"owner"`
-	Outcome            json.RawMessage `json:"outcome"`
-	CODAmount          int64           `json:"cod_amount"`
-	AttemptNo          int             `json:"attempt_no"`
-	Priority           float64         `json:"priority"`
-	Flags              []string        `json:"flags"`
-	AttemptedAt        time.Time       `json:"attempted_at"`
-	OpenedAt           *time.Time      `json:"opened_at"`
-	LastMessageAt      *time.Time      `json:"last_message_at"`
-	LastMessagePreview *string         `json:"last_message_preview"`
-	SLADueAt           *time.Time      `json:"sla_due_at"`
-	ResolvedAt         *time.Time      `json:"resolved_at"`
-	ChatURL            string          `json:"chat_url"`
+	ID            string          `json:"id"`
+	NDREventID    string          `json:"ndr_event_id"`
+	View          string          `json:"view"` // waiting | scheduled | in_progress | needs_human | done
+	AWB           string          `json:"awb"`
+	Brand         string          `json:"brand"`
+	ReasonCode    string          `json:"reason_code"`
+	CourierRemark string          `json:"courier_remark"`
+	Language      string          `json:"language"`
+	State         string          `json:"state"`
+	Owner         string          `json:"owner"`
+	Outcome       json.RawMessage `json:"outcome"`
+	CODAmount     int64           `json:"cod_amount"`
+	AttemptNo     int             `json:"attempt_no"`
+	Priority      float64         `json:"priority"` // ₹ at risk
+	// PriorityFactors explain Priority (absent if it was scored differently).
+	PriorityFactors    *store.PriorityFactors `json:"priority_factors,omitempty"`
+	Flags              []string               `json:"flags"`
+	AttemptedAt        time.Time              `json:"attempted_at"`
+	OpenedAt           *time.Time             `json:"opened_at"`
+	LastMessageAt      *time.Time             `json:"last_message_at"`
+	LastMessagePreview *string                `json:"last_message_preview"`
+	SLADueAt           *time.Time             `json:"sla_due_at"`
+	ResolvedAt         *time.Time             `json:"resolved_at"`
+	ChatURL            string                 `json:"chat_url"` // "" until a conversation exists
+	Queue              *QueueRow              `json:"queue,omitempty"`
 }
 
 // ConversationDetailConv is the detail view's conversation block.
@@ -142,24 +148,32 @@ type TMSTimelineEntry struct {
 	Detail string    `json:"detail"`
 }
 
-// Handoff is the handoff card.
-type Handoff struct {
-	Summary        string `json:"summary"`
-	SuggestedReply string `json:"suggested_reply"`
+// TMSTimeline is GET /api/ops/conversations/{id}/tms-timeline: the
+// shipment's own history as the TMS has it.
+type TMSTimeline struct {
+	Entries []TMSTimelineEntry `json:"entries"`
+	// ReadAt is when the TMS last answered; null = never for this shipment.
+	ReadAt *time.Time `json:"read_at"`
+	// Stale: the TMS did not answer now; Entries are from ReadAt (or empty).
+	Stale bool `json:"stale"`
 }
 
-// ConversationDetail is GET /api/ops/conversations/{id}.
+// Handoff is the handoff card.
+type Handoff struct {
+	Summary        string `json:"summary"` // three lines
+	SuggestedReply string `json:"suggested_reply"`
+	Source         string `json:"source"` // record (built from our data) | llm
+}
+
+// ConversationDetail is GET /api/ops/conversations/{id}: everything we hold
+// ourselves. The TMS timeline and the handoff card depend on other systems
+// and have their own endpoints, so the page never waits for them.
 type ConversationDetail struct {
 	Conversation ConversationDetailConv `json:"conversation"`
 	Messages     []APIMessage           `json:"messages"`
 	Timeline     []any                  `json:"timeline"`
-	TMSTimeline  []TMSTimelineEntry     `json:"tms_timeline"`
-	// TMSTimelineStale (extension) is set when the TMS could not be read
-	// and the timeline is from cache (or empty).
-	TMSTimelineStale bool              `json:"tms_timeline_stale,omitempty"`
-	Writes           []APIWrite        `json:"writes"`
-	Trace            []json.RawMessage `json:"trace"`
-	Handoff          *Handoff          `json:"handoff"`
+	Writes       []APIWrite             `json:"writes"`
+	Trace        []json.RawMessage      `json:"trace"`
 }
 
 // CallEvent is the chat stream's `call` event.

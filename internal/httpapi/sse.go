@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Divanshu0212/acciojob/internal/channels"
+	"github.com/Divanshu0212/acciojob/internal/ingest"
 	"github.com/Divanshu0212/acciojob/internal/store"
 )
 
@@ -270,6 +271,8 @@ type Realtime struct {
 	Chat   *Hub
 	// Summary renders a conversation for conversation.updated.
 	Summary func(ctx context.Context, id string) (ConversationSummary, error)
+	// WaitingRows renders waiting NDRs for queue.updated.
+	WaitingRows func(ctx context.Context, ids []string) ([]ConversationSummary, error)
 	// Kpis / Resilience feed metrics.tick (10s) and resilience.tick (5s).
 	// Nil disables the tick. They run only while an ops client is connected.
 	Kpis       func(ctx context.Context) (any, error)
@@ -350,6 +353,10 @@ func (rt *Realtime) handle(ctx context.Context, ev channels.Event) {
 		if c, ok := ev.Data.(store.Conversation); ok {
 			rt.Chat.Publish("state", ev.ConversationID, map[string]string{"state": c.State})
 		}
+	case ingest.EventQueueUpdated:
+		if q, ok := ev.Data.(ingest.QueueEvent); ok {
+			rt.queueUpdated(ctx, q)
+		}
 	case channels.EventMessageCreated:
 		me, ok := ev.Data.(channels.MessageEvent)
 		if !ok {
@@ -366,6 +373,29 @@ func (rt *Realtime) handle(ctx context.Context, ev channels.Event) {
 			return
 		}
 		rt.Ops.Publish(ev.Type, ev.ConversationID, te)
+	}
+}
+
+func (rt *Realtime) queueUpdated(ctx context.Context, q ingest.QueueEvent) {
+	out := QueueUpdate{Added: []ConversationSummary{}, Starting: q.Starting, Stopped: q.Stopped}
+	if len(q.Added) > 0 && rt.WaitingRows != nil {
+		sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		rows, err := rt.WaitingRows(sctx, q.Added)
+		if err != nil {
+			rt.Logger.Warn("sse queue rows", "rows", len(q.Added), "err", err)
+			return
+		}
+		out.Added = rows
+	}
+	if out.Starting == nil {
+		out.Starting = []string{}
+	}
+	if out.Stopped == nil {
+		out.Stopped = []ingest.StartStop{}
+	}
+	if len(out.Added)+len(out.Starting)+len(out.Stopped) > 0 {
+		rt.Ops.Publish(ingest.EventQueueUpdated, "", out)
 	}
 }
 

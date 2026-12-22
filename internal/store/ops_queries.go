@@ -445,6 +445,7 @@ func GetConversationSummary(ctx context.Context, q DBTX, id string) (ConvSummary
 // ListWaitingByID loads the given NDR events that are (still) waiting for a
 // first contact, highest priority first.
 func ListWaitingByID(ctx context.Context, q DBTX, scope WaitingScope, ids []string) ([]ConvSummaryRow, error) {
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !looksLikeUUID(id) })
 	if scope.TenantID == "" || len(ids) == 0 {
 		return []ConvSummaryRow{}, nil
 	}

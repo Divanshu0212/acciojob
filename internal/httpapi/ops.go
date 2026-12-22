@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +23,6 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/channels"
 	"github.com/Divanshu0212/acciojob/internal/chaos"
 	"github.com/Divanshu0212/acciojob/internal/clock"
-	"github.com/Divanshu0212/acciojob/internal/ingest"
 	"github.com/Divanshu0212/acciojob/internal/insights"
 	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/metrics"
@@ -47,11 +48,6 @@ var _ OpsEngine = (*engine.Engine)(nil)
 // ShipmentReader reads a shipment from the TMS for a tenant (lane P2).
 type ShipmentReader func(ctx context.Context, tenantID, awb string) (tms.Shipment, error)
 
-// QueueStarter opens conversations for the highest-priority queued NDRs.
-type QueueStarter interface {
-	StartTop(ctx context.Context, n int, o ingest.StartOptions) (ingest.StartReport, error)
-}
-
 // LLMInfo is shown on the Settings page.
 type LLMInfo struct {
 	Mode     string `json:"mode"`
@@ -74,8 +70,8 @@ type OpsModule struct {
 	Chaos      *chaos.Controller // nil: chaos settings are stored but not applied
 	Shipments  ShipmentReader    // nil: no live TMS timeline
 	Calls      *CallRegistry
-	// Queue starts the top queued NDRs (ingest.Ingestor); nil = the
-	// POST /api/ops/queue/start endpoint answers 404.
+	// Queue is the NDR intake (ingest.Ingestor): the waiting rows of the
+	// queue and their start buttons. Nil = ingestion off, no waiting rows.
 	Queue QueueStarter
 
 	Secret        string
@@ -90,8 +86,9 @@ type OpsModule struct {
 	Clock         clock.Clock
 	Logger        *slog.Logger
 
-	// TMSTimelineTTL caches the live TMS timeline per conversation (30s).
-	TMSTimelineTTL time.Duration
+	// TMSTimelineTTL caches the live TMS timeline per conversation (30s);
+	// TMSTimelineTimeout bounds one read (15s: a sweep can hold the budget).
+	TMSTimelineTTL, TMSTimelineTimeout time.Duration
 
 	once     sync.Once
 	tmsMu    sync.Mutex
@@ -125,10 +122,16 @@ func (m *OpsModule) init() {
 		if m.TMSTimelineTTL == 0 {
 			m.TMSTimelineTTL = 30 * time.Second
 		}
+		if m.TMSTimelineTimeout == 0 {
+			m.TMSTimelineTimeout = 15 * time.Second
+		}
 		m.tmsCache = map[string]tmsCached{}
 		m.hoCache = map[string]hoCached{}
 		if m.Realtime != nil && m.Realtime.Summary == nil {
 			m.Realtime.Summary = m.Summary
+		}
+		if m.Realtime != nil && m.Realtime.WaitingRows == nil {
+			m.Realtime.WaitingRows = m.WaitingRows
 		}
 	})
 }
@@ -144,12 +147,16 @@ func (m *OpsModule) Mount(r chi.Router) {
 		r.Get("/api/ops/me", m.me)
 		r.Get("/api/ops/conversations", m.list)
 		r.Get("/api/ops/conversations/{id}", m.detail)
+		r.Get("/api/ops/conversations/{id}/tms-timeline", m.tmsTimeline)
+		r.Get("/api/ops/conversations/{id}/handoff", m.handoffCard)
 		r.Post("/api/ops/conversations/{id}/takeover", m.takeover)
 		r.Post("/api/ops/conversations/{id}/handback", m.handback)
 		r.Post("/api/ops/conversations/{id}/reply", m.reply)
 		r.Post("/api/ops/conversations/{id}/actions/{kind}", m.action)
 		r.Post("/api/ops/conversations/{id}/approve", m.approve)
 		r.Post("/api/ops/conversations/{id}/call", m.call)
+		r.Get("/api/ops/queue", m.queueStatus)
+		r.Post("/api/ops/queue/{id}/start", m.queueStartOne)
 		r.Get("/api/ops/metrics", m.metrics)
 		r.Get("/api/ops/resilience", m.resilience)
 		r.Get("/api/ops/insights", m.insights)
@@ -212,7 +219,7 @@ func decodeOptional(w http.ResponseWriter, r *http.Request, dst any) bool {
 // ToSummary renders a queue row.
 func (m *OpsModule) ToSummary(s store.ConvSummaryRow) ConversationSummary {
 	out := ConversationSummary{
-		ID: s.ID, AWB: s.AWB, Brand: s.Brand, ReasonCode: s.ReasonCode, CourierRemark: s.CourierRemark,
+		ID: s.ID, NDREventID: s.NDREventID, View: s.View, AWB: s.AWB, Brand: s.Brand, ReasonCode: s.ReasonCode, CourierRemark: s.CourierRemark,
 		Language: s.Language, State: s.State, Owner: s.Owner, Outcome: s.Outcome, CODAmount: s.CODAmount,
 		AttemptNo: s.AttemptNo, Priority: round2(s.Priority), Flags: s.Flags, LastMessageAt: utcPtr(s.LastMessageAt),
 		LastMessagePreview: s.LastMessagePreview, SLADueAt: utcPtr(s.SLADueAt), ResolvedAt: utcPtr(s.ResolvedAt),
@@ -229,6 +236,9 @@ func (m *OpsModule) ToSummary(s store.ConvSummaryRow) ConversationSummary {
 	}
 	if out.Flags == nil {
 		out.Flags = []string{}
+	}
+	if f := store.ScorePriority(s.CODAmount, s.ReasonCode, s.AttemptNo); math.Abs(f.Score-s.Priority) < 0.02 {
+		out.PriorityFactors = &f
 	}
 	return out
 }
@@ -320,9 +330,19 @@ func decodeCursor(s string) (*store.ConvCursor, error) {
 func (m *OpsModule) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := store.ConvFilter{
+		Views: splitList(q.Get("view")), Sort: strings.TrimSpace(q.Get("sort")),
 		States: splitList(q.Get("state")), Reasons: splitList(q.Get("reason")), Languages: splitList(q.Get("language")),
 		Brands: splitList(q.Get("brand")), Flags: splitList(q.Get("flag")), Outcomes: splitList(q.Get("outcome")),
 		AWBPrefix: strings.TrimSpace(q.Get("q")),
+	}
+	if !store.ValidSort(f.Sort) || slices.ContainsFunc(f.Views, func(v string) bool { return !store.ValidView(v) }) {
+		WriteError(w, http.StatusBadRequest, "bad_request", "unknown view or sort")
+		return
+	}
+	var err error
+	if f.ResolvedFrom, err = parseWhen(q.Get("resolved_from"), false); err != nil {
+		WriteError(w, http.StatusBadRequest, "bad_request", "resolved_from must be YYYY-MM-DD or RFC 3339")
+		return
 	}
 	limit := 100
 	if v := q.Get("limit"); v != "" {
@@ -342,16 +362,16 @@ func (m *OpsModule) list(w http.ResponseWriter, r *http.Request) {
 		}
 		cur = c
 	}
+	if f.Waiting, err = m.scope(r.Context()); err != nil {
+		m.internal(w, err)
+		return
+	}
 	rows, next, total, err := store.ListConversationSummaries(r.Context(), m.Store.Pool, f, cur, limit)
 	if err != nil {
 		m.internal(w, err)
 		return
 	}
-	items := make([]ConversationSummary, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, m.ToSummary(row))
-	}
-	WriteJSON(w, http.StatusOK, listResp{Items: items, NextCursor: encodeCursor(next), Total: total})
+	WriteJSON(w, http.StatusOK, listResp{Items: m.summaries(rows, f.Waiting), NextCursor: encodeCursor(next), Total: total})
 }
 
 // ---- detail -----------------------------------------------------------------
@@ -416,8 +436,6 @@ func (m *OpsModule) detail(w http.ResponseWriter, r *http.Request) {
 		m.internal(w, err)
 		return
 	}
-	d.TMSTimeline, d.TMSTimelineStale = m.tmsTimeline(ctx, s)
-	d.Handoff = m.handoff(ctx, s)
 	WriteJSON(w, http.StatusOK, d)
 }
 
@@ -444,105 +462,61 @@ func (m *OpsModule) writes(ctx context.Context, s store.ConvSummaryRow) ([]APIWr
 	return out, nil
 }
 
-// tmsTimeline reads the shipment's own timeline (lane P2). The copy is
+// tmsTimeline serves the shipment's own history from the TMS. The copy is
 // cached for 30s unless the conversation changed since (a write may have
-// landed). When the TMS is down it serves the last cached copy
-// (stale=true) or nothing.
-func (m *OpsModule) tmsTimeline(ctx context.Context, s store.ConvSummaryRow) ([]TMSTimelineEntry, bool) {
+// landed). When the TMS does not answer, the last copy is served as stale.
+func (m *OpsModule) tmsTimeline(w http.ResponseWriter, r *http.Request) {
+	s, err := store.GetConversationSummary(r.Context(), m.Store.Pool, chi.URLParam(r, "id"))
+	if err != nil {
+		m.storeError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, m.readTMSTimeline(r.Context(), s))
+}
+
+func (m *OpsModule) readTMSTimeline(ctx context.Context, s store.ConvSummaryRow) TMSTimeline {
 	m.tmsMu.Lock()
 	c, ok := m.tmsCache[s.ID]
 	m.tmsMu.Unlock()
+	out := TMSTimeline{Entries: []TMSTimelineEntry{}}
+	if ok {
+		out.Entries, out.ReadAt = c.entries, utcPtr(&c.at)
+	}
 	if ok && time.Since(c.at) < m.TMSTimelineTTL && c.updated.Equal(s.UpdatedAt) {
-		return c.entries, false
+		return out
 	}
 	if m.Shipments == nil {
-		return []TMSTimelineEntry{}, false
+		out.Stale = true
+		return out
 	}
-	tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	tctx, cancel := context.WithTimeout(ctx, m.TMSTimelineTimeout)
 	defer cancel()
 	sh, err := m.Shipments(tctx, s.TenantID, s.AWB)
 	if err != nil {
-		m.Logger.Warn("tms timeline unavailable", "conversation_id", s.ID, "err", err)
-		if ok {
-			return c.entries, true
+		if ctx.Err() == nil { // not just a closed tab
+			m.Logger.Warn("tms timeline unavailable", "conversation_id", s.ID, "err", err)
 		}
-		return []TMSTimelineEntry{}, true
+		out.Stale = true
+		return out
 	}
-	entries := make([]TMSTimelineEntry, 0, len(sh.Timeline))
+	now := time.Now().UTC()
+	out = TMSTimeline{Entries: make([]TMSTimelineEntry, 0, len(sh.Timeline)), ReadAt: &now}
 	for _, e := range sh.Timeline {
-		entries = append(entries, TMSTimelineEntry{At: e.At.UTC(), Event: e.Event, Detail: e.Detail})
+		out.Entries = append(out.Entries, TMSTimelineEntry{At: e.At.UTC(), Event: e.Event, Detail: e.Detail})
 	}
 	m.tmsMu.Lock()
 	if len(m.tmsCache) > 2000 {
 		m.tmsCache = map[string]tmsCached{}
 	}
-	m.tmsCache[s.ID] = tmsCached{at: time.Now(), updated: s.UpdatedAt, entries: entries}
+	m.tmsCache[s.ID] = tmsCached{at: now, updated: s.UpdatedAt, entries: out.Entries}
 	m.tmsMu.Unlock()
-	return entries, false
+	return out
 }
 
 func (m *OpsModule) invalidateTMS(id string) {
 	m.tmsMu.Lock()
 	delete(m.tmsCache, id)
 	m.tmsMu.Unlock()
-}
-
-func needsHandoffCard(s store.ConvSummaryRow) bool {
-	if s.Owner == store.OwnerHuman || s.State == store.StateHandedToOps || s.State == store.StateQueued {
-		return true
-	}
-	for _, f := range s.Flags {
-		if f == store.FlagNeedsHuman || f == store.FlagAwaitingApproval {
-			return true
-		}
-	}
-	return false
-}
-
-var fallbackReplies = map[string]string{
-	tms.ReasonCustomerNotReachable:    "Hi, this is the Dellivery support desk. Sorry we missed you. Which day and time (morning, afternoon or evening) works for the re-delivery?",
-	tms.ReasonFutureDeliveryRequested: "Hi, this is the Dellivery support desk. Which date would you like the delivery on? We can schedule up to 3 days ahead.",
-	tms.ReasonAddressIssue:            "Hi, this is the Dellivery support desk. Could you share the full address with a landmark and the 6-digit pincode?",
-	tms.ReasonCODNotReady:             "Hi, this is the Dellivery support desk. Would you like to pay online instead, or should we come back on another day?",
-	tms.ReasonCustomerRefused:         "Hi, this is the Dellivery support desk. Could you tell us why you didn't take the parcel? We can re-deliver or arrange a return.",
-}
-
-// handoff is the cached handoff card (keyed by the conversation's
-// updated_at, so it is rebuilt only when the conversation changed).
-func (m *OpsModule) handoff(ctx context.Context, s store.ConvSummaryRow) *Handoff {
-	if !needsHandoffCard(s) {
-		return nil
-	}
-	m.hoMu.Lock()
-	c, ok := m.hoCache[s.ID]
-	m.hoMu.Unlock()
-	if ok && c.updated.Equal(s.UpdatedAt) {
-		return c.h
-	}
-	hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	sum, err := m.Engine.HandoffSummary(hctx, s.ID)
-	if err != nil {
-		m.Logger.Warn("handoff summary", "conversation_id", s.ID, "err", err)
-		return nil
-	}
-	lines := []string{}
-	for _, l := range []struct{ k, v string }{{"Reason", sum.Reason}, {"Customer said", sum.CustomerSaid}, {"Blocked", sum.Blocked}} {
-		if strings.TrimSpace(l.v) != "" {
-			lines = append(lines, l.k+": "+strings.TrimSpace(l.v))
-		}
-	}
-	h := &Handoff{Summary: strings.Join(lines, "\n"), SuggestedReply: strings.TrimSpace(sum.SuggestedReply)}
-	if h.SuggestedReply == "" {
-		h.SuggestedReply = fallbackReplies[s.ReasonCode]
-	}
-	m.hoMu.Lock()
-	if len(m.hoCache) > 2000 {
-		m.hoCache = map[string]hoCached{}
-	}
-	m.hoCache[s.ID] = hoCached{updated: s.UpdatedAt, h: h}
-	m.hoMu.Unlock()
-	return h
 }
 
 // ---- human controls -----------------------------------------------------------
@@ -819,35 +793,4 @@ func (m *OpsModule) call(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, user(r), "call", id, map[string]any{"call_id": callID})
 	WriteJSON(w, http.StatusOK, callResp{CallID: callID})
-}
-
-type queueStartReq struct {
-	N int `json:"n"`
-}
-
-// queueStart (lead) starts up to n (1..50, default 5) of the highest-priority
-// queued NDRs now, ignoring the contact window but not the start budget.
-func (m *OpsModule) queueStart(w http.ResponseWriter, r *http.Request) {
-	if m.Queue == nil {
-		WriteError(w, http.StatusNotFound, "not_found", "NDR ingestion is not enabled (INGEST_ENABLED, TMS_API_KEY)")
-		return
-	}
-	var req queueStartReq
-	if !decodeOptional(w, r, &req) {
-		return
-	}
-	if req.N == 0 {
-		req.N = 5
-	}
-	if req.N < 1 || req.N > 50 {
-		WriteError(w, http.StatusBadRequest, "bad_request", "n must be 1..50")
-		return
-	}
-	rep, err := m.Queue.StartTop(r.Context(), req.N, ingest.StartOptions{IgnoreWindow: true})
-	m.audit(r, user(r), "queue.start", "", map[string]any{"n": req.N, "started": len(rep.Started), "ok": err == nil})
-	if err != nil {
-		m.internal(w, err)
-		return
-	}
-	WriteJSON(w, http.StatusOK, rep)
 }
