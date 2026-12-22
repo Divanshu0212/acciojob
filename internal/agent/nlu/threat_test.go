@@ -45,3 +45,16 @@ func TestARefusalNextToMoneyStaysARefusal(t *testing.T) {
 		assert.True(t, r.Has(IntentRefuseDontWant), "%q %v", s, r.Reasons)
 	}
 }
+
+// "cancel" and "discount" are used in every language here: the small words
+// around them say which one it is.
+func TestLoanwordsWithHindiVerbsAreHinglish(t *testing.T) {
+	for _, s := range []string{"discount do warna cancel kar do", "cancel kar do", "address change kardo", "delivery reschedule kar dena"} {
+		r := Parse(s, Context{ReasonCode: ReasonNotReachable, Expected: ExpectDateSlot})
+		assert.Equal(t, LangHinglish, r.Language.Code, "%q %v", s, r.Reasons)
+	}
+	for _, s := range []string{"cancel", "discount or cancel", "reschedule the delivery"} {
+		r := Parse(s, Context{ReasonCode: ReasonNotReachable, Expected: ExpectDateSlot})
+		assert.Equal(t, LangEnglish, r.Language.Code, "%q %v", s, r.Reasons)
+	}
+}
