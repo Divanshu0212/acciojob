@@ -77,6 +77,9 @@ func (lx *lexicon) extractAddress(s string, toks []Token, reasons *[]string) (*A
 			continue
 		}
 		for _, seg := range splitSegments(s, sp[0], sp[1]) {
+			if lx.isAttemptDispute(s[seg[0]:seg[1]]) {
+				continue // "nobody came to my house" is a complaint, not an address
+			}
 			b.segment(s, seg[0], seg[1], pin)
 		}
 	}
