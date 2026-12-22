@@ -123,6 +123,7 @@ phrases:
   optout_stop: ["band karo", "band kar do", "band kardo", "band kijiye", "band kar dijiye", "band karein",
                 "band kare", "band karna", "bnd karo", "bnd kro", "band kro", "rok do", "roko", "rokiye", "rok dijiye",
                 "bas karo", "bas kijiye", "bhejna band", "bhejna bnd"]
+  optout_unwanted: ["nahi chahiye", "nahin chahiye", "zarurat nahi", "zaroorat nahi", "jarurat nahi", "nahi mangta"]
   optout_neg: ["mat bhejo", "mat bhejna", "mat bhejiye", "mat bhejen", "mat karo", "mat kijiye", "mat kro",
                "na bheje", "na bhejo", "nahi bhejna", "mat karna"]
   optout_noun: [message*, msg*, mesage*, mssg*, sms*, call, calls, whatsapp*]

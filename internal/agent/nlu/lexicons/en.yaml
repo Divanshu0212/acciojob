@@ -157,6 +157,9 @@ phrases:
   # Opt-out building blocks (rules.go optOut): a stop-type verb anywhere in a
   # sentence with a message noun, or a self-contained negative imperative.
   optout_stop: [stop, stopp, quit, cease, "no more", "enough of", "enough with"]
+  # an opt-out only with a message noun right next to it ("dont want your texts")
+  optout_unwanted: ["dont want", "do not want", "dont need", "do not need", "not interested in", "no need of", "no need for",
+                    "dont want to receive", "do not want to receive", "dont want to get", "do not want to get", "dont wanna get"]
   optout_neg: ["dont messag*", "dont msg*", "dont text*", "dont sms*", "dont contact*", "dont ping*",
                "dont whatsapp*", "dont call", "dont call me", "dont send * messag*", "dont send * msg*",
                "dont send * text*", "dont send * sms*", "dont ever messag*", "dont ever text*",

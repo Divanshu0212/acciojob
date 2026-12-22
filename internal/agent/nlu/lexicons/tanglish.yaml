@@ -112,6 +112,7 @@ phrases:
   neutral: [amma, appa, akka, anna, thambi, "kaasu illa", "panam illa", "cash illa", "veetla illa", "veetla illai", "phone edukkala",
             "oorla illa", "paravaillai", "paravaala", "prachanai illa"]
   optout_stop: [niruth*, nirutth*, "stop pannunga", podhum, pothum]
+  optout_unwanted: [vendam, vendaam, venda, venam, venaam, "thevai illa", "theva illa", "thevai illai"]
   optout_neg: [anuppatheenga, anupatheenga, anuppadheenga, anupadheenga, anuppaatheenga, anuppaadheenga,
                podatheenga, podadheenga, podaatheenga, pannatheenga, pannadheenga, pannaatheenga,
                "anuppa vendam", "anupa vendam", "panna vendam", "poda vendam", kupdatheenga, koopidatheenga]

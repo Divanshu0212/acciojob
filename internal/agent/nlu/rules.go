@@ -2,6 +2,7 @@ package nlu
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -633,6 +634,11 @@ func (lx *lexicon) stopNamesInsult(toks []Token, ms []match) bool {
 var stopNounBefore = setOf("bus", "auto", "metro", "tram", "taxi", "train", "the", "a", "an", "this", "that",
 	"last", "next", "first", "ka", "ke", "ki", "के", "का", "की", "near", "opp", "opposite", "nr", "பஸ்", "बस")
 
+// unwantedGap: words allowed between "don't want" and the message noun.
+var unwantedGap = setOf("any", "more", "your", "ur", "these", "those", "such", "further", "all", "the", "of", "for",
+	"getting", "receiving", "from", "ye", "yeh", "ki", "ka", "bhi", "ab", "aur", "koi", "mujhe", "की", "का", "भी", "अब", "और",
+	"कोई", "मुझे", "ellam", "inime", "ini", "enakku", "எல்லாம்", "இனிமே", "இனிமேல்", "இனி", "எனக்கு")
+
 // optOutPhrase finds an opt-out said in a sentence of its own words:
 //   - an explicit request (optout_strong: "unsubscribe", "opt out", "remove
 //     me from your list", "मेरा नंबर हटा दो");
@@ -641,7 +647,10 @@ var stopNounBefore = setOf("bus", "auto", "metro", "tram", "taxi", "train", "the
 //     in the same sentence, in either order;
 //   - a negative imperative of a send/contact verb ("don't text me",
 //     "mat bhejo", "मत भेजिए", "அனுப்பாதீங்க", "podatheenga") that contains
-//     a message noun or has one within three words.
+//     a message noun or has one within three words;
+//   - messages as the thing not wanted ("I don't want any more messages",
+//     "message nahi chahiye", "மெசேஜ் வேண்டாம்"): only small words may stand
+//     between the two, so "saw your message, don't want it" refuses the order.
 //
 // strong reports an opt-out from messages (an explicit request, or a message
 // noun that is not only about calls): it wins over everything else in the
@@ -678,9 +687,37 @@ func (lx *lexicon) optOutPhrase(toks []Token) (hit, strong bool, why string) {
 		}
 		return found, callOnly
 	}
+	// nounUnwanted is nounsNear for "don't want": same clause, nothing but
+	// small words in between.
+	nounUnwanted := func(m match) (found, callOnly bool) {
+		callOnly = true
+		for _, k := range nouns {
+			from, to := m.end, k.at
+			if k.at < m.start {
+				if m.lang == string(LangEnglish) {
+					continue // English names the object after the verb: "got your msg dont want it"
+				}
+				from, to = k.at+1, m.start
+			}
+			if toks[k.at].Sent != toks[m.start].Sent || toks[k.at].Clause != toks[m.start].Clause ||
+				slices.ContainsFunc(toks[from:max(from, to)], func(t Token) bool { return !unwantedGap[t.Norm] }) {
+				continue
+			}
+			found = true
+			callOnly = callOnly && k.call
+		}
+		return found, callOnly
+	}
 	for _, m := range ms {
 		raw := strconv.Quote(joinTokens(toks, m.start, m.end))
 		switch m.cat {
+		case catOptUnwanted:
+			if found, callOnly := nounUnwanted(m); found {
+				hit, why = true, raw+" about messages"
+				if !callOnly {
+					return true, true, why
+				}
+			}
 		case catOptStrong:
 			return true, true, raw
 		case catOptStop:

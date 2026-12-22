@@ -74,6 +74,9 @@ const (
 	catOptStop = "optout_stop"
 	catOptNeg  = "optout_neg"
 	catOptNoun = "optout_noun"
+	// catOptUnwanted: "don't want", "nahi chahiye", "வேண்டாம்". An opt-out
+	// only when a message noun is what is not wanted.
+	catOptUnwanted = "optout_unwanted"
 	// catOptStrong: an explicit opt-out request ("unsubscribe", "remove me
 	// from your list", "मेरा नंबर हटा दो"): an opt-out wherever it appears.
 	catOptStrong = "optout_strong"
@@ -123,11 +126,11 @@ const (
 
 var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrdered, catDontWant,
 	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology,
-	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptStrong, catGhostVisit)
+	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptUnwanted, catOptStrong, catGhostVisit)
 
 // optOutCats are scanned on their own (they must not consume tokens of the
 // intent pass: "stop" is both an exact STOP word and an opt-out verb).
-var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun, catOptStrong)
+var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun, catOptUnwanted, catOptStrong)
 
 var addressCats = setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd, catPincodeCue, catAddressFiller, catAddressPrefix)
 
