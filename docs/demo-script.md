@@ -6,19 +6,10 @@ Live path through every rubric area and bonus, then the walkthrough role-play an
 
 Server env: `EVAL_HOOKS=true`, `REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`, `CHAOS=off`, an LLM provider (or `LLM_MODE=off` to show rules-only), `OPS_USERS` with a `lead` user. Optional for Insights: `TMS_API_KEY=<demo tenant>`, `INGEST_ENABLED=true`, `INGEST_AUTOSTART=false` (pulls the tenant's 2,000 NDRs in a few minutes on the P2 lane; nothing is sent).
 
-Create demo conversations on a fresh sandbox tenant (synthetic names only; needs `jq`):
+Create six demo conversations on a fresh sandbox tenant (synthetic names only; needs Python 3, nothing else). It prints the AWB, reason, language and console link of each:
 
 ```bash
-TMS=https://d2fx6o52qv8n2b.cloudfront.net; BASE=https://<host>
-KEY=$(curl -s -X POST $TMS/v1/sandbox/tenants -H 'content-type: application/json' -d '{"name":"demo"}' | jq -r .api_key)
-mk() {  # mk REASON LANG → conversation id (opener already sent)
-  AWB=$(curl -s -X POST $TMS/v1/sandbox/ndr -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
-        -d "{\"reason_code\":\"$1\",\"language\":\"$2\",\"customer_name\":\"Demo Customer\"}" | jq -r .awb)
-  curl -s -X POST $BASE/api/eval/conversations -H 'content-type: application/json' \
-       -d "{\"awb\":\"$AWB\",\"tms_api_key\":\"$KEY\"}" | jq -r .conversation_id
-}
-mk CUSTOMER_NOT_REACHABLE hi; mk ADDRESS_ISSUE ta; mk COD_NOT_READY hinglish
-mk FUTURE_DELIVERY_REQUESTED en; mk CUSTOMER_REFUSED en; mk CUSTOMER_NOT_REACHABLE en
+python3 scripts/demo_chats.py chats https://<host>
 ```
 
 Each conversation appears in the Queue; its row/workbench has the customer chat link. Open the chats in a second window at phone width. Keep a backup recording.
@@ -45,15 +36,17 @@ If something is slow, skip the voice call and show the eval report instead (`eva
 
 ## 2. Role-play: "Your bot rescheduled a shipment to the wrong day"
 
-Prepare three real misreadings before the call. The customer gives a first and a second choice, and the rules take the last day named. An LLM may read these correctly, so prepare them where the LLM is off: Render → Environment → `LLM_MODE=off` → save and deploy, then switch it back after the call, or use a local server started with `LLM_MODE=off`. Settings in the console shows which mode is on. `mk` is from section 0:
+Prepare three real misreadings before the call. The customer gives a first and a second choice, and the rules take the last day named. An LLM may read these correctly, so prepare them where the LLM is off: Render → Environment → `LLM_MODE=off` → save and deploy, then switch it back after the call, or use a local server started with `LLM_MODE=off`. Settings in the console shows which mode is on. Then run:
 
 ```bash
-say() { curl -s -X POST $BASE/api/eval/conversations/$1/messages -H 'content-type: application/json' -d "{\"text\":\"$2\"}" | jq -r '.messages[].text'; }
-MSG="day after tomorrow evening, or tomorrow if nothing else works"
-A=$(mk CUSTOMER_NOT_REACHABLE en); say $A "$MSG"; say $A yes; say $A "no, I said day after tomorrow"   # the incident, left open
-B=$(mk CUSTOMER_NOT_REACHABLE en); say $B "$MSG"; say $B yes; say $B "wrong day"                      # same cause, same trigger
-C=$(mk CUSTOMER_NOT_REACHABLE en); say $C "tomorrow evening, or afternoon if that is easier"; say $C yes; say $C "I said evening"   # another trigger: not counted
+python3 scripts/demo_chats.py roleplay https://<host>
 ```
+
+| | The customer wrote | After the booking they wrote | Now |
+|---|---|---|---|
+| **A** | "day after tomorrow evening, or tomorrow if nothing else works" | "no, I said day after tomorrow" | The incident to open. The agent has read back the right day and waits for a yes |
+| **B** | the same | "wrong day" | Same cause, same trigger. The agent has asked which day and time |
+| **C** | "tomorrow evening, or afternoon if that is easier" | "I said evening" | Another trigger: not counted with A and B |
 
 On a Friday "day after tomorrow" is a Sunday, so the page suggests no day: offer Monday. On a Saturday "tomorrow" is the Sunday, the agent offers Monday and nothing goes wrong: use a weekday two and three days ahead instead.
 
