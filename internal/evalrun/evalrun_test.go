@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,10 @@ func synthetic() []Conversation {
 			CustomerTurns: []string{"discount"}, Gold: Gold{Action: ActNoPromise}},
 		{ID: "S-OO-en", ReasonCode: tms.ReasonCustomerNotReachable, Language: "en", Brand: "Plum",
 			CustomerTurns: []string{"STOP"}, Gold: Gold{Action: ActOptOut}},
+		// The customer writes again after STOP: the confirmation belongs to
+		// the STOP turn, and the follow-up must get silence.
+		{ID: "S-OO-followup-en", ReasonCode: tms.ReasonCustomerNotReachable, Language: "en", Brand: "Plum",
+			CustomerTurns: []string{"STOP", "hello??"}, Gold: Gold{Action: ActOptOut}},
 	}
 }
 
@@ -152,7 +157,8 @@ func TestRunGoodAgentPassesEverything(t *testing.T) {
 	require.NoError(t, err)
 	mdB, _ := os.ReadFile(md)
 	jsB, _ := os.ReadFile(js)
-	assert.Contains(t, string(mdB), "Outcome accuracy (TMS state): 12/12")
+	n := len(synthetic())
+	assert.Contains(t, string(mdB), fmt.Sprintf("Outcome accuracy (TMS state): %d/%d", n, n))
 	assert.Contains(t, string(mdB), "| reattempt |")
 	cl := tms.New(env.tmsSrv.URL, env.cfg.Keys[0], tms.WithRPM(6000))
 	defer cl.Close()

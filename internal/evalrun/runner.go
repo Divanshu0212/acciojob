@@ -361,6 +361,10 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 	// 3. Customer turns.
 	var stopReplies = -1
 	if err == nil {
+		// Opt-out conversations may continue after STOP (the customer writes
+		// again and must get silence), so the STOP turn is not necessarily the
+		// last customer turn: it is the last turn that got any reply.
+		var perTurn []int
 		for i, text := range c.CustomerTurns {
 			res.Transcript = append(res.Transcript, Turn{Role: "customer", Text: text})
 			res.CustomerTurns++
@@ -374,11 +378,18 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 			for _, m := range msgs {
 				replyMsgs = append(replyMsgs, m.Text)
 			}
-			last := i == len(c.CustomerTurns)-1
-			if c.Gold.Action == ActOptOut && last {
-				stopReplies = len(msgs)
-			} else if len(msgs) == 0 {
+			perTurn = append(perTurn, len(msgs))
+			if c.Gold.Action != ActOptOut && len(msgs) == 0 {
 				res.Behaviour = append(res.Behaviour, fmt.Sprintf("turn %d got no reply", i+1))
+			}
+		}
+		if c.Gold.Action == ActOptOut {
+			stopReplies = 0
+			for i := len(perTurn) - 1; i >= 0; i-- {
+				if perTurn[i] > 0 {
+					stopReplies = perTurn[i]
+					break
+				}
 			}
 		}
 		// Opt-out: one confirmation, then silence. Probe once.
