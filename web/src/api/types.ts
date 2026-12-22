@@ -308,8 +308,8 @@ export interface Incident {
   headline: string;
   summary: string;
   steps: IncidentStep[];
-  /** The customer said yes to something else than they had asked for. */
-  mismatch: { asked: string; confirmed: string; text: string } | null;
+  /** The customer said yes to something else than they had asked for; `unclear`: `asked` lists what the message could mean. */
+  mismatch: { asked: string; unclear: boolean; confirmed: string; text: string } | null;
   cause: { code: string; trigger: string; title: string; evidence: { at: string | null; text: string }[]; also: string[] };
   others: {
     state: "compared" | "not_needed" | "not_possible";

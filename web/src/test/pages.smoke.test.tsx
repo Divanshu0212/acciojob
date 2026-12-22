@@ -88,6 +88,7 @@ describe("routes render in mock mode", () => {
     const dialog = await screen.findByRole("dialog", { name: "Reschedule delivery" });
     expect(within(dialog).getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")).toHaveAttribute("data-date", days[1]);
     expect(within(dialog).getByLabelText("Slot")).toHaveValue("evening");
+    expect(window.location.search).toBe(""); // Back and reload do not open it again
   });
 
   it.each([

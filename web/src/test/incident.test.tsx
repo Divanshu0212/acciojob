@@ -24,7 +24,7 @@ function report(over: Partial<Incident> = {}): Incident {
     headline: "headline",
     summary: "summary",
     steps: [step("asked", { who: "Customer", quote: "परसों शाम को" }), step("read_back", { value: "Wed 23 Dec, evening", wrong: true })],
-    mismatch: { asked: "Thu 24 Dec", confirmed: "Wed 23 Dec, evening", text: "why it matters" },
+    mismatch: { asked: "Thu 24 Dec", unclear: false, confirmed: "Wed 23 Dec, evening", text: "why it matters" },
     cause: { code: "misread", trigger: "several_days", title: "cause title", evidence: [{ at: null, text: "evidence" }], also: [] },
     others: {
       state: "compared", text: "what was compared", checked: 37, count: 1, open: 1, from: "2026-12-15T19:30:00Z", to: "2026-12-22T19:30:00Z", capped: false,
@@ -93,7 +93,7 @@ describe("incident report", () => {
     serve(report());
     open();
     const others = await screen.findByRole("region", { name: "Who else is affected" });
-    expect(others).toHaveTextContent("1 among 37 checked");
+    expect(others).toHaveTextContent("1 of the 37 others we checked; 1 not settled yet.");
     expect(within(others).getByRole("link", { name: /AWB2/ })).toHaveAttribute("href", "/ops/c/c2/incident");
   });
 
@@ -101,7 +101,7 @@ describe("incident report", () => {
     const none = report().others;
     serve(report({ others: { ...none, count: 0, open: 0, items: [] } }));
     const { unmount } = open();
-    expect(await screen.findByRole("region", { name: "Who else is affected" })).toHaveTextContent("None among 37 checked");
+    expect(await screen.findByRole("region", { name: "Who else is affected" })).toHaveTextContent("None of the 37 others we checked.");
     unmount();
     serve(report({ others: { ...none, state: "not_possible", checked: 0, count: 0, items: [], text: "cannot tell" } }));
     open();

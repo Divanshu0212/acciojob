@@ -1,5 +1,5 @@
 import { ArrowLeft, Bot, ExternalLink, FileSearch, Hand, Loader2, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAction, useBrands, useConversation, useHandback, useHandoff, useMe, useReply, useStartCall, useTakeover, useTmsTimeline } from "@/api/hooks";
 import type { ConversationDetail, ConversationSummary, Slot } from "@/api/types";
@@ -153,8 +153,12 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
   const tms = useTmsTimeline(c.id);
   const [draft, setDraft] = useState("");
   // The incident report sends people here with ?reschedule=<day>&slot=<time>.
-  const [params] = useSearchParams();
-  const wanted = params.get("reschedule");
+  // It is used up at once, so that Back and reload do not open the dialog again.
+  const [params, setParams] = useSearchParams();
+  const [suggested] = useState(() => (params.has("reschedule") ? { date: params.get("reschedule") ?? "", slot: (params.get("slot") as Slot | null) ?? undefined } : null));
+  useEffect(() => {
+    if (params.has("reschedule")) setParams({}, { replace: true });
+  }, [params, setParams]);
   const human = c.owner === "human";
   const brand = brands.data?.find((b) => b.brand === c.brand);
   const awaiting = detail.writes.find((w) => w.status === "AWAITING_APPROVAL");
@@ -233,7 +237,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
                 reset={() => action.reset()}
                 defaultCity={city}
                 allowed={brand?.allowed_actions ?? null}
-                reschedule={wanted === null ? null : { date: wanted, slot: (params.get("slot") as Slot | null) ?? undefined }}
+                reschedule={suggested}
               />
               <form onSubmit={send} className="mt-2 flex items-end gap-2">
                 <label htmlFor="ops-reply" className="sr-only">

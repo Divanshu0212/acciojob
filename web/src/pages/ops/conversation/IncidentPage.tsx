@@ -48,16 +48,16 @@ function StepRow({ step, day }: { step: IncidentStep; day: boolean }) {
           {time}
         </time>
         <div className="min-w-0">
-          <p>
-            <span className="text-muted-foreground">{step.title}</span>
-            {step.value ? (
-              <>
-                {": "}
-                <b className="font-semibold">{step.value}</b>
-              </>
-            ) : null}
+          <p className="flex flex-wrap items-center gap-x-2">
+            <span>
+              <span className="text-muted-foreground">
+                {step.title}
+                {step.value ? ": " : null}
+              </span>
+              {step.value ? <b className="font-semibold">{step.value}</b> : null}
+            </span>
             {step.wrong ? (
-              <span className="ml-1.5 inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400">
                 <AlertTriangle className="size-3.5" aria-hidden /> {step.kind === "objected" ? "no reply" : step.kind === "written" ? "not booked" : "not what they asked"}
               </span>
             ) : null}
@@ -101,8 +101,14 @@ function Others({ others: o }: { others: Incident["others"] }) {
     <Section title="Who else is affected">
       {o.state === "compared" ? (
         <p className="text-sm">
-          <b className="font-semibold">{o.count === 0 ? "None" : formatNumber(o.count)}</b> among {formatNumber(o.checked)} checked
-          {o.count > 0 ? (o.open > 0 ? `, ${formatNumber(o.open)} not put right yet` : ", all put right") : ""}.
+          {o.checked === 0 ? (
+            "There is no other booking from the last 7 days to compare with."
+          ) : (
+            <>
+              <b className="font-semibold">{o.count === 0 ? "None" : formatNumber(o.count)}</b> of the {formatNumber(o.checked)} others we checked
+              {o.count === 0 ? "." : o.open > 0 ? `; ${formatNumber(o.open)} not settled yet.` : "; nothing is open there."}
+            </>
+          )}
         </p>
       ) : null}
       <Peers items={o.items} total={o.count} label="Same cause and trigger" />
@@ -110,7 +116,7 @@ function Others({ others: o }: { others: Incident["others"] }) {
       {o.related_count > 0 ? (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm">
-            <b className="font-semibold">{formatNumber(o.related_count)} more to look at.</b> {o.related_text}
+            <b className="font-semibold">Also worth a look.</b> {o.related_text}
           </p>
           <Peers items={o.related} total={o.related_count} label="Same trigger, different cause" />
         </div>
@@ -137,7 +143,7 @@ function NextStep({ r }: { r: Incident }) {
       <p className="text-sm">{n.text}</p>
       {act && n.can_reschedule ? (
         <p className="mt-2 text-sm">
-          <span className="text-muted-foreground">Days that can still be booked:</span> {n.valid_days.map((d) => formatDay(d.date)).join(" · ")}
+          <span className="text-muted-foreground">Days that can still be booked:</span> {n.valid_days.map((d) => formatDay(d.date).replace(",", "")).join(" · ")}
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -158,7 +164,7 @@ function NextStep({ r }: { r: Incident }) {
       <div className="mt-4 border-t border-border pt-3 text-sm">
         <h3 className="font-semibold">Follow-up for engineering</h3>
         <p className="mt-0.5">{n.engineering}</p>
-        <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+        <p className="mt-1 font-mono [overflow-wrap:anywhere] text-[11px] text-muted-foreground">
           {[`conversation ${r.conversation_id}`, n.message_id && `message ${n.message_id}`, `cause ${r.cause.code}`, r.cause.trigger && `trigger ${r.cause.trigger}`].filter(Boolean).join(" · ")}
         </p>
       </div>
@@ -221,7 +227,7 @@ export function IncidentView({ report: r, checkingTms, tmsFailed, onCheckAgain }
         <section aria-label="Asked and confirmed" className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4">
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-muted-foreground">They asked for</dt>
+              <dt className="text-muted-foreground">{r.mismatch.unclear ? "Their message could mean" : "They asked for"}</dt>
               <dd className="text-base font-semibold">{r.mismatch.asked}</dd>
             </div>
             <div>
