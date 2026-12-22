@@ -23,6 +23,25 @@ linters:
         - G304 # file path from variable: we read embedded/config paths by design
         - G115 # integer overflow on conversions: too noisy for bounded values
     # misspell: no locale set, so British/Indian ("prioritised") and US spellings both pass.
+    misspell:
+      ignore-rules: # real customer typos the parser and guards must recognise
+        - tommorow
+        - untill
+        - garantee
+    staticcheck:
+      checks:
+        - all
+        # golangci-lint's defaults (package comments / naming style)
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        # QF* are editor quick-fix suggestions, not defects
+        - -QF1001
+        - -QF1002
+        - -QF1008
   exclusions:
     generated: lax
     presets:
