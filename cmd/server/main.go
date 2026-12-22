@@ -73,7 +73,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
+	dsn, rewritten := db.DirectDSN(cfg.DatabaseURL)
+	if rewritten {
+		log.Warn("DATABASE_URL is Neon's pooled address: using the direct one, which the job queue needs")
+	}
+	pool, err := db.NewPool(ctx, dsn)
 	if err != nil {
 		return err
 	}

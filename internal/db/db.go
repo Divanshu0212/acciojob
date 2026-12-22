@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,6 +33,18 @@ func Migrations() fs.FS {
 		panic(err) // impossible: the directory is embedded at compile time
 	}
 	return sub
+}
+
+// neonPooler matches the host of Neon's pooled connection string.
+var neonPooler = regexp.MustCompile(`(@|host=)(ep-[a-z0-9-]+?)-pooler(\.[a-z0-9.-]*neon\.tech)`)
+
+// DirectDSN replaces Neon's pooled address with the direct one, and reports
+// whether it did. The job queue listens for notifications and migrations take
+// a session lock; neither works through a transaction pooler. Neon shows the
+// pooled address by default, so this is the string people paste.
+func DirectDSN(dsn string) (string, bool) {
+	out := neonPooler.ReplaceAllString(dsn, "$1$2$3")
+	return out, out != dsn
 }
 
 // NewPool parses dsn, opens a pgx pool and pings it.
