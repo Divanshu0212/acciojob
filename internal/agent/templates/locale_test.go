@@ -82,3 +82,13 @@ func TestViewWeekdayLocalized(t *testing.T) {
 	assert.Equal(t, "₹1,299", w.CODAmount)
 	assert.Equal(t, "", makeView(Vars{}, LangEN).CODAmount, "zero amount renders empty so required-var checks catch it")
 }
+
+func TestSlotChoices(t *testing.T) {
+	all := map[string]string{LangEN: "morning, afternoon or evening", LangHinglish: "subah, dopahar ya shaam",
+		LangHI: "सुबह, दोपहर या शाम", LangTA: "காலை, மதியம் அல்லது மாலை"}
+	for l, want := range all {
+		assert.Equal(t, want, SlotChoices(nil, l))
+	}
+	assert.Equal(t, "dopahar ya shaam", SlotChoices([]string{SlotAfternoon, SlotEvening}, LangHinglish))
+	assert.Equal(t, "evening", SlotChoices([]string{SlotEvening}, LangEN))
+}

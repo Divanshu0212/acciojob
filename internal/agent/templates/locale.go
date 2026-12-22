@@ -111,6 +111,25 @@ func SlotName(slot, l string) string {
 	return slot
 }
 
+var orWord = map[string]string{LangEN: "or", LangHinglish: "ya", LangHI: "या", LangTA: "அல்லது"}
+
+// SlotChoices names the slots a customer can choose from: "morning,
+// afternoon or evening", "dopahar ya shaam". No slots means all three.
+func SlotChoices(slots []string, l string) string {
+	if len(slots) == 0 {
+		slots = []string{SlotMorning, SlotAfternoon, SlotEvening}
+	}
+	names := make([]string, len(slots))
+	for i, s := range slots {
+		names[i] = SlotName(s, l)
+	}
+	last := names[len(names)-1]
+	if len(names) == 1 {
+		return last
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " " + orWord[lang(l)] + " " + last
+}
+
 // FormatINR renders rupees with Indian digit grouping: 1299 -> "₹1,299",
 // 123456 -> "₹1,23,456", 1299.5 -> "₹1,299.50". Paise appear only when
 // non-zero.

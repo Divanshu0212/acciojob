@@ -10,6 +10,7 @@
 #   .CODAmount   "₹1,299"         .Weekday "Mangalvar"
 #   .Date        "Mangalvar, 22 Dec"   .Slot  subah | dopahar | shaam
 #   chips .Options  "Mangalvar, 22 Dec · Budhvar, 23 Dec · ..."
+#   .SlotChoices  the slots still open that day: "subah, dopahar ya shaam"
 #   .Line1 .Landmark .Pincode .City .NewCity   address parts
 #   .PaymentLink  .OpsContact  .MaxDay ("Guruvar, 24 Dec")
 #   .StopFooter  localized STOP line (openers, reminder)
@@ -52,19 +53,41 @@ ASK_DATE_SLOT: "Delivery kis din aur kis time karein? Din: {{chips .Options}}. T
 
 ASK_DATE: "Kaunsa din theek rahega? Din: {{chips .Options}}."
 
-ASK_SLOT: "{{.Date}} ko kis time: subah, dopahar ya shaam?"
+ASK_SLOT: "{{.Date}} ko kis time: {{.SlotChoices}}?"
 
 DATE_SUNDAY: "Maaf kijiye, Sunday ko delivery nahi hoti. Kripya koi aur din chunein: {{chips .Options}}."
 
 DATE_OUT_OF_WINDOW: "Maaf kijiye, delivery sirf {{.MaxDay}} tak schedule ho sakti hai. Kripya inmein se koi din chunein: {{chips .Options}}. Baad ki date chahiye toh hamari team madad kar sakti hai."
 
-SLOT_UNSUPPORTED: "Maaf kijiye, hum exact time book nahi kar sakte. Kripya subah, dopahar ya shaam mein se chunein{{if .Date}} ({{.Date}}){{end}}."
+SLOT_UNSUPPORTED: "Maaf kijiye, hum exact time book nahi kar sakte. Kripya {{.SlotChoices}} mein se chunein{{if .Date}} ({{.Date}}){{end}}."
 
 SLOT_PASSED: "Maaf kijiye, aaj ka {{.Slot}} ka slot nikal chuka hai. Kripya koi aur din ya time chunein: {{chips .Options}}; subah, dopahar ya shaam."
 
 REATTEMPT_CONFIRM:
   default: "Confirm kar dein: aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein. Sahi hai? Haan likhein, ya batayein kya badalna hai."
   crisp: "Confirm: {{.Brand}} delivery {{.Date}}, {{.Slot}}. Haan likhein ya batayein kya badalna hai."
+
+# The day or time asked for can't be booked: say why in one short clause and
+# read back the one alternative (PROPOSE_*), or, with no time of day named
+# yet, keep that day and ask only for the time (ASK_SLOT_*).
+
+PROPOSE_SUNDAY: "Maaf kijiye, Sunday ko delivery nahi hoti. Hum aapka {{.Brand}} order {{.Date}} ko {{.Slot}} ke time la sakte hain. Theek hai? Haan likhein, ya koi aur din batayein."
+
+PROPOSE_LAST_DAY: "Maaf kijiye, delivery sirf {{.Date}} tak schedule ho sakti hai. Kya hum aapka {{.Brand}} order usi din {{.Slot}} ke time le aayein? Haan likhein, ya koi aur din batayein. Baad ki date chahiye toh hamari team madad kar sakti hai."
+
+PROPOSE_DAY_OVER: "Maaf kijiye, woh din nikal chuka hai. Hum aapka {{.Brand}} order {{.Date}} ko {{.Slot}} ke time la sakte hain. Theek hai? Haan likhein, ya koi aur din batayein."
+
+PROPOSE_SLOT_OVER: "Maaf kijiye, aaj ka woh time nikal chuka hai. Hum aapka {{.Brand}} order {{.Date}} ko {{.Slot}} ke time la sakte hain. Theek hai? Haan likhein, ya koi aur din ya time batayein."
+
+PROPOSE_ONLY_SLOT: "{{.Date}} ko sirf {{.Slot}} ka slot bacha hai. Kya hum aapka {{.Brand}} order tab le aayein? Haan likhein, ya koi aur din batayein."
+
+ASK_SLOT_SUNDAY: "Maaf kijiye, Sunday ko delivery nahi hoti. Hum {{.Date}} ko aa sakte hain. Kis time aayein: {{.SlotChoices}}?"
+
+ASK_SLOT_LAST_DAY: "Maaf kijiye, delivery sirf {{.Date}} tak schedule ho sakti hai. Us din kis time aayein: {{.SlotChoices}}? Baad ki date chahiye toh hamari team madad kar sakti hai."
+
+ASK_SLOT_DAY_OVER: "Maaf kijiye, woh din nikal chuka hai. Hum {{.Date}} ko aa sakte hain. Kis time aayein: {{.SlotChoices}}?"
+
+ASK_SLOT_TODAY_OVER: "Maaf kijiye, aaj ke liye koi slot nahi bacha. Hum {{.Date}} ko aa sakte hain. Kis time aayein: {{.SlotChoices}}?"
 
 REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
 

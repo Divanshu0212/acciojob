@@ -53,7 +53,20 @@ const (
 	SlotUnsupported       ID = "SLOT_UNSUPPORTED"
 	SlotPassed            ID = "SLOT_PASSED"
 	ReattemptConfirm      ID = "REATTEMPT_CONFIRM"
-	ReattemptDone         ID = "REATTEMPT_DONE"
+	// PROPOSE_*: the day or slot asked for cannot be booked. One clause says
+	// why, then the one alternative is read back for an explicit yes.
+	ProposeSunday   ID = "PROPOSE_SUNDAY"
+	ProposeLastDay  ID = "PROPOSE_LAST_DAY" // asked beyond the window
+	ProposeDayOver  ID = "PROPOSE_DAY_OVER"
+	ProposeSlotOver ID = "PROPOSE_SLOT_OVER"
+	ProposeOnlySlot ID = "PROPOSE_ONLY_SLOT" // one slot left on the day asked for
+	// ASK_SLOT_*: the same reasons when no slot was named yet. The day is
+	// kept and only the slot is asked.
+	AskSlotSunday    ID = "ASK_SLOT_SUNDAY"
+	AskSlotLastDay   ID = "ASK_SLOT_LAST_DAY"
+	AskSlotDayOver   ID = "ASK_SLOT_DAY_OVER"
+	AskSlotTodayOver ID = "ASK_SLOT_TODAY_OVER"
+	ReattemptDone    ID = "REATTEMPT_DONE"
 	// ReattemptDonePrepaid is REATTEMPT_DONE for an order already switched
 	// to online payment: no "keep cash ready".
 	ReattemptDonePrepaid  ID = "REATTEMPT_DONE_PREPAID"
@@ -97,7 +110,9 @@ var AllIDs = []ID{
 	OpenerNotReachable, OpenerFutureDelivery, OpenerAddressPincode, OpenerAddressHouse,
 	OpenerAddressLandmark, OpenerAddressGeneric, OpenerCODNotReady, OpenerRefused, OpenerNotOrdered,
 	LangHint, AskDateSlot, AskDate, AskSlot, DateSunday, DateOutOfWindow, SlotUnsupported, SlotPassed,
-	ReattemptConfirm, ReattemptDone, ReattemptDonePrepaid, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
+	ReattemptConfirm, ProposeSunday, ProposeLastDay, ProposeDayOver, ProposeSlotOver, ProposeOnlySlot,
+	AskSlotSunday, AskSlotLastDay, AskSlotDayOver, AskSlotTodayOver,
+	ReattemptDone, ReattemptDonePrepaid, AskAddress, AskPincode, PincodeInvalidFormat, PincodeNotServiceable,
 	AskLandmark, CityChangeCheck, AddressConfirm, AddressDone, PrepaidOffer, PrepaidConfirm, PrepaidDone,
 	CashLaterAskSlot, WantOrReturn, RTOConfirm, RTODone, NoPromiseOffer, Redirect, CloseAbuse, OptoutAck,
 	Reminder, HandoffHuman, HandedToOps, PendingTMS, PendingTMSDone, ClosedFollowup, ClarifyYesNo,
@@ -135,6 +150,7 @@ func toneKey(t string) string {
 //	{{.Date}}        localized date with weekday ("Tue, 22 Dec", "Mangalvar, 22 Dec", "मंगलवार, 22 दिसंबर", "செவ்வாய், 22 டிசம்பர்")
 //	{{.Slot}}        localized slot (morning/subah/सुबह/காலை ...)
 //	{{chips .Options}} localized day chips joined with " · "
+//	{{.SlotChoices}} the slots to choose from ("afternoon or evening"); all three unless SlotOptions is set
 //	{{.Line1}} {{.Landmark}} {{.Pincode}} {{.City}} {{.NewCity}}  address parts
 //	{{.PaymentLink}} prepaid payment URL from the TMS
 //	{{.OpsContact}}  brand support contact (brand config ops_contact)
@@ -148,6 +164,7 @@ type Vars struct {
 	Date        time.Time   // re-attempt date; Weekday is derived from it
 	Slot        string      // morning | afternoon | evening
 	Options     []time.Time // valid day chips
+	SlotOptions []string    // slots still open on Date (empty = all three)
 	Line1       string
 	Landmark    string
 	Pincode     string
@@ -162,6 +179,7 @@ type Vars struct {
 type view struct {
 	FirstName, Brand, Item, CODAmount, Weekday, Date, Slot string
 	Options                                                []string
+	SlotChoices                                            string
 	Line1, Landmark, Pincode, City, NewCity                string
 	PaymentLink, OpsContact, MaxDay, StopFooter            string
 }
@@ -170,8 +188,8 @@ func makeView(v Vars, lang string) view {
 	w := view{
 		FirstName: strings.TrimSpace(v.FirstName), Brand: v.Brand, Item: v.Item,
 		Date: FormatDate(v.Date, lang), Slot: SlotName(v.Slot, lang),
-		Options: FormatDates(v.Options, lang),
-		Line1:   v.Line1, Landmark: v.Landmark, Pincode: v.Pincode, City: v.City, NewCity: v.NewCity,
+		Options: FormatDates(v.Options, lang), SlotChoices: SlotChoices(v.SlotOptions, lang),
+		Line1: v.Line1, Landmark: v.Landmark, Pincode: v.Pincode, City: v.City, NewCity: v.NewCity,
 		PaymentLink: v.PaymentLink, OpsContact: v.OpsContact, MaxDay: FormatDate(v.MaxDay, lang),
 	}
 	if v.CODAmount != 0 {

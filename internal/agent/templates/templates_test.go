@@ -81,7 +81,7 @@ func eachRendered(t *testing.T, v Vars, fn func(t *testing.T, id ID, lang, tone 
 
 func TestEveryIDInEveryLanguage(t *testing.T) {
 	c := Default()
-	assert.Len(t, AllIDs, 53)
+	assert.Len(t, AllIDs, 62)
 	for _, lang := range Languages {
 		for _, id := range AllIDs {
 			assert.True(t, c.Has(id, lang), "%s missing %s", lang, id)
@@ -113,7 +113,7 @@ func TestRenderAllFixture(t *testing.T) {
 		assert.NotRegexp(t, `\b\d{1,2}\s*(?:am|pm)\b`, strings.ToLower(r.Text), where)
 	})
 	t.Logf("rendered %d messages", n)
-	assert.GreaterOrEqual(t, n, 53*4)
+	assert.GreaterOrEqual(t, n, len(AllIDs)*len(Languages))
 }
 
 func TestRenderSparseVars(t *testing.T) {
@@ -152,11 +152,24 @@ func TestOpenersAndReminder(t *testing.T) {
 func TestConfirmBacksRestateDetails(t *testing.T) {
 	c := Default()
 	for _, lang := range Languages {
-		for _, tone := range c.Tones(ReattemptConfirm, lang) {
-			txt, err := c.Render(ReattemptConfirm, lang, tone, fixture)
+		for _, id := range []ID{ReattemptConfirm, ProposeSunday, ProposeLastDay, ProposeDayOver, ProposeSlotOver, ProposeOnlySlot} {
+			for _, tone := range c.Tones(id, lang) {
+				txt, err := c.Render(id, lang, tone, fixture)
+				require.NoError(t, err)
+				assert.Contains(t, txt, FormatDate(fixture.Date, lang), "%s/%s", lang, id)
+				assert.Contains(t, txt, SlotName(fixture.Slot, lang), "%s/%s", lang, id)
+				assert.Contains(t, txt, fixture.Brand, "%s/%s", lang, id)
+			}
+		}
+		// a kept day with only the slot missing: the day, and just the open slots
+		v := fixture
+		v.Slot, v.SlotOptions = "", []string{SlotAfternoon, SlotEvening}
+		for _, id := range []ID{AskSlot, AskSlotSunday, AskSlotLastDay, AskSlotDayOver, AskSlotTodayOver} {
+			txt, err := c.Render(id, lang, "", v)
 			require.NoError(t, err)
-			assert.Contains(t, txt, FormatDate(fixture.Date, lang), lang)
-			assert.Contains(t, txt, SlotName(fixture.Slot, lang), lang)
+			assert.Contains(t, txt, FormatDate(v.Date, lang), "%s/%s", lang, id)
+			assert.Contains(t, txt, SlotChoices(v.SlotOptions, lang), "%s/%s", lang, id)
+			assert.NotContains(t, txt, SlotName(SlotMorning, lang), "%s/%s offers a closed slot", lang, id)
 		}
 		for _, tone := range c.Tones(AddressConfirm, lang) {
 			txt, err := c.Render(AddressConfirm, lang, tone, fixture)

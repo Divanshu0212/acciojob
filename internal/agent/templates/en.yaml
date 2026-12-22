@@ -9,6 +9,7 @@
 #   .CODAmount   "₹1,299"         .Weekday "Tuesday"
 #   .Date        "Tue, 22 Dec"    .Slot   morning | afternoon | evening
 #   chips .Options  "Tue, 22 Dec · Wed, 23 Dec · Thu, 24 Dec"
+#   .SlotChoices  the slots still open that day: "morning, afternoon or evening"
 #   .Line1 .Landmark .Pincode .City .NewCity   address parts
 #   .PaymentLink  .OpsContact  .MaxDay ("Thu, 24 Dec")
 #   .StopFooter  localized "Reply STOP to opt out." (openers, reminder)
@@ -54,13 +55,13 @@ ASK_DATE_SLOT: "Which day and time should we deliver? Days: {{chips .Options}}. 
 
 ASK_DATE: "Which day works for you? Days: {{chips .Options}}."
 
-ASK_SLOT: "What time on {{.Date}}: morning, afternoon or evening?"
+ASK_SLOT: "What time on {{.Date}}: {{.SlotChoices}}?"
 
 DATE_SUNDAY: "Sorry, we don't deliver on Sundays. Please pick another day: {{chips .Options}}."
 
 DATE_OUT_OF_WINDOW: "Sorry, we can only schedule delivery up to {{.MaxDay}}. Please pick one of these days: {{chips .Options}}. If you need a later date, our team can help."
 
-SLOT_UNSUPPORTED: "Sorry, we can't book an exact time. Please choose morning, afternoon or evening{{if .Date}} for {{.Date}}{{end}}."
+SLOT_UNSUPPORTED: "Sorry, we can't book an exact time. Please choose {{.SlotChoices}}{{if .Date}} for {{.Date}}{{end}}."
 
 SLOT_PASSED: "Sorry, today's {{.Slot}} slot is no longer available. Please pick another day or time: {{chips .Options}}; morning, afternoon or evening."
 
@@ -68,6 +69,28 @@ REATTEMPT_CONFIRM:
   default: "Just to confirm: re-delivery of your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is that correct? Reply YES, or tell me what to change."
   crisp: "Confirm: {{.Brand}} re-delivery on {{.Date}}, {{.Slot}}. Reply YES, or tell me what to change."
   formal: "Kindly confirm: re-delivery of your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is this correct? Please reply YES, or let us know what to change."
+
+# The day or time asked for can't be booked: say why in one short clause and
+# read back the one alternative (PROPOSE_*), or, with no time of day named
+# yet, keep that day and ask only for the time (ASK_SLOT_*).
+
+PROPOSE_SUNDAY: "Sorry, we don't deliver on Sundays. We can bring your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is that OK? Reply YES, or tell me another day."
+
+PROPOSE_LAST_DAY: "Sorry, the latest day we can schedule is {{.Date}}. Shall we bring your {{.Brand}} order then, in the {{.Slot}}? Reply YES, or tell me another day. If you need a later date, our team can help."
+
+PROPOSE_DAY_OVER: "Sorry, that day has already passed. We can bring your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is that OK? Reply YES, or tell me another day."
+
+PROPOSE_SLOT_OVER: "Sorry, that time is no longer available today. We can bring your {{.Brand}} order on {{.Date}}, in the {{.Slot}}. Is that OK? Reply YES, or tell me another day or time."
+
+PROPOSE_ONLY_SLOT: "On {{.Date}}, only the {{.Slot}} slot is still open. Shall we bring your {{.Brand}} order then? Reply YES, or tell me another day."
+
+ASK_SLOT_SUNDAY: "Sorry, we don't deliver on Sundays. We can come on {{.Date}}. What time suits you: {{.SlotChoices}}?"
+
+ASK_SLOT_LAST_DAY: "Sorry, the latest day we can schedule is {{.Date}}. What time should we come: {{.SlotChoices}}? If you need a later date, our team can help."
+
+ASK_SLOT_DAY_OVER: "Sorry, that day has already passed. We can come on {{.Date}}. What time suits you: {{.SlotChoices}}?"
+
+ASK_SLOT_TODAY_OVER: "Sorry, there is no delivery time left today. We can come on {{.Date}}. What time suits you: {{.SlotChoices}}?"
 
 REATTEMPT_DONE: "Done. Your {{.Brand}} order is scheduled for re-delivery on {{.Date}}, in the {{.Slot}}. Please keep {{.CODAmount}} ready for the courier."
 

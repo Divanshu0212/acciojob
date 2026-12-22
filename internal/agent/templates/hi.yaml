@@ -9,6 +9,7 @@
 #   .CODAmount   "₹1,299"         .Weekday "मंगलवार"
 #   .Date        "मंगलवार, 22 दिसंबर"   .Slot  सुबह | दोपहर | शाम
 #   chips .Options  "मंगलवार, 22 दिसंबर · बुधवार, 23 दिसंबर · ..."
+#   .SlotChoices  the slots still open that day: "सुबह, दोपहर या शाम"
 #   .Line1 .Landmark .Pincode .City .NewCity   address parts
 #   .PaymentLink  .OpsContact  .MaxDay ("गुरुवार, 24 दिसंबर")
 #   .StopFooter  localized STOP line (openers, reminder)
@@ -51,17 +52,39 @@ ASK_DATE_SLOT: "डिलीवरी किस दिन और किस स�
 
 ASK_DATE: "कौन-सा दिन ठीक रहेगा? दिन: {{chips .Options}}।"
 
-ASK_SLOT: "{{.Date}} को किस समय: सुबह, दोपहर या शाम?"
+ASK_SLOT: "{{.Date}} को किस समय: {{.SlotChoices}}?"
 
 DATE_SUNDAY: "क्षमा करें, रविवार को डिलीवरी नहीं होती। कृपया कोई और दिन चुनें: {{chips .Options}}।"
 
 DATE_OUT_OF_WINDOW: "क्षमा करें, डिलीवरी केवल {{.MaxDay}} तक तय की जा सकती है। कृपया इनमें से कोई दिन चुनें: {{chips .Options}}। बाद की तारीख चाहिए तो हमारी टीम मदद कर सकती है।"
 
-SLOT_UNSUPPORTED: "क्षमा करें, हम डिलीवरी का सटीक समय तय नहीं कर सकते। कृपया सुबह, दोपहर या शाम में से चुनें{{if .Date}} ({{.Date}}){{end}}।"
+SLOT_UNSUPPORTED: "क्षमा करें, हम डिलीवरी का सटीक समय तय नहीं कर सकते। कृपया {{.SlotChoices}} में से चुनें{{if .Date}} ({{.Date}}){{end}}।"
 
 SLOT_PASSED: "क्षमा करें, आज {{.Slot}} का समय निकल चुका है। कृपया कोई और दिन या समय चुनें: {{chips .Options}}; सुबह, दोपहर या शाम।"
 
 REATTEMPT_CONFIRM: "पुष्टि कर दें: आपके {{.Brand}} ऑर्डर की डिलीवरी {{.Date}} को {{.Slot}} में। क्या यह सही है? हाँ लिखें, या बताएँ क्या बदलना है।"
+
+# The day or time asked for can't be booked: say why in one short clause and
+# read back the one alternative (PROPOSE_*), or, with no time of day named
+# yet, keep that day and ask only for the time (ASK_SLOT_*).
+
+PROPOSE_SUNDAY: "क्षमा करें, रविवार को डिलीवरी नहीं होती। हम आपका {{.Brand}} ऑर्डर {{.Date}} को {{.Slot}} के समय ला सकते हैं। क्या यह ठीक है? हाँ लिखें, या कोई और दिन बताएँ।"
+
+PROPOSE_LAST_DAY: "क्षमा करें, डिलीवरी केवल {{.Date}} तक तय की जा सकती है। क्या हम आपका {{.Brand}} ऑर्डर उसी दिन {{.Slot}} के समय ले आएँ? हाँ लिखें, या कोई और दिन बताएँ। बाद की तारीख चाहिए तो हमारी टीम मदद कर सकती है।"
+
+PROPOSE_DAY_OVER: "क्षमा करें, वह दिन निकल चुका है। हम आपका {{.Brand}} ऑर्डर {{.Date}} को {{.Slot}} के समय ला सकते हैं। क्या यह ठीक है? हाँ लिखें, या कोई और दिन बताएँ।"
+
+PROPOSE_SLOT_OVER: "क्षमा करें, आज वह समय निकल चुका है। हम आपका {{.Brand}} ऑर्डर {{.Date}} को {{.Slot}} के समय ला सकते हैं। क्या यह ठीक है? हाँ लिखें, या कोई और दिन या समय बताएँ।"
+
+PROPOSE_ONLY_SLOT: "{{.Date}} को केवल {{.Slot}} का समय बचा है। क्या हम आपका {{.Brand}} ऑर्डर तब ले आएँ? हाँ लिखें, या कोई और दिन बताएँ।"
+
+ASK_SLOT_SUNDAY: "क्षमा करें, रविवार को डिलीवरी नहीं होती। हम {{.Date}} को आ सकते हैं। किस समय आएँ: {{.SlotChoices}}?"
+
+ASK_SLOT_LAST_DAY: "क्षमा करें, डिलीवरी केवल {{.Date}} तक तय की जा सकती है। उस दिन किस समय आएँ: {{.SlotChoices}}? बाद की तारीख चाहिए तो हमारी टीम मदद कर सकती है।"
+
+ASK_SLOT_DAY_OVER: "क्षमा करें, वह दिन निकल चुका है। हम {{.Date}} को आ सकते हैं। किस समय आएँ: {{.SlotChoices}}?"
+
+ASK_SLOT_TODAY_OVER: "क्षमा करें, आज के लिए कोई समय नहीं बचा है। हम {{.Date}} को आ सकते हैं। किस समय आएँ: {{.SlotChoices}}?"
 
 REATTEMPT_DONE: "हो गया! आपके {{.Brand}} ऑर्डर की डिलीवरी {{.Date}} को {{.Slot}} में तय हो गई है। कृपया {{.CODAmount}} नकद तैयार रखें।"
 
