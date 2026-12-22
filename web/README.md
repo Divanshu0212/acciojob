@@ -35,6 +35,7 @@ Mock data lives in each browser tab: a message sent in the chat tab does not sho
 | `/login` | Ops login (HttpOnly cookie set by the backend) |
 | `/ops` | Queue: tabs with live counts (waiting, scheduled, in progress, needs human, done), why each row ranks where it does, Start per row and "Start top N" (lead), filters, server-side order and paging, SLA countdown; cards on phones |
 | `/ops/c/:id` | Workbench: transcript, Timeline (merged with TMS, drift highlighted), Decision Trace, Outcome & Writes, takeover, quick actions, handoff card, approve, call |
+| `/ops/c/:id/incident` | "What happened?": result, what was said and done, why, who else is affected, what to do now; copies as text for an email |
 | `/ops/metrics` | KPIs, funnel, TTR histogram, breakdowns, cost meter vs the ₹10 target |
 | `/ops/resilience` | Token gauges, lane depths, breaker, calls by status, write counters, duplicate writes prevented, recent calls, Chaos panel (lead only) |
 | `/ops/insights` | Computed finding on disputed attempts, heatmap and chart by hour, pincode table, address hotspots, recommendations |

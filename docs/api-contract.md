@@ -103,6 +103,36 @@ interface TraceStep {           // Decision Trace, one per customer turn
   template_id?: string;
   tms_calls: { method: string; path: string; status: number; attempt: number; idempotency_key?: string }[];
 }
+
+// "What happened?": one conversation explained by rules from stored facts, no LLM. No customer name,
+// phone or address in any field, quotes included. Texts are plain English; times in them are IST.
+interface Incident {
+  conversation_id: string; awb: string; brand: string; generated_at: string;
+  verdict: "ok" | "fixed" | "open" | "check" | "waiting";   // check: ask somebody first
+  headline: string; summary: string;                         // what went wrong, is it fixed
+  steps: {                                                   // oldest first
+    kind: "asked" | "understood" | "read_back" | "answered" | "written" | "objected";
+    at: string; who: string; title: string;
+    value?: string; quote?: string; hidden?: string;         // hidden: why there is no quote
+    note?: string; wrong: boolean;                           // departs from what the customer asked for
+  }[];
+  mismatch: { asked: string; unclear: boolean; confirmed: string; text: string } | null;  // yes to something else than asked
+  cause: { code: string; trigger: string; title: string; evidence: { at: string | null; text: string }[]; also: string[] };
+  others: {                                                  // blast radius: same cause AND same trigger, last 7 days
+    state: "compared" | "not_needed" | "not_possible"; text: string;      // text: exactly what was compared and counted
+    checked: number; count: number; open: number; items: Peer[];          // newest first, at most 20
+    from: string; to: string; capped: boolean;                            // capped: more than 2,000 confirmations that week
+    related_text: string; related_count: number; related: Peer[];         // same trigger, other cause
+  };
+  next: {
+    action: "none" | "reschedule" | "ask" | "approve" | "wait" | "tms"; text: string;
+    can_reschedule: boolean; valid_days: { date: string; slots: string[] }[];
+    suggested_date?: string; suggested_slot?: string; engineering: string; message_id?: string;
+  };
+  tms: { state: "same" | "differs" | "moved_on" | "not_read" | "no_answer" | "not_needed"; read_at: string | null; text: string };
+  share_text: string;                                        // plain text for an email to the brand
+}
+interface Peer { conversation_id: string; awb: string; brand: string; at: string; verdict: Incident["verdict"]; text: string }
 ```
 
 | Method | Path | Body | Response |
@@ -114,6 +144,7 @@ interface TraceStep {           // Decision Trace, one per customer turn
 | GET | `/api/ops/conversations/{id}` | | `{conversation: ConversationSummary & {customer_name, phone_masked, address, items}, messages: Message[], timeline: TimelineEvent[], writes: Write[], trace: TraceStep[]}`: our own data only, never waits for the TMS or an LLM |
 | GET | `/api/ops/conversations/{id}/tms-timeline` | | `{entries: {at, event, detail}[], read_at: string \| null, stale: boolean}` (`stale`: the TMS did not answer, entries are from `read_at`; null = never read) |
 | GET | `/api/ops/conversations/{id}/handoff` | | `{handoff: {summary, suggested_reply, source: "record" \| "llm"} \| null}`; three lines, null unless a person has or should take the conversation |
+| GET | `/api/ops/conversations/{id}/incident?tms=` | | `Incident`. Without `tms` it answers from our own records and a TMS copy we already hold (`tms.state: "not_read"` when there is none); `tms=read` reads the shipment first and may change the cause. Audited as `incident.open` and `incident.tms_check` |
 | POST | `/api/ops/conversations/{id}/takeover` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/handback` | `{}` | `ConversationSummary` |
 | POST | `/api/ops/conversations/{id}/reply` | `{text}` | `Message` |
@@ -209,7 +240,23 @@ interface BrandConfig {
 4. Both SSE streams send `id:` lines; on reconnect the client passes `?last_event_id=` (and the browser sends `Last-Event-ID`). The server replays missed events from a short in-memory buffer when it can, else the client refetches.
 5. `GET /api/ops/privacy/{id}`: `llm_calls[].raw_prompt` is optional (lead only); without it the page shows raw customer messages next to the masked prompt.
 6. TMS timeline event names observed on the sandbox: `DELIVERY_FAILED`, `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `RTO_CONFIRMED`. Address updates and opt-outs are checked from shipment state, not timeline events.
-7. Browser speech: `hi-IN` for Hindi, `ta-IN` for Tamil, `en-IN` for English, Hinglish and Tanglish.
+7. `Incident.cause.code`: exactly one per report. The trigger is part of the comparison with other conversations.
+
+   | Code | When | Triggers |
+   |---|---|---|
+   | `none` | booked what the customer asked for and confirmed | |
+   | `nothing_booked` | nobody confirmed anything | |
+   | `waiting` | confirmed, not settled | `approval`, `no_answer` |
+   | `not_written` | confirmed, but refused | the TMS or ledger code (`BAD_DATE`, `OPTED_OUT`, …), `refused_by_ledger` |
+   | `tms_differs` | the TMS shows something else than we wrote | `other_day`, `missing`, `returned` |
+   | `misread` | the customer objected, or somebody rebooked, and the first message can be read that way | `several_days`, `several_slots`, `day_as_limit` ("after Thursday"), `after_midnight` ("tomorrow" at 00:40) |
+   | `changed_mind` | a later request that the first message does not explain | `day`, `slot`, `day_and_slot`, `to_return`, `to_delivery`, `address` |
+   | `changed_by_ops` | a console user booked something the customer had not asked for in the chat | `ops:<user>` |
+   | `day_unavailable` | the day asked for cannot be booked and the customer took our proposal | `sunday`, `beyond_window`, `before_today`, `slot_passed`, `only_slot` |
+   | `lost_reply` | right booking, found by read-back after the TMS's answer was lost | `outcome_unknown`, `response_mismatch`, … |
+   | `cannot_tell` | the stored data allows more than one explanation | the `misread` triggers when nobody objected, `disputed`, `llm_reading` |
+
+8. Browser speech: `hi-IN` for Hindi, `ta-IN` for Tamil, `en-IN` for English, Hinglish and Tanglish.
 
 ## Eval hooks (fixed by the brief, only when `EVAL_HOOKS=true`)
 

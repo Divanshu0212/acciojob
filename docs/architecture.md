@@ -137,6 +137,7 @@ Templates and LLM replies use one language per conversation (`conversations.lang
 | `internal/ingest` | NDR poller + webhook upsert, ₹-at-risk priority, ghost score, contact-window dispatch |
 | `internal/jobs` | River workers and periodic jobs |
 | `internal/metrics` | KPIs, funnel, TTR histogram, ₹ cost meter, Resilience payload |
+| `internal/incident` | "What happened?" report: one cause per conversation by rules from stored facts, and the same classifier over the other bookings of the last 7 days |
 | `internal/insights` | Ghost-attempt radar, address hotspots, recommendation cards |
 | `internal/httpapi` | chi router, eval hooks, chat, ops, auth, SSE, webhook, SPA serving |
 | `internal/evalrun` | Harness behind `cmd/eval`: datasets, hooks client, TMS-state checks, reports |
