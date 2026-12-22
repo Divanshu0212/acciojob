@@ -455,6 +455,7 @@ var refusalRe = regexp.MustCompile(strings.Join([]string{
 	`\bnah?i+n?\s+(?:kar|de|dila)\s+sak(?:te|ta|ti)\b`, `\bsambhav\s+nah?i`,
 	`नहीं\s+(?:कर|दे|दिला)\s+सक(?:ते|ता|ती)`, `संभव\s+नहीं`,
 	`முடியாது`, `இயலாது`,
+	`\bmudiya+(?:dh|th)u\b`, // the same word typed in Latin letters
 }, "|"))
 
 // promiseResult splits promise-guard hits into violations and refusal
