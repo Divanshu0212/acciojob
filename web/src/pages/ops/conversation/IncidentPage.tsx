@@ -106,7 +106,7 @@ function Others({ others: o }: { others: Incident["others"] }) {
           ) : (
             <>
               <b className="font-semibold">{o.count === 0 ? "None" : formatNumber(o.count)}</b> of the {formatNumber(o.checked)} others we checked
-              {o.count === 0 ? "." : o.open > 0 ? `; ${formatNumber(o.open)} not settled yet.` : "; nothing is open there."}
+              {o.count === 0 ? "." : o.open > 0 ? `; ${formatNumber(o.open)} still open.` : "; nothing is open there."}
             </>
           )}
         </p>

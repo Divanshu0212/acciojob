@@ -93,7 +93,7 @@ describe("incident report", () => {
     serve(report());
     open();
     const others = await screen.findByRole("region", { name: "Who else is affected" });
-    expect(others).toHaveTextContent("1 of the 37 others we checked; 1 not settled yet.");
+    expect(others).toHaveTextContent("1 of the 37 others we checked; 1 still open.");
     expect(within(others).getByRole("link", { name: /AWB2/ })).toHaveAttribute("href", "/ops/c/c2/incident");
   });
 

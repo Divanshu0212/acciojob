@@ -612,7 +612,7 @@ func (in *input) tms() TMSCheck {
 		return TMSCheck{State: "not_read", Text: "The TMS accepted our booking at " + sayTime(b.At) + ". What it shows now has not been checked yet."}
 	case shownSame, shownMovedOn:
 		at := s.ReadAt.UTC()
-		c := TMSCheck{State: st, ReadAt: &at, Text: "The TMS shows the same: " + in.shows() + "."}
+		c := TMSCheck{State: st, ReadAt: &at, Text: "The TMS shows our booking: " + in.shows() + "."}
 		if st == shownMovedOn {
 			c.Text = "The courier has worked on the shipment since our booking, so the TMS no longer shows it. That is expected."
 		}
