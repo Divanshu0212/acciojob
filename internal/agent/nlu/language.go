@@ -85,9 +85,16 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 			continue
 		}
 		latinWords++
-		en += lx.markerWeight(LangEnglish, t)
-		hg += lx.markerWeight(LangHinglish, t)
-		tg += lx.markerWeight(LangTanglish, t)
+		// A word that is a marker as written counts only for the languages
+		// it is written in: "anna" (Tanglish) must not also count as Hinglish
+		// "aana" because both squeeze to "ana".
+		e, h, g := lx.exactMarker(LangEnglish, t), lx.exactMarker(LangHinglish, t), lx.exactMarker(LangTanglish, t)
+		if e+h+g == 0 {
+			e, h, g = lx.markerWeight(LangEnglish, t), lx.markerWeight(LangHinglish, t), lx.markerWeight(LangTanglish, t)
+		}
+		en += e
+		hg += h
+		tg += g
 	}
 	sum := en + hg + tg
 	trace := fmt.Sprintf("lang markers en=%.1f hinglish=%.1f tanglish=%.1f", en, hg, tg)
@@ -98,7 +105,13 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 		return Language{Code: LangUnknown, Script: script}, trace + " → unknown"
 	case tg > hg && tg >= 2 && tg >= 0.5*en:
 		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish"
-	case hg >= 2 && hg >= 0.5*en, hg > 0 && en == 0:
+	case tg > 0 && tg >= hg && tg >= 0.5*en:
+		// As much Tamil as Hindi evidence: never reply in Hinglish to a
+		// Tamil speaker (Tanglish replies are English).
+		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish (tie with hinglish)"
+	case hg > tg && hg >= 2 && hg >= 0.5*en, hg > tg && en == 0 && hg >= 1.5:
+		// one weak particle ("ka", "se", "do") is not Hinglish evidence on
+		// its own: "Thiru Vi Ka park" is a place name
 		return Language{Code: LangHinglish, Script: script, Confidence: round2(hg / sum)}, trace + " → hinglish"
 	case en > 0:
 		return Language{Code: LangEnglish, Script: script, Confidence: round2(en / sum)}, trace + " → en"
@@ -106,6 +119,10 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish"
 	}
 	return Language{Code: LangUnknown, Script: script}, trace + " → unknown"
+}
+
+func (lx *lexicon) exactMarker(code LangCode, t *Token) float64 {
+	return lx.markers[code][t.Norm]
 }
 
 func (lx *lexicon) markerWeight(code LangCode, t *Token) float64 {

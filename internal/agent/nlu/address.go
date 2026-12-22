@@ -130,7 +130,12 @@ func (lx *lexicon) pinCueBefore(s string, toks []Token, at int) bool {
 
 func (lx *lexicon) hasLandmarkCue(text string) bool {
 	toks := Tokenize(text)
-	return len(lx.scan(toks, setOf(catLandmarkPre, catLandmarkPost))) > 0
+	for _, m := range lx.scan(toks, setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd)) {
+		if m.cat != catLandmarkEnd || m.end == len(toks) {
+			return true
+		}
+	}
+	return false
 }
 
 // segment processes one comma segment s[a:b].
@@ -197,13 +202,38 @@ func (b *addrBuilder) piece(text string, forcedLandmark bool) {
 		b.setLandmark(text)
 		return
 	}
-	cues := b.lx.scan(toks, setOf(catLandmarkPre, catLandmarkPost))
-	if len(cues) > 0 {
-		c := cues[0]
-		if c.cat == catLandmarkPre {
-			b.setLandmark(text[endByte(toks, c.end):])
+	cues := b.lx.scan(toks, setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd))
+	// A cue that closes the fragment names what is before it, in English
+	// and Tanglish word order too: "Thiru Vi Ka park opposite", "temple
+	// behind", "school side la", "mandir ke paas".
+	for _, c := range cues {
+		if c.cat != catLandmarkEnd {
+			if c.end < len(toks) || c.start == 0 {
+				break // "near X ..." / "X ke paas": the cue before decides
+			}
+			continue
+		}
+		if c.end == len(toks) && c.start > 0 {
+			b.setLandmark(text[:toks[c.start].Start])
+			return
+		}
+	}
+	for _, c := range cues {
+		switch c.cat {
+		case catLandmarkEnd:
+			continue // only a cue at the end of a fragment
+		case catLandmarkPre:
+			lm := text[endByte(toks, c.end):]
+			// "near Thiru Vi Ka park opposite": drop a closing cue
+			for _, e := range cues {
+				if e.cat == catLandmarkEnd && e.start >= c.end && e.end == len(toks) {
+					lm = text[endByte(toks, c.end):toks[e.start].Start]
+					break
+				}
+			}
+			b.setLandmark(lm)
 			b.line(text[:toks[c.start].Start])
-		} else {
+		default:
 			b.setLandmark(text[:toks[c.start].Start])
 		}
 		return

@@ -335,12 +335,28 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	}
 
 	// --- opt-out by structure (stop verb + message noun) -------------------
+	// Legal: an explicit opt-out ("don't message me", "unsubscribe", "remove
+	// me from your list", "mujhe koi msg mat bhejo", "மெசேஜ் அனுப்பாதீங்க")
+	// is an opt-out wherever it appears, whatever else the message says
+	// ("tomorrow morning... wait no, don't message me at all. stop"). So is
+	// any sentence that is only "STOP" ("STOP. Come tomorrow evening
+	// instead"). A stop that is part of an insult
+	// ("stop wasting my time", "stop being useless", "stop calling me a
+	// fool"), a place ("bus stop") or about calls only next to a delivery
+	// request ("don't call, deliver tomorrow evening") is not.
 	if !res.Flags.Stop {
-		if hit, why := lx.optOutPhrase(toks); hit {
+		hit, strong, why := lx.optOutPhrase(toks)
+		if !strong && stopHit && lx.standaloneStopSentence(toks, stopCover, otherCover) {
+			hit, strong, why = true, true, "a sentence that is only an opt-out (STOP)"
+		}
+		if hit {
 			_, abusive := ev.score[IntentAbuse]
 			transact := res.Date != nil || res.Slot != nil ||
 				(res.Address != nil && (res.Address.Line1 != "" || res.Address.Pincode != ""))
 			switch {
+			case strong:
+				ev.add(IntentStop, 1, fmt.Sprintf("explicit opt-out %s: wins over everything else in the message", why))
+				res.Flags.Stop = true
 			case abusive:
 				res.Reasons = append(res.Reasons, fmt.Sprintf("opt-out phrase %s with an insult: abuse wins", why))
 			case transact:
@@ -357,6 +373,8 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		ev.add(IntentReschedule, 0.85, "date/slot mentioned")
 	} else if tm.negatedDates+tm.negatedSlots > 0 {
 		ev.add(IntentReschedule, 0.6, "only negated dates/slots mentioned")
+	} else if tm.clockAmbiguous {
+		ev.add(IntentReschedule, 0.6, "only a clock time that could be morning or evening")
 	}
 
 	// --- yes / no ---------------------------------------------------------
@@ -462,6 +480,8 @@ func (lx *lexicon) confidence(res *Result, ev *evidence, ctx Context, tm tempora
 			return false, "date/slot chosen after a negation: double-check (LLM or clarifying chips)"
 		case tm.spellingFixed && !confidentAfterSpellingFix:
 			return false, "date/slot recognised only after a spelling fix: double-check (LLM or clarifying chips)"
+		case tm.slotGuess:
+			return false, "slot read from a clock time without am/pm or a slot word: double-check"
 		case res.Date == nil:
 			return false, "date missing"
 		case res.Slot == nil:
@@ -614,6 +634,8 @@ var stopNounBefore = setOf("bus", "auto", "metro", "tram", "taxi", "train", "the
 	"last", "next", "first", "ka", "ke", "ki", "के", "का", "की", "near", "opp", "opposite", "nr", "பஸ்", "बस")
 
 // optOutPhrase finds an opt-out said in a sentence of its own words:
+//   - an explicit request (optout_strong: "unsubscribe", "opt out", "remove
+//     me from your list", "मेरा नंबर हटा दो");
 //   - a stop-type verb ("stop", "band karo", "बंद करें", "நிறுத்துங்க") with a
 //     message noun ("msgs", "texting", "मैसेज", "संदेश", "மெசேஜ்") anywhere
 //     in the same sentence, in either order;
@@ -621,46 +643,112 @@ var stopNounBefore = setOf("bus", "auto", "metro", "tram", "taxi", "train", "the
 //     "mat bhejo", "मत भेजिए", "அனுப்பாதீங்க", "podatheenga") that contains
 //     a message noun or has one within three words.
 //
-// "stop" right after a vehicle/determiner ("bus stop") is a noun.
-func (lx *lexicon) optOutPhrase(toks []Token) (bool, string) {
+// strong reports an opt-out from messages (an explicit request, or a message
+// noun that is not only about calls): it wins over everything else in the
+// message. "don't call" / "stop calling me" are weak: next to a delivery
+// request or an insult they are not an opt-out. "stop" right after a
+// vehicle/determiner ("bus stop") is a noun.
+func (lx *lexicon) optOutPhrase(toks []Token) (hit, strong bool, why string) {
 	ms := lx.scan(toks, optOutCats)
 	if len(ms) == 0 {
-		return false, ""
+		return false, false, ""
 	}
-	nounSent := map[int]bool{}
-	var nouns []int
+	type noun struct {
+		at   int
+		call bool
+	}
+	var nouns []noun
 	for _, m := range ms {
 		if m.cat == catOptNoun {
-			nounSent[toks[m.start].Sent] = true
-			nouns = append(nouns, m.start, m.end-1)
+			call := callNoun(&toks[m.start])
+			nouns = append(nouns, noun{m.start, call}, noun{m.end - 1, call})
 		}
 	}
-	near := func(m match) bool {
+	// nounsNear reports a message noun near m (any distance in the sentence
+	// when wide), and whether every such noun is about calls only.
+	nounsNear := func(m match, wide bool) (found, callOnly bool) {
+		callOnly = true
 		for _, k := range nouns {
-			if toks[k].Sent == toks[m.start].Sent && k >= m.start-3 && k <= m.end+2 {
-				return true
+			if toks[k.at].Sent != toks[m.start].Sent || (!wide && (k.at < m.start-3 || k.at > m.end+4 ||
+				k.at > m.end+2 && toks[k.at].Clause != toks[m.start].Clause)) {
+				continue
 			}
+			found = true
+			callOnly = callOnly && k.call
 		}
-		return false
+		return found, callOnly
 	}
 	for _, m := range ms {
 		raw := strconv.Quote(joinTokens(toks, m.start, m.end))
 		switch m.cat {
+		case catOptStrong:
+			return true, true, raw
 		case catOptStop:
 			if m.end-m.start == 1 && m.start > 0 && toks[m.start-1].Sent == toks[m.start].Sent &&
 				stopNounBefore[toks[m.start-1].Norm] {
 				continue
 			}
-			if nounSent[toks[m.start].Sent] {
-				return true, raw + " with a message noun"
+			if found, callOnly := nounsNear(m, true); found {
+				hit, why = true, raw+" with a message noun"
+				if !callOnly {
+					return true, true, why
+				}
 			}
 		case catOptNeg:
-			if len(lx.scan(toks[m.start:m.end], setOf(catOptNoun))) > 0 || near(m) {
-				return true, raw
+			inner := lx.scan(toks[m.start:m.end], setOf(catOptNoun))
+			found, callOnly := nounsNear(m, false)
+			for _, in := range inner {
+				found = true
+				callOnly = callOnly && callNoun(&toks[m.start+in.start])
+			}
+			if found {
+				hit, why = true, raw
+				if !callOnly {
+					return true, true, why
+				}
 			}
 		}
 	}
-	return false, ""
+	return hit, false, why
+}
+
+// callNoun: an opt-out noun that is about phone calls only ("call", "calls",
+// "calling", "फोन", "कॉल", "கால்").
+func callNoun(t *Token) bool {
+	n := t.Norm
+	return strings.HasPrefix(n, "call") || n == "phone" || n == "फोन" || n == "कोल" || strings.HasPrefix(n, "கால்")
+}
+
+// standaloneStopSentence: some sentence of the message is only an opt-out
+// phrase plus filler ("STOP. Come tomorrow evening instead", "... don't
+// come tomorrow. stop", "Stop!"), in any position and any case. Legal: a
+// customer who says STOP must not be messaged again, whatever else the
+// message asks for. A negated stop ("STOP nahi karna", "don't stop"), a
+// noun ("bus stop") or an insult ("stop wasting my time") is never such a
+// sentence: the extra words are not filler.
+func (lx *lexicon) standaloneStopSentence(toks []Token, stopCover, otherCover []bool) bool {
+	type sent struct{ stop, other bool }
+	by := map[int]*sent{}
+	for i := range toks {
+		st := by[toks[i].Sent]
+		if st == nil {
+			st = &sent{}
+			by[toks[i].Sent] = st
+		}
+		switch {
+		case stopCover[i]:
+			st.stop = true
+		case otherCover[i] || lx.inSet(tsStopFiller, &toks[i]):
+		default:
+			st.other = true
+		}
+	}
+	for _, st := range by {
+		if st.stop && !st.other {
+			return true
+		}
+	}
+	return false
 }
 
 func rank(score map[IntentName]float64) []Intent {

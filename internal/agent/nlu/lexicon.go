@@ -71,12 +71,19 @@ const (
 	catOptStop = "optout_stop"
 	catOptNeg  = "optout_neg"
 	catOptNoun = "optout_noun"
+	// catOptStrong: an explicit opt-out request ("unsubscribe", "remove me
+	// from your list", "मेरा नंबर हटा दो"): an opt-out wherever it appears.
+	catOptStrong = "optout_strong"
 )
+
+// dateLatest is the "dates:" key for "the last day you can do" (DateExpr.Latest).
+const dateLatest = "latest"
 
 // Address cue categories (YAML "address:" section).
 const (
 	catLandmarkPre   = "landmark_pre"
 	catLandmarkPost  = "landmark_post"
+	catLandmarkEnd   = "landmark_end" // a cue that names a landmark only at the end of a fragment
 	catPincodeCue    = "pincode_cue"
 	catAddressFiller = "address_filler"
 	catAddressPrefix = "address_prefix"
@@ -112,13 +119,13 @@ const (
 
 var phraseCats = setOf(catYes, catNo, catStop, catAbuse, catDiscount, catNotOrdered, catDontWant,
 	catWantIt, catPayOnline, catCashLater, catHuman, catGhost, catOffTopic, catInjection, catNeutral, catApology,
-	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun)
+	catRefuseEvent, catMistake, catChangeMind, catOptStop, catOptNeg, catOptNoun, catOptStrong)
 
 // optOutCats are scanned on their own (they must not consume tokens of the
 // intent pass: "stop" is both an exact STOP word and an opt-out verb).
-var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun)
+var optOutCats = setOf(catOptStop, catOptNeg, catOptNoun, catOptStrong)
 
-var addressCats = setOf(catLandmarkPre, catLandmarkPost, catPincodeCue, catAddressFiller, catAddressPrefix)
+var addressCats = setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd, catPincodeCue, catAddressFiller, catAddressPrefix)
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
 	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue,
@@ -414,7 +421,7 @@ func (lx *lexicon) addFile(lf *lexiconFile) error {
 		}
 	}
 	for off, ps := range lf.Dates {
-		if _, err := strconv.Atoi(off); err != nil {
+		if _, err := strconv.Atoi(off); err != nil && off != dateLatest {
 			return fmt.Errorf("date offset %q: %w", off, err)
 		}
 		if err := lx.addPhrases(catDate, off, lang, ps); err != nil {
@@ -630,6 +637,19 @@ func (lx *lexicon) scan(toks []Token, allow map[string]bool) []match {
 			i++
 			continue
 		}
+		// On a tie, a phrase that matches as written beats one that needed
+		// repeated letters squeezed: "amma" (mother) is not "aama" (yes).
+		if len(best) > 1 {
+			exact := best[:0:0]
+			for _, ph := range best {
+				if exactAt(ph.toks, toks, i) {
+					exact = append(exact, ph)
+				}
+			}
+			if len(exact) > 0 && len(exact) < len(best) {
+				best = append(best[:0], exact...)
+			}
+		}
 		for _, ph := range best {
 			dup := false
 			for k := len(out) - 1; k >= 0 && out[k].start == i; k-- {
@@ -645,6 +665,28 @@ func (lx *lexicon) scan(toks []Token, allow map[string]bool) []match {
 		i = bestEnd
 	}
 	return out
+}
+
+// exactAt reports whether the gap-free leading words of p match toks from i
+// by spelling (Norm or prefix), not only by their squeezed form.
+func exactAt(p []patTok, toks []Token, i int) bool {
+	for k, pt := range p {
+		if pt.gap {
+			return true
+		}
+		if i+k >= len(toks) {
+			return false
+		}
+		t := &toks[i+k]
+		if pt.prefix {
+			if !strings.HasPrefix(t.Norm, pt.norm) {
+				return false
+			}
+		} else if t.Norm != pt.norm {
+			return false
+		}
+	}
+	return true
 }
 
 func (lx *lexicon) inSet(set string, t *Token) bool {

@@ -128,7 +128,13 @@ func TestParseEnglish(t *testing.T) {
 		{text: "stop wasting my time you clowns", top: IntentAbuse, check: flagStop(false)},
 		{text: "You guys are useless, stop wasting my time", top: IntentAbuse, conf: "y", check: flagStop(false)},
 		{text: "STOP you idiots", top: IntentStop, check: func(t *testing.T, r Result) { assert.True(t, r.Flags.Stop && r.Flags.Abuse) }},
-		{text: "STOP. Come tomorrow evening instead", ctx: ExpectDateSlot, top: IntentReschedule, check: flagStop(false)},
+		// Legal ("customers who say STOP must not be messaged again"): a
+		// sentence that is only STOP is an opt-out wherever it stands, even
+		// next to a delivery request in another sentence.
+		{text: "STOP. Come tomorrow evening instead", ctx: ExpectDateSlot, top: IntentStop, conf: "y", check: flagStop(true)},
+		{text: "Come tomorrow evening instead. stop", ctx: ExpectDateSlot, top: IntentStop, conf: "y", check: flagStop(true)},
+		{text: "STOP nahi karna, kal shaam aana", ctx: ExpectDateSlot, top: IntentReschedule, check: flagStop(false)},
+		{text: "don't stop the delivery, come tomorrow evening", ctx: ExpectDateSlot, top: IntentReschedule, check: flagStop(false)},
 		{text: "This is pathetic service", top: IntentAbuse},
 		{text: "I want a refund first", top: IntentDiscountDemand, conf: "y"},
 		{text: "give me 10% off and I'll take it", top: IntentDiscountDemand, check: func(t *testing.T, r Result) { assert.True(t, r.Has(IntentWantIt)) }},
