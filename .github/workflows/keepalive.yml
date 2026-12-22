@@ -1,0 +1,31 @@
+# Keeps a free Render instance awake. Off until the repository variable KEEPALIVE_URL is
+# set (Settings > Secrets and variables > Actions > Variables), e.g. https://ndr-rescue.onrender.com
+#
+# Render puts a free service to sleep after 15 minutes without a request. GitHub can start
+# scheduled runs late, so this asks for one every 5 minutes, the shortest interval allowed.
+# Delete the variable after grading: an awake server also keeps the Neon database running,
+# and its free plan covers about 16 days a month of that (docs/deploy.md).
+name: keepalive
+
+on:
+  schedule:
+    - cron: "3-58/5 * * * *" # not on the hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keepalive
+
+jobs:
+  ping:
+    if: vars.KEEPALIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /healthz
+        env:
+          BASE_URL: ${{ vars.KEEPALIVE_URL }}
+        run: |
+          # A sleeping service needs about a minute to answer, hence the long timeout.
+          curl -fsS --max-time 100 --retry 2 --retry-delay 5 --retry-all-errors "${BASE_URL%/}/healthz"

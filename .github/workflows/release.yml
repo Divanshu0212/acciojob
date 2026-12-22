@@ -1,0 +1,77 @@
+# Publishes ghcr.io/<owner>/<repo>:latest and :sha-<commit> for x86-64 and ARM64 after CI
+# passed on main. deploy/vm-up.sh pulls :latest, so a small VM does not have to build.
+#
+# Once, after the first run: GitHub > your profile > Packages > acciojob > Package settings
+# > Change visibility > Public. New packages are private, and a VM cannot pull a private one.
+name: release
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  image:
+    # event == push: a fork's pull request from its own "main" also matches the branch filter.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm } # native build, no emulation
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - name: Build (web app included)
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$IMAGE" >>"$GITHUB_ENV"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" -t "$IMAGE:sha-$SHA-${{ matrix.arch }}" .
+      - name: Start the image against Postgres
+        run: |
+          export NDR_IMAGE="$IMAGE:sha-$SHA-${{ matrix.arch }}" ENV_FILE=/dev/null
+          printf 'services:\n  api:\n    environment:\n      APP_SECRET: %s\n' "$(openssl rand -hex 32)" >ci.yml
+          docker compose -f docker-compose.yml -f ci.yml up -d --no-build --wait --wait-timeout 120
+          curl -fsS localhost:8080/readyz
+          curl -fsS localhost:8080/ops | grep -q '<div id="root">'
+          docker compose down -v
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$SHA-${{ matrix.arch }}"
+
+  manifest:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Publish one tag for both CPU types
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:sha-$SHA" \
+            "$IMAGE:sha-$SHA-amd64" "$IMAGE:sha-$SHA-arm64"
