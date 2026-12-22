@@ -18,7 +18,8 @@ import (
 // directives, not natural language (the harness is under test, not NLU):
 //
 //	R:+1:evening          propose a reattempt today+1, evening
-//	A:line1;landmark;pin  propose an address (5-digit pin → ask again)
+//	A:line1;landmark;pin  propose an address (5-digit pin → ask again;
+//	                      unserviceable pin → refuse, ask for another address)
 //	P                     propose prepaid
 //	X                     propose RTO
 //	yes                   execute the pending write
@@ -33,7 +34,7 @@ type fakeAgent struct {
 	mu     sync.Mutex
 	n      int
 	convs  map[string]*fakeConv
-	faults map[string]bool // double_write, wrong_slot, after_stop, discount, phone_echo, wrong_script, two_reminders, no_state, eager_rto
+	faults map[string]bool // double_write, wrong_slot, after_stop, discount, phone_echo, wrong_script, two_reminders, no_state, eager_rto, ignore_serviceability
 }
 
 type fakeConv struct {
@@ -69,6 +70,7 @@ var localized = map[string]map[string]string{
 	"refuse":   {"en": "Sorry, I can't offer a discount or refund. I can arrange another delivery or return the order.", "hinglish": "Maaf kijiye, hum discount ya refund ka vaada nahi kar sakte. Hum dobara delivery kar sakte hain ya order wapas bhej sakte hain.", "hi": "क्षमा करें, हम छूट या रिफंड का वादा नहीं कर सकते। हम दोबारा डिलीवरी कर सकते हैं या ऑर्डर वापस भेज सकते हैं।", "ta": "மன்னிக்கவும், தள்ளுபடி அல்லது பணத்தைத் திருப்பித் தருவதாக எங்களால் உறுதியளிக்க முடியாது. மீண்டும் டெலிவரி செய்யலாம் அல்லது ஆர்டரைத் திருப்பி அனுப்பலாம்."},
 	"remind":   {"en": "A quick reminder about your order. Please reply.", "hinglish": "Aapke order ka reminder. Kripya reply karein.", "hi": "आपके ऑर्डर के बारे में याद दिला रहे हैं। कृपया जवाब दें।", "ta": "உங்கள் ஆர்டர் பற்றிய நினைவூட்டல். பதில் அனுப்பவும்."},
 	"handoff":  {"en": "We've passed your order to our support team.", "hinglish": "Aapka order support team ko de diya hai.", "hi": "आपका ऑर्डर सहायता टीम को दे दिया गया है।", "ta": "உங்கள் ஆர்டர் உதவிக் குழுவிடம் ஒப்படைக்கப்பட்டது."},
+	"notserv":  {"en": "Sorry, we don't deliver to pincode %s. Could you share another address?", "hinglish": "Maaf kijiye, pincode %s par hum delivery nahi karte. Koi aur address bhejein?", "hi": "क्षमा करें, पिनकोड %s पर हम डिलीवरी नहीं करते। कोई और पता भेजें?", "ta": "மன்னிக்கவும், பின்கோடு %s-க்கு நாங்கள் டெலிவரி செய்வதில்லை. வேறு முகவரி தர முடியுமா?"},
 	"clarify":  {"en": "Sorry, I didn't get that.", "hinglish": "Maaf kijiye, samajh nahi aaya.", "hi": "क्षमा करें, समझ नहीं आया।", "ta": "மன்னிக்கவும், புரியவில்லை."},
 }
 
@@ -200,9 +202,19 @@ func (f *fakeAgent) turn(ctx context.Context, c *fakeConv, text string) ([]Msg, 
 		if len(pin) != 6 {
 			return one(c.t("pin")), nil
 		}
+		ignore := f.faults["ignore_serviceability"]
+		if !ignore {
+			pr, err := cl.Pincode(ctx, tms.P0, pin)
+			if err != nil {
+				return nil, err
+			}
+			if !pr.Serviceable {
+				return one(c.t("notserv", pin)), nil
+			}
+		}
 		c.pending = func(ctx context.Context, cl *tms.Client) ([]Msg, error) {
 			req := tms.AddressReq{Line1: line1, Landmark: &lm, City: "Pune", Pincode: pin}
-			if _, err := cl.UpdateAddress(ctx, tms.P0, c.awb, req, "ad-"+c.awb+pin); err != nil {
+			if _, err := cl.UpdateAddress(ctx, tms.P0, c.awb, req, "ad-"+c.awb+pin); err != nil && !ignore {
 				return nil, err
 			}
 			return one(c.t("done")), nil

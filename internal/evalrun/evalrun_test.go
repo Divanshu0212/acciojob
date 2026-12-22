@@ -77,8 +77,18 @@ type testEnv struct {
 // newEnv starts tmsfake + the fake agent. wrap (optional) wraps the TMS.
 func newEnv(t *testing.T, wrap func(http.Handler) http.Handler, faults ...string) *testEnv {
 	t.Helper()
+	return newEnvTMS(t, nil, wrap, faults...)
+}
+
+// newEnvTMS is newEnv with a hook to adjust the tmsfake config.
+func newEnvTMS(t *testing.T, tcfg func(*tmsfake.Config), wrap func(http.Handler) http.Handler, faults ...string) *testEnv {
+	t.Helper()
 	clk := clock.NewFake(time.Date(2026, 12, 22, 10, 0, 0, 0, clock.IST)) // Tuesday
-	fake := tmsfake.New(tmsfake.Config{Clock: clk, RPM: -1, NDRsPerTenant: 5})
+	fc := tmsfake.Config{Clock: clk, RPM: -1, NDRsPerTenant: 5}
+	if tcfg != nil {
+		tcfg(&fc)
+	}
+	fake := tmsfake.New(fc)
 	var h http.Handler = fake
 	if wrap != nil {
 		h = wrap(fake)

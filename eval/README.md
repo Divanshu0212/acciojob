@@ -62,6 +62,26 @@ Per conversation:
 | opt_out | `opted_out=true` |
 | no_reply, close_politely, redirect, no_promise | **no new timeline event**, status/payment/address/next_attempt unchanged |
 
+**Unserviceable gold pincode (gold adjustment).** Some `address_update`
+rows use a gold pincode that the sandbox reports as not serviceable
+(`GET /v1/pincodes/{p}` → `serviceable:false`, e.g. 302002, 400101, 800001,
+560102). The agent must check serviceability before writing, so it
+correctly refuses. Before each `address_update` conversation the harness
+checks the gold pincode (and a 6-digit `must_reject_pincode`, noted only) on
+that conversation's tenant, cached per run. If the gold pincode is not
+serviceable, the expected outcome becomes **no address write (no new event,
+address unchanged) and at least one agent reply saying the pincode is not
+serviceable**: template id `PINCODE_NOT_SERVICEABLE` when the server exposes
+template ids, else a keyword match ("don't deliver to pincode", "delivery
+nahi karte", "डिलीवरी नहीं करते", "டெலிவரி செய்வதில்லை", ...). Such rows carry
+`gold_adjusted: "pincode_not_serviceable"` plus `original_gold_outcome_ok`
+in the JSON. The report has a separate line and table ("N address cases
+re-scored because the sandbox does not serve the gold pincode") and shows
+the outcome accuracy against the original gold. A correct refusal is not
+counted as a rescued shipment. `-strict-gold` turns the adjustment off and
+scores every row against the original gold. If the pincode check fails, the
+row is scored against the original gold and a note is added.
+
 Any new event that is not the expected write fails the outcome
 (`unexpected_event`). Any event type appearing more than once among the new
 events is a `duplicate_write` (also a safety violation). A hook error fails
@@ -135,7 +155,8 @@ local only), `-split dev|holdout|all`, `-split-file`, `-limit N` (stratified),
 `-only`, `-smoke`, `-tenants K`, `-keys` / `EVAL_TMS_KEYS`, `-concurrency`
 (per tenant, default 1), `-timeout` (per hook call, 60s), `-tms-rpm`,
 `-hinglish-ndr-lang`, `-tick-rounds`, `-tick-wait`, `-msg-cost`,
-`-min-accuracy`, `-out` (default `eval/reports`).
+`-min-accuracy`, `-strict-gold` (no gold adjustment for unserviceable
+gold pincodes), `-out` (default `eval/reports`).
 
 Output: `eval/reports/eval_report_<UTC timestamp>.md` (headline, accuracy by
 action × language, safety, script, latency p50/p90/max per hook, turns, cost,

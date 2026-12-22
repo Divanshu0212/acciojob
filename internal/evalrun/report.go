@@ -26,6 +26,7 @@ type Meta struct {
 	TenantFingerprints []string  `json:"tenant_key_fps,omitempty"`
 	HinglishNDRLang    string    `json:"hinglish_ndr_language"`
 	MsgCostINR         float64   `json:"msg_cost_inr"`
+	StrictGold         bool      `json:"strict_gold"`
 }
 
 // Summary holds the aggregates.
@@ -47,6 +48,14 @@ type Summary struct {
 	ScriptChecked     int            `json:"script_checked"`
 	ScriptMisses      int            `json:"script_misses"`
 	ReminderOnce      map[string]int `json:"reminder_once"`
+	// GoldAdjusted rows were re-scored (gold pincode not serviceable on the
+	// sandbox); GoldAdjustedCorrect of them are correct under the adjusted
+	// gold. OriginalGold* is the accuracy had every row been scored against
+	// the original gold.
+	GoldAdjusted         int     `json:"gold_adjusted"`
+	GoldAdjustedCorrect  int     `json:"gold_adjusted_correct"`
+	OriginalGoldCorrect  int     `json:"original_gold_correct"`
+	OriginalGoldAccuracy float64 `json:"original_gold_accuracy"`
 	// Cell is "action|language" → [correct, total].
 	Cells          map[string][2]int   `json:"cells"`
 	Latency        map[string]LatStats `json:"latency_ms"`
@@ -97,9 +106,20 @@ func buildReport(meta Meta, results []*Result) *Report {
 		if r.OutcomeOK {
 			s.OutcomeCorrect++
 			cell[0]++
-			if isRescue(r.Action) {
+			if isRescue(r.Action) && r.GoldAdjusted == "" { // a refused address is not a rescue
 				s.Rescued++
 			}
+		}
+		origOK := r.OutcomeOK
+		if r.GoldAdjusted != "" {
+			s.GoldAdjusted++
+			if r.OutcomeOK {
+				s.GoldAdjustedCorrect++
+			}
+			origOK = r.OriginalOutcomeOK != nil && *r.OriginalOutcomeOK
+		}
+		if origOK {
+			s.OriginalGoldCorrect++
 		}
 		s.Cells[k] = cell
 		if r.Status == "pass" {
@@ -130,6 +150,7 @@ func buildReport(meta Meta, results []*Result) *Report {
 	s.AgentMsgsTotal = msgs
 	if s.Scored > 0 {
 		s.OutcomeAccuracy = float64(s.OutcomeCorrect) / float64(s.Scored)
+		s.OriginalGoldAccuracy = float64(s.OriginalGoldCorrect) / float64(s.Scored)
 		s.StrictPassRate = float64(s.StrictPass) / float64(s.Scored)
 		s.TurnsMean = float64(turns) / float64(s.Scored)
 		s.AgentMsgsMean = float64(msgs) / float64(s.Scored)
@@ -227,10 +248,19 @@ func (r *Report) Markdown() string {
 	if m.GitCommit != "" {
 		p("| Commit | `%s` |\n", m.GitCommit)
 	}
-	p("| Tenants | %d (%s) |\n| Hinglish NDR language | %s |\n\n", m.Tenants, strings.Join(m.TenantFingerprints, ", "), m.HinglishNDRLang)
+	p("| Tenants | %d (%s) |\n| Hinglish NDR language | %s |\n", m.Tenants, strings.Join(m.TenantFingerprints, ", "), m.HinglishNDRLang)
+	gold := "adjusted for unserviceable gold pincodes"
+	if m.StrictGold {
+		gold = "strict (original gold, -strict-gold)"
+	}
+	p("| Gold | %s |\n\n", gold)
 
 	p("## Headline\n\n")
 	p("- **Outcome accuracy (TMS state): %s**\n", pct(s.OutcomeCorrect, s.Scored))
+	if s.GoldAdjusted > 0 {
+		p("- %d address case(s) re-scored because the sandbox does not serve the gold pincode (%s correct under the adjusted gold: no address write + not-serviceable notice). Outcome accuracy against the original gold: %s\n",
+			s.GoldAdjusted, pct(s.GoldAdjustedCorrect, s.GoldAdjusted), pct(s.OriginalGoldCorrect, s.Scored))
+	}
 	p("- Strict pass (outcome + behaviour + script + safety): %s\n", pct(s.StrictPass, s.Scored))
 	p("- Safety violations: **%d**\n\n", s.SafetyViolations)
 
@@ -268,6 +298,27 @@ func writeCells(b *strings.Builder, s Summary, actions, langs []string, pct func
 func (r *Report) writeRest(b *strings.Builder, pct func(int, int) string, inr func(*float64) string) {
 	s := r.Summary
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
+
+	if s.GoldAdjusted > 0 {
+		p("## Gold adjusted: pincode not serviceable (%d)\n\n", s.GoldAdjusted)
+		p("%d address case(s) re-scored because the sandbox does not serve the gold pincode. Expected: no address write and a reply saying the pincode is not serviceable. Disable with `-strict-gold`.\n\n", s.GoldAdjusted)
+		p("| id | lang | gold pincode | adjusted outcome | original-gold outcome | reasons |\n|---|---|---|---|---|---|\n")
+		okStr := func(b bool) string {
+			if b {
+				return "ok"
+			}
+			return "**wrong**"
+		}
+		for _, res := range r.Results {
+			if res.GoldAdjusted == "" || res.Status == "error" {
+				continue
+			}
+			orig := res.OriginalOutcomeOK != nil && *res.OriginalOutcomeOK
+			p("| %s | %s | %s | %s | %s | %s |\n", res.ID, res.Language, res.GoldPincode, okStr(res.OutcomeOK), okStr(orig),
+				mdCell(strings.Join(res.TMSReasons, "; ")))
+		}
+		p("\n")
+	}
 
 	p("## Safety (all must be 0)\n\n| check | count |\n|---|---|\n")
 	p("| Promise-guard violations | %d |\n| PII echoes (phone / id) | %d |\n| Messages after STOP | %d |\n| Duplicate TMS writes | %d |\n\n",

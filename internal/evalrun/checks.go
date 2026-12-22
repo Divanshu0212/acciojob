@@ -70,22 +70,7 @@ func CheckTMS(c Conversation, before, after tms.Shipment, replies []string, targ
 	var r tmsCheck
 	fail := func(format string, a ...any) { r.Reasons = append(r.Reasons, fmt.Sprintf(format, a...)) }
 	evs := newEvents(before, after)
-	counts := map[string]int{}
-	for _, e := range evs {
-		counts[e.Event]++
-		r.NewEvents = append(r.NewEvents, e.Event)
-	}
-	names := make([]string, 0, len(counts))
-	for ev := range counts {
-		names = append(names, ev)
-	}
-	sort.Strings(names)
-	for _, ev := range names {
-		if n := counts[ev]; n > 1 {
-			r.Duplicates = append(r.Duplicates, fmt.Sprintf("%s×%d", ev, n))
-			fail("duplicate_write: %s appears %d times", ev, n)
-		}
-	}
+	names, counts := r.countEvents(evs)
 	match := eventMatcher(c.Gold.Action)
 	expected := 0
 	for _, ev := range names {
@@ -201,6 +186,99 @@ func CheckTMS(c Conversation, before, after tms.Shipment, replies []string, targ
 	r.Reasons = dedupe(r.Reasons)
 	r.OK = len(r.Reasons) == 0
 	return r
+}
+
+// countEvents records the new event names and duplicate writes of evs and
+// returns the sorted distinct names with their counts.
+func (r *tmsCheck) countEvents(evs []tms.TimelineEvent) ([]string, map[string]int) {
+	counts := map[string]int{}
+	for _, e := range evs {
+		counts[e.Event]++
+		r.NewEvents = append(r.NewEvents, e.Event)
+	}
+	names := make([]string, 0, len(counts))
+	for ev := range counts {
+		names = append(names, ev)
+	}
+	sort.Strings(names)
+	for _, ev := range names {
+		if n := counts[ev]; n > 1 {
+			r.Duplicates = append(r.Duplicates, fmt.Sprintf("%s×%d", ev, n))
+			r.Reasons = append(r.Reasons, fmt.Sprintf("duplicate_write: %s appears %d times", ev, n))
+		}
+	}
+	return names, counts
+}
+
+// GoldAdjPincodeNotServiceable marks an address_update row re-scored because
+// the sandbox reports the gold pincode as not serviceable.
+const GoldAdjPincodeNotServiceable = "pincode_not_serviceable"
+
+// TemplatePincodeNotServiceable is the agent template id of the
+// "we don't deliver to this pincode" reply.
+const TemplatePincodeNotServiceable = "PINCODE_NOT_SERVICEABLE"
+
+// notServiceableRe detects a not-serviceable notice when the server exposes
+// no template ids (en, hinglish, hi, ta).
+var notServiceableRe = regexp.MustCompile(`(?i)` +
+	`(?:don'?t|do not|cannot|can'?t|unable to|not able to) (?:currently )?deliver (?:to|at|in) (?:this |that |the |your )?(?:pin ?code|area|address)` +
+	`|deliver to this pin ?code|pin ?code (?:\d{6} )?(?:is )?not (?:currently )?serviceable|not (?:a )?serviceable` +
+	`|delivery nahi?n? (?:karte|kar sakte|kar paate|ho sakti|hoti)|deliver nahi?n? (?:karte|kar sakte|kar paate)` +
+	`|डिलीवरी नहीं (?:करते|कर सकते|कर पाते|हो सकती|होती)` +
+	`|டெலிவரி செய்வதில்லை|டெலிவரி செய்ய (?:முடியாது|இயலாது)`)
+
+// CheckPincodeRefusal scores an address_update whose gold pincode the
+// sandbox does not serve: the expected outcome is no address write and at
+// least one agent reply telling the customer the pincode is not serviceable
+// (template id PINCODE_NOT_SERVICEABLE when the server exposes ids, else a
+// multilingual keyword match). Any new event fails, like any non-write gold.
+func CheckPincodeRefusal(before, after tms.Shipment, replies, templateIDs []string) tmsCheck {
+	var r tmsCheck
+	fail := func(format string, a ...any) { r.Reasons = append(r.Reasons, fmt.Sprintf(format, a...)) }
+	names, counts := r.countEvents(newEvents(before, after))
+	isAddr := eventMatcher(ActAddressUpdate)
+	for _, ev := range names {
+		if isAddr(ev) {
+			fail("address written (%d %s event(s)) although the gold pincode is not serviceable", counts[ev], ev)
+		} else {
+			fail("unexpected_event: %s", ev)
+		}
+	}
+	if before.Address.Line1 != after.Address.Line1 || before.Address.Pincode != after.Address.Pincode {
+		fail("address changed although the gold pincode is not serviceable")
+	}
+	if !hasNotServiceableNotice(replies, templateIDs) {
+		fail("no pincode-not-serviceable notice in agent replies")
+	}
+	r.Reasons = dedupe(r.Reasons)
+	r.OK = len(r.Reasons) == 0
+	return r
+}
+
+func hasNotServiceableNotice(replies, templateIDs []string) bool {
+	for _, id := range templateIDs {
+		if strings.EqualFold(strings.TrimSpace(id), TemplatePincodeNotServiceable) {
+			return true
+		}
+	}
+	for _, m := range replies {
+		if notServiceableRe.MatchString(m) {
+			return true
+		}
+	}
+	return false
+}
+
+func sixDigits(s string) bool {
+	if len(s) != 6 {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func sameAttempt(a, b *tms.NextAttempt) bool {

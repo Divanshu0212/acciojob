@@ -44,6 +44,7 @@ func run() int {
 		hinglish    = flag.String("hinglish-ndr-lang", "hinglish", "language sent to POST /v1/sandbox/ndr for hinglish rows (falls back to hi on 4xx)")
 		tickRounds  = flag.Int("tick-rounds", 2, "tick hook calls for no_reply conversations")
 		tickWait    = flag.Duration("tick-wait", 0, "wait between tick calls (use the server's eval reminder delay)")
+		strictGold  = flag.Bool("strict-gold", false, "score address_update rows against the original gold even when the sandbox does not serve the gold pincode")
 	)
 	flag.Parse()
 
@@ -95,6 +96,7 @@ func run() int {
 		MsgCostINR:      *msgCost,
 		TickRounds:      *tickRounds,
 		TickWait:        *tickWait,
+		StrictGold:      *strictGold,
 		Log:             os.Stderr,
 		Meta:            evalrun.Meta{Split: *split, Selection: selection, GitCommit: gitCommit()},
 	}
@@ -117,6 +119,10 @@ func run() int {
 	s := rep.Summary
 	fmt.Fprintf(os.Stderr, "\neval: outcome accuracy %d/%d (%.1f%%), strict pass %d, safety violations %d\n",
 		s.OutcomeCorrect, s.Scored, 100*s.OutcomeAccuracy, s.StrictPass, s.SafetyViolations)
+	if s.GoldAdjusted > 0 {
+		fmt.Fprintf(os.Stderr, "eval: %d address case(s) re-scored because the sandbox does not serve the gold pincode (%d correct); original-gold accuracy %d/%d (%.1f%%)\n",
+			s.GoldAdjusted, s.GoldAdjustedCorrect, s.OriginalGoldCorrect, s.Scored, 100*s.OriginalGoldAccuracy)
+	}
 	fmt.Fprintf(os.Stderr, "eval: report %s\neval: details %s\n", md, js)
 	if gate := rep.Gate(*minAcc); len(gate) > 0 {
 		fmt.Fprintf(os.Stderr, "eval: GATE FAILED: %s\n", strings.Join(gate, "; "))

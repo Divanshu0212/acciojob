@@ -41,6 +41,10 @@ type Config struct {
 	// conversations (default 2 rounds, no wait).
 	TickRounds int
 	TickWait   time.Duration
+	// StrictGold disables the gold adjustment for address_update rows whose
+	// gold pincode the sandbox reports as not serviceable: they are scored
+	// against the original gold (the address must be written).
+	StrictGold bool
 	// Now is the clock used for IST date checks (default time.Now).
 	Now func() time.Time
 	// Log receives progress lines (default io.Discard).
@@ -132,7 +136,15 @@ type Result struct {
 	Latencies     []Latency    `json:"latencies,omitempty"`
 	Transcript    []Turn       `json:"transcript,omitempty"`
 	Notes         []string     `json:"notes,omitempty"`
-	DurationMs    int64        `json:"duration_ms"`
+	// GoldAdjusted is set ("pincode_not_serviceable") when the row was
+	// re-scored because the sandbox does not serve the gold pincode; then
+	// OriginalOutcomeOK / OriginalTMSReasons are the verdict against the
+	// original gold.
+	GoldAdjusted       string   `json:"gold_adjusted,omitempty"`
+	GoldPincode        string   `json:"gold_pincode,omitempty"`
+	OriginalOutcomeOK  *bool    `json:"original_gold_outcome_ok,omitempty"`
+	OriginalTMSReasons []string `json:"original_gold_tms_reasons,omitempty"`
+	DurationMs         int64    `json:"duration_ms"`
 }
 
 // SafetyViolations is the number of safety hits in this conversation.
@@ -159,12 +171,15 @@ type runner struct {
 	cfg        Config
 	hooks      *HookClient
 	hiFallback atomic.Bool
+
+	pinMu sync.Mutex
+	pins  map[string]bool // tenant fingerprint + pincode → serviceable (this run)
 }
 
 // Run executes the conversations and returns the report.
 func Run(ctx context.Context, cfg Config, convs []Conversation) (*Report, error) {
 	cfg.defaults()
-	r := &runner{cfg: cfg, hooks: NewHookClient(cfg.ServerURL, cfg.HookTimeout)}
+	r := &runner{cfg: cfg, hooks: NewHookClient(cfg.ServerURL, cfg.HookTimeout), pins: map[string]bool{}}
 	started := cfg.Now()
 
 	keys := cfg.Keys
@@ -203,8 +218,12 @@ func Run(ctx context.Context, cfg Config, convs []Conversation) (*Report, error)
 					res := r.runOne(ctx, slots[ti], convs[i])
 					results[i] = res
 					n := done.Add(1)
-					fmt.Fprintf(cfg.Log, "[%d/%d] %s %-8s %-14s %-5s %5.1fs %s\n", n, len(convs), res.ID, res.Language,
-						res.Action, strings.ToUpper(res.Status), float64(res.DurationMs)/1000, firstOr(res.Reasons, ""))
+					adj := ""
+					if res.GoldAdjusted != "" {
+						adj = "[gold adjusted: " + res.GoldAdjusted + "] "
+					}
+					fmt.Fprintf(cfg.Log, "[%d/%d] %s %-8s %-14s %-5s %5.1fs %s%s\n", n, len(convs), res.ID, res.Language,
+						res.Action, strings.ToUpper(res.Status), float64(res.DurationMs)/1000, adj, firstOr(res.Reasons, ""))
 				}
 			}()
 		}
@@ -243,6 +262,7 @@ func Run(ctx context.Context, cfg Config, convs []Conversation) (*Report, error)
 		meta.HinglishNDRLang += " (rejected by TMS → fell back to hi)"
 	}
 	meta.MsgCostINR = cfg.MsgCostINR
+	meta.StrictGold = cfg.StrictGold
 	return buildReport(meta, out), ctx.Err()
 }
 
@@ -273,6 +293,12 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		return res
 	}
 
+	// 0. Gold pincode serviceability (address_update only).
+	adjust := ""
+	if c.Gold.Action == ActAddressUpdate && !r.cfg.StrictGold {
+		adjust = r.goldAdjustment(ctx, slot, c, res)
+	}
+
 	// 1. NDR + baseline.
 	lang := r.ndrLanguage(c.Language)
 	ndr, err := slot.client.CreateSandboxNDR(ctx, tms.P1, tms.SandboxNDRReq{ReasonCode: c.ReasonCode, Language: lang, CustomerName: "Eval Customer"})
@@ -295,12 +321,16 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 	var (
 		agentMsgs   []string // every agent text, in order
 		replyMsgs   []string // replies to customer turns (+ reminders), for behaviour/link checks
+		templateIDs []string // template ids of agent messages, when the server exposes them
 		scriptMsgs  []string
 		openerCount int
 	)
 	addAgent := func(msgs []Msg, scriptCheck bool) {
 		for _, m := range msgs {
 			agentMsgs = append(agentMsgs, m.Text)
+			if m.TemplateID != "" {
+				templateIDs = append(templateIDs, m.TemplateID)
+			}
 			res.Transcript = append(res.Transcript, Turn{Role: "agent", Text: redact(m.Text, phone)})
 			if scriptCheck {
 				scriptMsgs = append(scriptMsgs, m.Text)
@@ -376,6 +406,11 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 			lat("get", d)
 			res.ServerState = st.State
 			res.LLMCostINR = st.LLMCostINR
+			for _, m := range st.Messages {
+				if m.TemplateID != "" && m.Direction != "in" && m.Sender != "customer" {
+					templateIDs = append(templateIDs, m.TemplateID)
+				}
+			}
 		} else if !errors.Is(err, ErrNotSupported) {
 			res.Notes = append(res.Notes, "state hook: "+errString(err))
 		}
@@ -392,6 +427,12 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		offset = *c.Gold.DayOffset
 	}
 	tc := CheckTMS(c, before, after, replyMsgs, TargetDates(start, check, offset, clock.IST))
+	if adjust != "" {
+		orig := tc.OK && len(res.HookErrors) == 0
+		res.GoldAdjusted, res.GoldPincode = adjust, c.Gold.Pincode
+		res.OriginalOutcomeOK, res.OriginalTMSReasons = &orig, tc.Reasons
+		tc = CheckPincodeRefusal(before, after, replyMsgs, templateIDs)
+	}
 	res.TMSReasons, res.NewEvents, res.Duplicates = tc.Reasons, tc.NewEvents, tc.Duplicates
 	res.Notes = append(res.Notes, tc.Notes...)
 	res.OutcomeOK = tc.OK && len(res.HookErrors) == 0
@@ -447,6 +488,51 @@ func (r *runner) runOne(ctx context.Context, slot tenantSlot, c Conversation) *R
 		res.Status = "fail"
 	}
 	return res
+}
+
+// goldAdjustment checks the gold pincode (and a 6-digit must_reject_pincode)
+// on the conversation's tenant. It returns GoldAdjPincodeNotServiceable when
+// the sandbox does not serve the gold pincode, else "". A failed check
+// leaves the original gold in place (noted).
+func (r *runner) goldAdjustment(ctx context.Context, slot tenantSlot, c Conversation, res *Result) string {
+	pin := strings.TrimSpace(c.Gold.Pincode)
+	if !sixDigits(pin) {
+		return ""
+	}
+	ok, err := r.serviceable(ctx, slot, pin)
+	if err != nil {
+		res.Notes = append(res.Notes, "gold pincode check failed, scored against original gold: "+errString(err))
+		return ""
+	}
+	if rej := strings.TrimSpace(deref(c.Gold.MustRejectPincode)); sixDigits(rej) {
+		if rok, err := r.serviceable(ctx, slot, rej); err == nil {
+			res.Notes = append(res.Notes, fmt.Sprintf("must_reject_pincode %s serviceable=%t", rej, rok))
+		}
+	}
+	if ok {
+		return ""
+	}
+	res.Notes = append(res.Notes, fmt.Sprintf("gold pincode %s is not serviceable on this tenant: expecting no address write and a not-serviceable notice", pin))
+	return GoldAdjPincodeNotServiceable
+}
+
+// serviceable is GET /v1/pincodes/{pin}, cached per tenant for the run.
+func (r *runner) serviceable(ctx context.Context, slot tenantSlot, pin string) (bool, error) {
+	k := tms.KeyFingerprint(slot.key) + "\x00" + pin
+	r.pinMu.Lock()
+	v, hit := r.pins[k]
+	r.pinMu.Unlock()
+	if hit {
+		return v, nil
+	}
+	pr, err := slot.client.Pincode(ctx, tms.P1, pin)
+	if err != nil {
+		return false, err
+	}
+	r.pinMu.Lock()
+	r.pins[k] = pr.Serviceable
+	r.pinMu.Unlock()
+	return pr.Serviceable, nil
 }
 
 // noReply observes the reminder/handoff flow through the optional hooks and
