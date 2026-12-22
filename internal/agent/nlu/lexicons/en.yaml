@@ -12,7 +12,9 @@ markers:
         score, cricket, house, missing, full, anyone, nobody, someone, talk, human, would,
         should, there, here, your, our, any, after, before, day, week, money, refund,
         discount, free, link, cash, payment, home, office, busy, out, time, come, coming,
-        received, receive, order, sorry, thanks, thank, yesterday, tonight, night, nothing]
+        received, receive, order, sorry, thanks, thank, yesterday, tonight, night, nothing,
+        # as written, not Tanglish "thaan" or Hinglish "baad"
+        than, bad]
 
 dates:
   "0": [today, tonight, "today itself", "this evening", "this afternoon", "this morning", tdy]

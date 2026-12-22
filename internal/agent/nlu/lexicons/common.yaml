@@ -67,6 +67,15 @@ tokens:
   pin_word: [pincode, pin, code, zip, postal, pinno, पिनकोड, पिन, कोड, பின்கோடு, பின், கோடு, அஞ்சல்,
              குறியீடு]
 
+  # English words people also use when they write Tamil or Hindi in Latin
+  # letters ("naalaiku evening delivery pannunga"). They are weak evidence of
+  # English: a message made only of them does not change the reply language
+  # of a customer who has been writing something else (language.go).
+  loanword: [deliver, delivery, delivered, tomorrow, today, tonight, morning, evening, afternoon, night, week, day,
+             time, address, near, pincode, house, home, office, order, ordered, cancel, return, pay, online, cash,
+             payment, link, call, missed, money, refund, discount, free, score, cricket, company, busy, full,
+             wrong, bad, please, sorry, thanks, thank]
+
 # Number words for "in N days" / "N din baad" / "N நாள் கழித்து" (dates.go).
 numbers:
   "1": [one, ek, एक, ஒன்று, ஒரு, ஒன்னு, onnu, oru, ondru]

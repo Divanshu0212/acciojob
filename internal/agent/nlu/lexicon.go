@@ -111,6 +111,7 @@ const (
 	tsNegCondPost = "neg_cond_post"
 	tsNegRunGlue  = "neg_run_glue" // words that keep a negated date+slot run together ("shaam ko")
 	tsDaysUnitIn  = "days_unit_in" // "நாள்ல": a day unit that already means "in N days"
+	tsLoanword    = "loanword"     // English words used in Tanglish and Hinglish too (language.go)
 )
 
 const (
@@ -132,7 +133,7 @@ var addressCats = setOf(catLandmarkPre, catLandmarkPost, catLandmarkEnd, catPinc
 
 var tokenSetCats = setOf(tsStopFiller, tsQuestion, tsDelivery, tsPast, tsDaysUnit, tsDaysPre, tsDaysPost,
 	tsAddressWord, tsNoise, tsPinWord, tsNegPre, tsNegPost, tsNegStrict, tsNegCondPre, tsNegCondPost, tsNegRunGlue,
-	tsDaysUnitIn)
+	tsDaysUnitIn, tsLoanword)
 
 // intentPassCats are scanned together in one greedy pass, so the longest
 // phrase across all of them wins ("nahi chahiye" beats "chahiye", "stop

@@ -12,10 +12,13 @@ import (
 // Indic word decides the language (a Tamil sentence that carries an English
 // address such as "B-17, Green Park Extension, Hanuman temple அருகில்" is ta,
 // with Script mixed). Roman text is classified en / hinglish / tanglish with
-// weighted marker lexicons (lexicons/*.yaml "markers").
+// weighted marker lexicons (lexicons/*.yaml "markers"); its Confidence is the
+// share of the winner over the other Romanised language, or, for English, how
+// much of it is more than loanwords (LoanwordsOnly).
 //
 // Messages with no language evidence ("STOP", "ok", "👍", "411021", "Yes,
-// correct") return LangUnknown: the caller keeps the previous language.
+// correct") or with as much Tamil as Hindi return LangUnknown: the caller
+// keeps the previous language.
 func Detect(text string) Language {
 	n, toks := Analyze(text)
 	lang, _ := defaultLexicon.detect(n, toks)
@@ -76,8 +79,11 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 			fmt.Sprintf("lang: hi by script (devanagari letters %.0f/%.0f)", dev, total)
 	}
 
-	// Roman text: weighted markers.
-	var en, hg, tg float64
+	// Roman text: weighted markers. English words that Tamil and Hindi speakers
+	// use too ("evening delivery") are counted apart: they say little about
+	// the language.
+	var en, loan, hg, tg float64
+	var strongHg, strongTg bool
 	latinWords := 0
 	for i := range toks {
 		t := &toks[i]
@@ -92,34 +98,49 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 		if e+h+g == 0 {
 			e, h, g = lx.markerWeight(LangEnglish, t), lx.markerWeight(LangHinglish, t), lx.markerWeight(LangTanglish, t)
 		}
-		en += e
+		if lx.inSet(tsLoanword, t) {
+			loan += e
+		} else {
+			en += e
+		}
 		hg += h
 		tg += g
+		strongHg = strongHg || h >= strongMarker
+		strongTg = strongTg || g >= strongMarker
 	}
-	sum := en + hg + tg
-	trace := fmt.Sprintf("lang markers en=%.1f hinglish=%.1f tanglish=%.1f", en, hg, tg)
+	sum := en + loan + hg + tg
+	trace := fmt.Sprintf("lang markers en=%.1f loanwords=%.1f hinglish=%.1f tanglish=%.1f", en, loan, hg, tg)
 	switch {
 	case sum == 0 && latinWords >= 3:
 		return Language{Code: LangEnglish, Script: script, Confidence: 0.4}, trace + " → en (default)"
-	case sum == 0:
-		return Language{Code: LangUnknown, Script: script}, trace + " → unknown"
-	case tg > hg && tg >= 2 && tg >= 0.5*en:
-		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish"
-	case tg > 0 && tg >= hg && tg >= 0.5*en:
-		// As much Tamil as Hindi evidence: never reply in Hinglish to a
-		// Tamil speaker (Tanglish replies are English).
-		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish (tie with hinglish)"
-	case hg > tg && hg >= 2 && hg >= 0.5*en, hg > tg && en == 0 && hg >= 1.5:
+	case hg == tg && (strongHg || strongTg) && hg >= en:
+		// As much Tamil as Hindi: a guess could answer a Tamil speaker in
+		// Hindi or the other way round, so the message decides nothing.
+		return Language{Code: LangUnknown, Script: script}, trace + " → unknown (hinglish or tanglish)"
+	case strongTg && tg > hg && tg >= en:
+		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / (tg + hg))}, trace + " → tanglish"
+	case strongHg && hg > tg && hg >= en, hg > tg && en+loan == 0 && hg >= strongMarker:
 		// one weak particle ("ka", "se", "do") is not Hinglish evidence on
 		// its own: "Thiru Vi Ka park" is a place name
-		return Language{Code: LangHinglish, Script: script, Confidence: round2(hg / sum)}, trace + " → hinglish"
+		return Language{Code: LangHinglish, Script: script, Confidence: round2(hg / (hg + tg))}, trace + " → hinglish"
 	case en > 0:
-		return Language{Code: LangEnglish, Script: script, Confidence: round2(en / sum)}, trace + " → en"
-	case tg > 0:
-		return Language{Code: LangTanglish, Script: script, Confidence: round2(tg / sum)}, trace + " → tanglish"
+		return Language{Code: LangEnglish, Script: script, Confidence: round2(math.Max(LoanwordsOnly+0.1, (en+loan)/sum))}, trace + " → en"
+	case loan > 0:
+		return Language{Code: LangEnglish, Script: script, Confidence: LoanwordsOnly}, trace + " → en (loanwords only)"
 	}
 	return Language{Code: LangUnknown, Script: script}, trace + " → unknown"
 }
+
+// strongMarker is the weight from which one word is evidence of Hinglish or
+// Tanglish by itself. Lighter words (particles; "anna" and "appa", which are
+// also names and places) only support a strong one.
+const strongMarker = 2
+
+// LoanwordsOnly is the Confidence of a Roman-script message that reads as
+// English only because of words people also use when they write Tamil or
+// Hindi ("tomorrow evening", "online payment"): it does not show that the
+// customer changed to English.
+const LoanwordsOnly = 0.5
 
 func (lx *lexicon) exactMarker(code LangCode, t *Token) float64 {
 	return lx.markers[code][t.Norm]

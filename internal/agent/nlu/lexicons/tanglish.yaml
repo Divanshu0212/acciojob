@@ -1,26 +1,58 @@
 # Tanglish (Romanized Tamil) lexicon: best-effort. Spellings vary wildly;
-# repeated letters are squeezed at match time ("naalai" == "nalai").
+# repeated letters are squeezed at match time ("naalai" == "nalai"). A marker
+# decides which language the customer is answered in, so it must not be a
+# common English or Hindi word: list such a word in en.yaml / hinglish.yaml
+# markers as written ("than", "nala"), which beats the squeezed match.
 language: tanglish
 
 markers:
-  "2": [naalai, nalaiku, naalaiku, naalaikku, inniki, innaiku, innaikku, indru, illa, illai, venum,
+  "2": [naalai, nalaiku, naalaiku, naalaikku, naalaki, naalaiki, inniki, innaiku, innaikku, indru, illa, illai, venum,
         vendum, vendam, venda, seri, aama, aamam, vaanga, anuppunga, anuppa, anupunga, kaalai,
-        kaalaila, maalai, madhiyam, mathiyam, saayangaalam, sayangalam, enna, epdi, eppadi, panna,
-        pannunga, pannala, romba, nandri, sollunga, irukku, iruken, irunthen, thambi, vandhu,
+        kaalaila, maalai, madhiyam, mathiyam, saayangaalam, sayangalam, enna, epdi, eppadi, 
+        pannunga, pannala, romba, nandri, sollunga, irukku, iruken, irunthen, vandhu,
         varala, varalai, yaarum, naalanniki, naalannaiku, ponga, poda, venaam, kudunga, thaanga,
         pannuven, panren, enakku, unga, ungal, naan, neenga, illaye, vaangikiren, kodutha,
-        veetu, veetla, veedu, veettula, dhaan, thaan, adhu, athu, idhu, ithu, iruku, irukku, irukum,
+        veetu, veetla, veedu, veettula, adhu, athu, idhu, ithu, iruku, irukum,
         irundhuchu, irunthuchu, irundhuchi, irunthuchi, illama, illaama, illamal, konjam, ippo, appo,
         inga, anga, enga, theriyum, theriyala, mudiyadhu, mudiyathu, mudiyala, kudukka, vandhutu,
-        vanthutu, varuvanga, varanga, pannitu, pannidunga, pannunga, nalla, aachu, aayiduchu, kaila,
-        kitta, illainga, venamnu, yaarukkum, yaarum, appa, akka, solla, sonnaanga, sonnanga, anupunga,
+        vanthutu, varuvanga, varanga, pannitu, pannidunga, aachu, aayiduchu, 
+        kitta, illainga, venamnu, yaarukkum, solla, sonnaanga, sonnanga,
         anuppu, poitaanga, poitanga, vanga, vaangala, pannadhu, pannathu, edhuku, ethuku, yen, sollu,
-        paathu, paarunga, theriyaama, theriyama, kalaila, maalaila]
-  "1": [sari, amma, anna]
+        paathu, paarunga, theriyaama, theriyama, kalaila, maalaila,
+        # questions and pronouns
+        eppo, epo, yaaru, edhu, ethu, endha, entha, evlo, evalo, ivlo, ivalo, enaku, yenaku, unakku,
+        ungaluku, engaluku, ennoda, ennudaya, ungaloda, engaloda, naanga, avanga, avangala, ivanga,
+        yaarukku, yaaruku, yaarume, yaaravadhu, yaaravathu, edhavadhu, ethavathu, ellam, ellaam, ellarum,
+        ellaarum, onnum, mattum, innum, innoru,
+        # verbs
+        panrom, pannren, pannrom, panreenga, pannreenga, pannureenga, pannalaam, pannalaama, pannuna,
+        pannidren, pannidalaam, pannidalaama, pannuveengala, pannave, pannatheenga, pannadheenga, pannathinga,
+        pannanum, panni, panniten, pannitom, panniyachu, anuppuren, anuppuveenga, anuppuveengala, anuppuvinga,
+        anuppalaam, anuppalaama, anuppatheenga, anuppadheenga, anuppathinga, anuppidunga, anuppitaanga,
+        kudukkanum, kudupeengala, kuduppeengala, kuduthudunga, kuduthutu, kudukuren, tharen, tharom,
+        tharuveenga, tharuveengala, varen, varuven, varuviya, varuveenga, varuveengala, varungala,
+        varuma, varum, varalaam, varalaama, varanum, varave, vandha, vantha, vandhaanga, vanthaanga,
+        vandhuduven, vandhutaanga, vandhruven, vaangikaren, vaangikuren, vaangikalaam, vaanganum, vaangave,
+        irupen, iruppen, irukkanga, irukaanga, irukkom, irukanga, irukkara, irukura, irundha, iruntha, irundhen,
+        irundhom, venumna, vendaame, vechuruken, vechukonga, vachuruken, vachukonga, sollave, solren,
+        solluren, sollurenga, pesanum, pesunga, pesuren, pesalaam, kelunga, kekanum, kekkanum, maathanum,
+        maathunga, maathalaam, maathalaama, maaritom, eduthukonga, eduthutu, vidunga, kedaikuma,
+        kidaikuma, kedaikkuma, mudiyuma, mudiyum, mudiyaadhu, theriyadhu, theriyathu, theriyuma, puriyala,
+        poirukom, poiruken, poiten, poitom, poren, jeichaanga, jeyichaanga,
+        # time, place, manner
+        nethu, netru, saayangaalathula, saayanthiram, sayanthiram, saayandharam, saayantharam,
+        kaalaiyila, kaalaiyil, madhiyamla, mathiyamla, maniku, manikku, kizhamai, kelamai, kilamai, vaaram,
+        apram, apuram, appuram, aprom, kazhichu, kalichu, kazhithu, munnadi, munnaadi, pinnadi, pinnaadi,
+        pakkathula, pakkathu, pakkathil, ethirla, edhirla, velila, veliya, seekiram, seekirama, kandippa,
+        paravala, paravaala, paravaillai, thappu, vanakkam, thirumba, thiruppi, kaasu, panam]
+  # weak: also a name, a place or a Hindi word ("Anna Nagar", "Appa Rao Road",
+  # "Panna Lal", "Kaila Devi", "dhaan mandi"), or a short ending. They support
+  # a strong word and never decide on their own.
+  "1": [sari, amma, anna, akka, appa, thambi, nalla, yaar, vera, panna, dhaan, thaan, kaila, la, ku, oda]
 
 dates:
   "0": [inniki, innaiku, innaikku, indru, inniku, "inniki ve"]
-  "1": [naalai, nalai, naalaiku, naalaikku, nalaiku, naaliku]
+  "1": [naalai, nalai, naalaiku, naalaikku, nalaiku, naaliku, naalaki, naalaiki]
   "2": [naalanniki, naalannaiku, naalannaikku, "naalai marunaal", "nalai marunal", "naalai maru naal",
         "naalai marunaal"]
   "7": ["adutha vaaram", "adutha week", "next vaaram"]
