@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type Config struct {
 	// HTTP_ADDR: listen address.
 	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
 	// PUBLIC_BASE_URL: externally reachable base URL (webhook registration, chat links).
+	// Empty on Render: RENDER_EXTERNAL_URL is used.
 	PublicBaseURL string `env:"PUBLIC_BASE_URL"`
 	// LOG_LEVEL: debug | info | warn | error.
 	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
@@ -166,10 +168,21 @@ func LoadFrom(environ map[string]string) (*Config, error) {
 	if err := env.ParseWithOptions(&cfg, opts); err != nil {
 		return nil, fmt.Errorf("config: %w", describeEnvError(err))
 	}
+	if cfg.PublicBaseURL == "" { // Render sets this one on every web service
+		cfg.PublicBaseURL = lookup(environ, "RENDER_EXTERNAL_URL")
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// lookup reads name from environ, or from the process env when it is nil.
+func lookup(environ map[string]string, name string) string {
+	if environ == nil {
+		return os.Getenv(name)
+	}
+	return environ[name]
 }
 
 // Validate checks cross-field and range constraints. Errors never include

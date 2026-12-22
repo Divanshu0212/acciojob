@@ -136,3 +136,16 @@ func TestParseOpsUsers(t *testing.T) {
 	assert.InDelta(t, 0.136, cfg.MsgCostINR, 1e-9)
 	assert.InDelta(t, 175, cfg.RTOCostINR, 1e-9)
 }
+
+func TestPublicBaseURLOnRender(t *testing.T) {
+	environ := baseEnv()
+	environ["RENDER_EXTERNAL_URL"] = "https://ndr-rescue.onrender.com"
+	cfg, err := LoadFrom(environ)
+	require.NoError(t, err)
+	assert.Equal(t, "https://ndr-rescue.onrender.com", cfg.PublicBaseURL)
+
+	environ["PUBLIC_BASE_URL"] = "https://ndr.example.org"
+	cfg, err = LoadFrom(environ)
+	require.NoError(t, err)
+	assert.Equal(t, "https://ndr.example.org", cfg.PublicBaseURL, "an explicit address wins")
+}

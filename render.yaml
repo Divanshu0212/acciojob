@@ -33,11 +33,7 @@ services:
         generateValue: true
       - key: WEBHOOK_SECRET # without it anybody could post NDRs to /webhooks/tms
         generateValue: true
-      - key: PUBLIC_BASE_URL
-        fromService: # this service's own https://....onrender.com address
-          type: web
-          name: ndr-rescue
-          envVarKey: RENDER_EXTERNAL_URL
+      # PUBLIC_BASE_URL is not needed: the server uses RENDER_EXTERNAL_URL, which Render sets.
       - key: PORT # tells Render which port the server listens on
         value: "8080"
       - key: HTTP_ADDR
