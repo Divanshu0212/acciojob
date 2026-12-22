@@ -50,6 +50,7 @@ type addrPart struct {
 //  4. line1 = remaining segments in order, starting at the first one with a
 //     digit or an address word (flat, house, plot, sector, lane, nagar...).
 func (lx *lexicon) extractAddress(s string, toks []Token, when whenTokens, reasons *[]string) (*AddressExpr, []string) {
+	s = blankPhones(s)
 	runs := pincodeRuns(s)
 	var cands []string
 	for _, r := range runs {

@@ -468,6 +468,23 @@ func TestTypedPersonalDataIsMasked(t *testing.T) {
 	}
 }
 
+// A phone number the LLM leaves in the address line is dropped before the
+// address is read back and written.
+func TestLLMAddressLosesThePhoneNumber(t *testing.T) {
+	f := llmfake.New()
+	h := enginetest.New(t, enginetest.Options{LLM: f, LLMMode: engine.LLMModeFallback})
+	n := h.NewNDR(tms.ReasonAddressIssue, "hinglish")
+	id, _ := h.Start(n.AWB)
+	e := ext("hinglish", "update_address", "", "", 0.95)
+	e.Address = llm.ExtractedAddress{Line1: sp("Makan 22, Shivaji Colony, number <PHONE_1>"), Pincode: sp(n.Address.Pincode)}
+	f.Add(llmfake.Rule{Kind: llm.KindExtract, Extract: e})
+	h.Send(id, "bhai woh jo colony hai na Shivaji wali wahi pe hai apna, 9876500001 pe pooch lena")
+	require.NotEmpty(t, f.Calls())
+	last := h.Get(id).Messages
+	assert.Contains(t, last[len(last)-1].Text, "Makan 22, Shivaji Colony")
+	assert.NotContains(t, last[len(last)-1].Text, "9876500001")
+}
+
 // The handoff card comes from the LLM when available, unmasked for ops.
 func TestLLMHandoffSummary(t *testing.T) {
 	f := llmfake.New().OnSummary("", llm.SummaryResponse{Reason: "CUSTOMER_NOT_REACHABLE, collecting", CustomerSaid: "<NAME_1> wants a call",

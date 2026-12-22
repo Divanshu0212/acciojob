@@ -132,7 +132,7 @@ func (t *turn) maybeLLM(text string, in nlu.Result) nlu.Result {
 	// the fallback already did).
 	if res.Address != nil {
 		a := *res.Address
-		a.Line1, a.Landmark, a.CityMention = t.vault.Unmask(a.Line1), t.vault.Unmask(a.Landmark), t.vault.Unmask(a.CityMention)
+		a.Line1, a.Landmark, a.CityMention = nlu.WithoutPhone(t.vault.Unmask(a.Line1)), nlu.WithoutPhone(t.vault.Unmask(a.Landmark)), t.vault.Unmask(a.CityMention)
 		if a.Pincode != "" {
 			a.PincodeValidFormat = nlu.ValidFormat(a.Pincode)
 		}
