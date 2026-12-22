@@ -20,9 +20,12 @@ const (
 
 // GeminiConfig configures the Gemini REST provider.
 type GeminiConfig struct {
+	// APIKey / Keys: the keys to rotate over (merged). Ignored when Pool is set.
 	APIKey     string
-	Model      string // default GeminiDefaultModel
-	BaseURL    string // default GeminiDefaultBaseURL
+	Keys       []string
+	Pool       *KeyPool // shared pool (factory); default: unlimited pool of APIKey+Keys
+	Model      string   // default GeminiDefaultModel
+	BaseURL    string   // default GeminiDefaultBaseURL
 	HTTPClient *http.Client
 	Pricing    *Pricing // default FreeTierPricing() (cost 0)
 	MaxTokens  int64    // maxOutputTokens, default 1024
@@ -33,7 +36,7 @@ type GeminiConfig struct {
 type Gemini struct {
 	hc      *http.Client
 	base    string
-	key     string
+	pool    *KeyPool
 	model   string
 	pricing Pricing
 	maxTok  int64
@@ -44,10 +47,13 @@ func NewGemini(cfg GeminiConfig) *Gemini {
 	g := &Gemini{
 		hc:      defaultHTTPClient(cfg.HTTPClient),
 		base:    strings.TrimRight(cfg.BaseURL, "/"),
-		key:     cfg.APIKey,
+		pool:    cfg.Pool,
 		model:   cfg.Model,
 		pricing: FreeTierPricing(),
 		maxTok:  cfg.MaxTokens,
+	}
+	if g.pool == nil {
+		g.pool = NewKeyPool(KeyPoolConfig{Provider: "gemini", Keys: append([]string{cfg.APIKey}, cfg.Keys...)})
 	}
 	if g.base == "" {
 		g.base = GeminiDefaultBaseURL
@@ -69,6 +75,12 @@ func (g *Gemini) Name() string { return "gemini" }
 
 // Model implements Provider.
 func (g *Gemini) Model() string { return g.model }
+
+// KeyStats implements StatsProvider.
+func (g *Gemini) KeyStats() []KeyStat { return g.pool.Stats() }
+
+// selfRetrying: the pool already retries on another key (see Guard).
+func (g *Gemini) selfRetrying() bool { return true }
 
 type geminiPart struct {
 	Text    string `json:"text,omitempty"`
@@ -172,13 +184,19 @@ func (g *Gemini) call(ctx context.Context, system, user string, order []string, 
 	}
 
 	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent", g.base, url.PathEscape(g.model))
-	var resp geminiResponse
-	start := time.Now()
-	err := postJSON(ctx, g.hc, g.Name(), endpoint, map[string]string{"x-goog-api-key": g.key}, body, &resp)
-	lat := time.Since(start)
-	if err != nil {
-		return "", Usage{Latency: lat}, err
-	}
+	return pooled(ctx, g.pool, func(key string) (string, Usage, error) {
+		var resp geminiResponse
+		start := time.Now()
+		err := postJSON(ctx, g.hc, g.Name(), endpoint, map[string]string{"x-goog-api-key": key}, body, &resp)
+		lat := time.Since(start)
+		if err != nil {
+			return "", Usage{Latency: lat}, err
+		}
+		return g.parse(resp, lat)
+	})
+}
+
+func (g *Gemini) parse(resp geminiResponse, lat time.Duration) (string, Usage, error) {
 	um := resp.UsageMetadata
 	u := Usage{
 		InputTokens:  max(um.PromptTokenCount-um.CachedContentTokenCount, 0),

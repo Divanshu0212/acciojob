@@ -83,6 +83,13 @@ func (g *Guard) Name() string { return g.next.Name() }
 // Model implements Provider.
 func (g *Guard) Model() string { return g.next.Model() }
 
+// KeyStats implements StatsProvider (nil when the provider has no key pool).
+func (g *Guard) KeyStats() []KeyStat { return KeyStatsOf(g.next) }
+
+// selfRetrier is implemented by providers that retry internally (key
+// rotation, provider failover).
+type selfRetrier interface{ selfRetrying() bool }
+
 // Extract implements Provider.
 func (g *Guard) Extract(ctx context.Context, req ExtractRequest) (ExtractResponse, error) {
 	return guarded(g, ctx, req.Prompt(), func(ctx context.Context) (ExtractResponse, error) {
@@ -200,7 +207,13 @@ func guarded[T any](g *Guard, ctx context.Context, prompt string, fn func(contex
 		res T
 		err error
 	)
-	for attempt := 0; attempt < 2; attempt++ {
+	attempts := 2
+	if sr, ok := g.next.(selfRetrier); ok && sr.selfRetrying() {
+		// Pooled providers / chains already retry on another key or
+		// provider; a second round would only hit cooling keys.
+		attempts = 1
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
 		if g.lim != nil {
 			if werr := g.lim.Wait(ctx); werr != nil {
 				if err != nil { // a retry could not get a token: report the original failure
@@ -210,7 +223,7 @@ func guarded[T any](g *Guard, ctx context.Context, prompt string, fn func(contex
 			}
 		}
 		res, err = fn(ctx)
-		if err == nil || attempt == 1 || !IsRetryable(err) {
+		if err == nil || attempt == attempts-1 || !IsRetryable(err) {
 			return res, err
 		}
 		wait := g.cfg.RetryBackoff

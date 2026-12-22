@@ -176,7 +176,9 @@ var (
 	// not be sent; use a template.
 	ErrUnsafeReply = errors.New("llm: unsafe reply")
 	// ErrRateLimited: the local free-tier token bucket could not supply a
-	// token before the deadline. Nothing was sent.
+	// token, or no pooled API key was usable (all cooling down, over their
+	// per-minute/daily budget or disabled) before the deadline. Nothing was
+	// sent.
 	ErrRateLimited = errors.New("llm: local rate limit")
 )
 
@@ -187,6 +189,12 @@ type ProviderError struct {
 	StatusCode int // 0 for transport errors
 	Retryable  bool
 	RetryAfter time.Duration
+	// DailyQuota: a 429 that names a per-day quota (Gemini quotaId
+	// "...PerDay...", Groq "requests per day (RPD)").
+	DailyQuota bool
+	// InvalidKey: the provider rejected the API key (401/403, Gemini 400
+	// API_KEY_INVALID, Groq invalid_api_key).
+	InvalidKey bool
 	Err        error
 }
 

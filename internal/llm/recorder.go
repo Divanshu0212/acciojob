@@ -79,6 +79,9 @@ func (r *Recorder) Name() string { return r.next.Name() }
 // Model implements Provider.
 func (r *Recorder) Model() string { return r.next.Model() }
 
+// KeyStats implements StatsProvider (nil when the provider has no key pool).
+func (r *Recorder) KeyStats() []KeyStat { return KeyStatsOf(r.next) }
+
 // Extract implements Provider.
 func (r *Recorder) Extract(ctx context.Context, req ExtractRequest) (ExtractResponse, error) {
 	resp, err := r.next.Extract(ctx, req)

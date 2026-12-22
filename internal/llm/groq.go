@@ -21,9 +21,12 @@ const (
 
 // GroqConfig configures the Groq provider (OpenAI-compatible REST).
 type GroqConfig struct {
+	// APIKey / Keys: the keys to rotate over (merged). Ignored when Pool is set.
 	APIKey     string
-	Model      string // default GroqDefaultModel
-	BaseURL    string // default GroqDefaultBaseURL (…/chat/completions is appended)
+	Keys       []string
+	Pool       *KeyPool // shared pool (factory); default: unlimited pool of APIKey+Keys
+	Model      string   // default GroqDefaultModel
+	BaseURL    string   // default GroqDefaultBaseURL (…/chat/completions is appended)
 	HTTPClient *http.Client
 	Pricing    *Pricing // default FreeTierPricing() (cost 0)
 	MaxTokens  int64    // max_completion_tokens, default 1024
@@ -34,7 +37,7 @@ type GroqConfig struct {
 type Groq struct {
 	hc      *http.Client
 	base    string
-	key     string
+	pool    *KeyPool
 	model   string
 	pricing Pricing
 	maxTok  int64
@@ -48,10 +51,13 @@ func NewGroq(cfg GroqConfig) *Groq {
 	g := &Groq{
 		hc:      defaultHTTPClient(cfg.HTTPClient),
 		base:    strings.TrimRight(cfg.BaseURL, "/"),
-		key:     cfg.APIKey,
+		pool:    cfg.Pool,
 		model:   cfg.Model,
 		pricing: FreeTierPricing(),
 		maxTok:  cfg.MaxTokens,
+	}
+	if g.pool == nil {
+		g.pool = NewKeyPool(KeyPoolConfig{Provider: "groq", Keys: append([]string{cfg.APIKey}, cfg.Keys...)})
 	}
 	if g.base == "" {
 		g.base = GroqDefaultBaseURL
@@ -73,6 +79,16 @@ func (g *Groq) Name() string { return "groq" }
 
 // Model implements Provider.
 func (g *Groq) Model() string { return g.model }
+
+// KeyStats implements StatsProvider.
+func (g *Groq) KeyStats() []KeyStat { return g.pool.Stats() }
+
+// SchemaFallback reports whether the model rejected json_schema and calls
+// now use json_object mode (cmd/llmcheck reports it).
+func (g *Groq) SchemaFallback() bool { return g.noSchema.Load() }
+
+// selfRetrying: the pool already retries on another key (see Guard).
+func (g *Groq) selfRetrying() bool { return true }
 
 type groqMessage struct {
 	Role    string `json:"role"`
@@ -201,14 +217,20 @@ func (g *Groq) call(ctx context.Context, system, user string, rf *groqResponseFo
 	if strings.HasPrefix(g.model, "openai/gpt-oss") {
 		body.ReasoningEffort = "low"
 	}
-	var resp groqResponse
-	start := time.Now()
-	err := postJSON(ctx, g.hc, g.Name(), g.base+"/chat/completions",
-		map[string]string{"Authorization": "Bearer " + g.key}, body, &resp)
-	lat := time.Since(start)
-	if err != nil {
-		return "", Usage{Latency: lat}, err
-	}
+	return pooled(ctx, g.pool, func(key string) (string, Usage, error) {
+		var resp groqResponse
+		start := time.Now()
+		err := postJSON(ctx, g.hc, g.Name(), g.base+"/chat/completions",
+			map[string]string{"Authorization": "Bearer " + key}, body, &resp)
+		lat := time.Since(start)
+		if err != nil {
+			return "", Usage{Latency: lat}, err
+		}
+		return g.parse(resp, lat)
+	})
+}
+
+func (g *Groq) parse(resp groqResponse, lat time.Duration) (string, Usage, error) {
 	cached := resp.Usage.PromptTokensDetails.CachedTokens
 	u := Usage{
 		InputTokens:  max(resp.Usage.PromptTokens-cached, 0),
