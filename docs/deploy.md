@@ -27,7 +27,7 @@ Then, for any path, run the [check](#check-any-deployment) and put the URL in th
    | `TMS_API_KEY` | the key from step 2 |
 
    Confirm. `render.yaml` does the rest. The first build takes several minutes.
-4. **Keep it awake.** A free service sleeps after 15 idle minutes and then needs about a minute to answer, which could fail a grader's first call. In GitHub → *Settings → Secrets and variables → Actions → Variables*, add `KEEPALIVE_URL` = `https://<service>.onrender.com`. The `keepalive` workflow then pings it every 5 minutes. Run it once by hand from the *Actions* tab to test it.
+4. **Keep it awake.** A free service sleeps after 15 idle minutes and then needs about a minute to answer, which could fail a grader's first call. In GitHub → *Settings → Secrets and variables → Actions → Variables*, add `KEEPALIVE_URL` = `https://<service>.onrender.com`. The `keepalive` workflow then pings it every 5 minutes. Run it once by hand from the *Actions* tab to test it. GitHub gives no guarantee that scheduled runs start: if *Actions → keepalive* shows no run after an hour, let a free uptime monitor (UptimeRobot, cron-job.org) request `https://<service>.onrender.com/healthz` every 5 minutes instead.
 
 **Free-tier limits**
 - **Neon: 100 compute-hours a month**, about 16 days of an always-awake server. Beyond that the database stops until the next month. Set `KEEPALIVE_URL` when grading starts and delete it afterwards.
@@ -76,4 +76,13 @@ Then open `https://<host>/ops`, log in, and check that the queue fills within a 
 
 [`deploy/env.prod.example`](../deploy/env.prod.example) explains every variable. For grading, the no-reply reminder comes after 1 minute and the handoff to the desk after 2; a real pilot would use hours.
 
-The LLM is optional and off by default. To enable it, set `LLM_PROVIDER`, the keys and the models (Render: *Environment*; VM: `/opt/ndr-rescue/.env`, then `sudo ndr-update`), and check the keys first with `go run ./cmd/llmcheck -env <file>`.
+The agent works without an LLM, and the blueprint starts that way. With one, the LLM reads the messages the rules are unsure about (masked text only), and the Privacy page has prompts to show. To switch it on, add these under *Environment* on Render, or to `/opt/ndr-rescue/.env` on the VM followed by `sudo ndr-update`:
+
+| Variable | Value |
+|---|---|
+| `LLM_PROVIDER` | `groq,gemini` (tried in this order) |
+| `GROQ_MODEL`, `GEMINI_MODEL` | `openai/gpt-oss-120b`, `gemini-3.1-flash-lite` |
+| `GROQ_API_KEYS`, `GEMINI_API_KEYS` | one or more keys, separated by commas |
+| `LLM_KEY_RPM` | requests a minute per key, e.g. `gemini=10,groq=25` |
+
+Check the keys first: `go run ./cmd/llmcheck -env <file>`. When every key is out of quota the rules carry on alone. *Settings* in the console names the provider in use.
