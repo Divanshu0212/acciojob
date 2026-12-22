@@ -31,7 +31,7 @@ describe("routes render in mock mode", () => {
   it("queue", async () => {
     await visit("/ops");
     expect(await screen.findByRole("table", { name: "Conversation queue" })).toBeInTheDocument();
-    expect(await screen.findByText(/of \d+ shipments/)).toBeInTheDocument();
+    expect(await screen.findByText(/^\d+ of \d+$/)).toBeInTheDocument();
     const tabs = screen.getByRole("group", { name: "Queue tabs" });
     await waitFor(() => expect(within(tabs).getByRole("button", { name: /^Waiting \d+$/ })).toBeInTheDocument());
   });

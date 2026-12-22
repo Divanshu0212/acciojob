@@ -174,6 +174,14 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
             <>
               <b>Human-owned.</b> The agent is paused; customer messages come only to you.
             </>
+          ) : c.view === "done" ? (
+            <>
+              <b>Nothing is open here.</b> {c.state === "OPTED_OUT" ? "The customer opted out, so nobody can message them." : "Take over if the customer needs something else."}
+            </>
+          ) : c.view === "needs_human" ? (
+            <>
+              <b>Waiting for a person.</b> Take over to reply or act.
+            </>
           ) : (
             <>
               <b>Agent is handling this.</b> Take over to reply or act yourself.

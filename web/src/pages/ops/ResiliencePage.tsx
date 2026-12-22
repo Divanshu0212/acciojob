@@ -42,7 +42,7 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
         <BreakerBadge state={k.breaker} />
       </div>
       <div className="mt-3 flex items-center gap-4">
-        <svg viewBox="0 0 100 56" className="w-28 shrink-0" role="img" aria-label={`${free} of ${k.burst} requests free to send right now, refilled at ${k.rpm} a minute`}>
+        <svg viewBox="0 0 100 60" className="w-28 shrink-0" role="img" aria-label={`${free} of ${k.burst} requests free to send right now, refilled at ${k.rpm} a minute`}>
           <path d="M8 50 A42 42 0 0 1 92 50" fill="none" stroke="var(--color-muted)" strokeWidth="9" strokeLinecap="round" />
           <path
             d="M8 50 A42 42 0 0 1 92 50"
@@ -56,7 +56,7 @@ function KeyCard({ k, now }: { k: ResilienceKey; now: number }) {
           <text x="50" y="46" textAnchor="middle" fontSize="16" fontWeight="600" fill="var(--color-foreground)">
             {free}
           </text>
-          <text x="50" y="55" textAnchor="middle" fontSize="7" fill="var(--color-muted-foreground)">
+          <text x="50" y="56" textAnchor="middle" fontSize="7" fill="var(--color-muted-foreground)">
             of {k.burst} ready
           </text>
         </svg>
@@ -237,7 +237,7 @@ export default function ResiliencePage() {
           <p className="mt-1 text-xs text-muted-foreground">
             {d.writes.duplicates_prevented
               ? "Writes whose answer got lost and that a read-back found already applied, so they were not sent again."
-              : "No write has lost its answer so far. When one does, we read the shipment back before sending anything again."}
+              : "None so far. When the answer to a write gets lost, we read the shipment back before sending anything again."}
           </p>
         </section>
         <section aria-label="Write counters" className="grid grid-cols-2 gap-2 sm:grid-cols-4">

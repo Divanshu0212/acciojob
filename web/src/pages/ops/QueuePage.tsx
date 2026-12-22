@@ -75,7 +75,7 @@ const COLUMNS: Column[] = [
     ),
   },
   { id: "sla", header: "SLA", width: "92px", sort: "sla", cell: (r, now) => <SlaCell row={r} now={now} /> },
-  { id: "action", header: "", width: "112px", cell: (r, _now, st) => <StartButton row={r} busy={st.busy.has(r.id)} onStart={st.startRow} /> },
+  { id: "action", header: "", width: "122px", cell: (r, _now, st) => <StartButton row={r} busy={st.busy.has(r.id)} onStart={st.startRow} /> },
 ];
 const GRID = COLUMNS.map((c) => c.width).join(" ");
 
@@ -174,8 +174,8 @@ export default function QueuePage() {
               <X /> Clear filters
             </Button>
           ) : null}
-          <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground" aria-live="polite">
-            {list.isPending ? "Loading…" : `${formatNumber(rows.length)} of ${formatNumber(total)} shipments`}
+          <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground" title="Shipments loaded, of all in this list. More load as you scroll.">
+            {list.isPending ? "Loading…" : `${formatNumber(rows.length)} of ${formatNumber(total)}`}
           </span>
         </div>
         <Filters filters={filters} sort={sort} narrowed={narrowed} onFilter={setFilter} onSort={setSort} />

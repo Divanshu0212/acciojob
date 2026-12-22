@@ -44,7 +44,7 @@ export const STATE_TONE: Record<ConvState, string> = {
 export const FLAG_LABEL: Record<Flag, string> = {
   needs_human: "Needs human",
   tms_pending: "TMS pending",
-  ghost_attempt: "Ghost attempt",
+  ghost_attempt: "Attempt disputed",
   opted_out: "Opted out",
   abuse: "Abuse",
   high_value: "High value",

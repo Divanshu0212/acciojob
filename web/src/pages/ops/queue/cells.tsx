@@ -67,7 +67,7 @@ export function LangCell({ row: s }: { row: ConversationSummary }) {
 export function NoteCell({ row: s }: { row: ConversationSummary }) {
   const text = s.queue ? waitingNote(s) : (s.last_message_preview ?? "—");
   return (
-    <span className="line-clamp-2 break-words text-xs text-muted-foreground" lang={scriptLang(text)} title={text}>
+    <span className="line-clamp-2 break-words text-xs leading-[1.2rem] text-muted-foreground" lang={scriptLang(text)} title={text}>
       {text}
     </span>
   );

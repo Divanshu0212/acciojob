@@ -63,7 +63,7 @@ function KpiGrid({ k }: { k: Kpis }) {
       <Kpi label="Contacted" value={formatNumber(k.contacted)} />
       <Kpi label="Reply rate" value={formatPct(k.reply_rate)} sub={`${formatNumber(k.replied)} replied`} />
       <Kpi label="Resolved" value={formatNumber(k.resolved)} />
-      <Kpi label="Rescued" value={formatPct(k.rescued_pct)} sub={`${formatNumber(k.rescued)} shipments`} tone={k.rescued ? "good" : undefined} />
+      <Kpi label="Rescued" value={formatPct(k.rescued_pct)} sub={`${formatNumber(k.rescued)} ${k.rescued === 1 ? "shipment" : "shipments"}`} tone={k.rescued ? "good" : undefined} />
       <Kpi label="RTO confirmed" value={formatNumber(k.rto_confirmed)} sub={k.contacted ? formatPct(k.rto_confirmed / k.contacted) : undefined} />
       <Kpi label="Median TTR" value={formatDuration(k.median_ttr_s)} />
       <Kpi label="P90 TTR" value={formatDuration(k.p90_ttr_s)} />

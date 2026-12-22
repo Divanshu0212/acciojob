@@ -8,7 +8,7 @@ export function KpiStrip() {
     <section aria-label="Live KPIs" className="grid grid-cols-3 gap-2 xl:grid-cols-6">
       <Kpi label="Contacted" value={formatNumber(k?.contacted)} sub={k ? `${formatNumber(k.replied)} replied` : undefined} />
       <Kpi label="Reply rate" value={formatPct(k?.reply_rate)} />
-      <Kpi label="Rescued" value={formatPct(k?.rescued_pct)} sub={k ? `${formatNumber(k.rescued)} shipments` : undefined} tone={k?.rescued ? "good" : undefined} />
+      <Kpi label="Rescued" value={formatPct(k?.rescued_pct)} sub={k ? `${formatNumber(k.rescued)} ${k.rescued === 1 ? "shipment" : "shipments"}` : undefined} tone={k?.rescued ? "good" : undefined} />
       <Kpi label="Median TTR" value={formatDuration(k?.median_ttr_s)} sub={k?.p90_ttr_s ? `P90 ${formatDuration(k.p90_ttr_s)}` : undefined} />
       <Kpi label="Takeover" value={formatPct(k?.takeover_pct)} />
       <Kpi

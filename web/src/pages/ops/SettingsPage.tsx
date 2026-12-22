@@ -38,7 +38,7 @@ export default function SettingsPage() {
             <h2 className="text-lg font-semibold">Agent is {on ? "ON" : "OFF"} globally</h2>
             <p className="text-sm text-muted-foreground">
               {on
-                ? "Turned off, new conversations wait for a person, and each open one goes to the desk when the customer writes next or its reminder is due."
+                ? "If you turn it off, new conversations wait for a person, and open ones go to the desk when the customer next writes or the reminder is due."
                 : "The agent sends nothing and books nothing. A STOP is still recorded in the TMS."}
             </p>
           </div>
