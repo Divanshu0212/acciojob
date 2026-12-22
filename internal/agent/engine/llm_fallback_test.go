@@ -485,6 +485,24 @@ func TestLLMAddressLosesThePhoneNumber(t *testing.T) {
 	assert.NotContains(t, last[len(last)-1].Text, "9876500001")
 }
 
+// The model may write a Hindi landmark in Roman letters; the read-back keeps
+// the words the customer used.
+func TestLLMAddressKeepsTheCustomersWords(t *testing.T) {
+	f := llmfake.New()
+	h := enginetest.New(t, enginetest.Options{LLM: f, LLMMode: engine.LLMModeFallback})
+	n := h.NewNDR(tms.ReasonAddressIssue, "hi")
+	id, _ := h.Start(n.AWB)
+	h.Send(id, "मकान 12, शिवाजी कॉलोनी, पिन "+n.Address.Pincode[:5])
+	e := ext("hi", "update_address", "", "", 0.95)
+	e.Address = llm.ExtractedAddress{Landmark: sp("saraswati school ke saamne wali building"), Pincode: sp(n.Address.Pincode)}
+	f.Add(llmfake.Rule{Kind: llm.KindExtract, Extract: e})
+	h.Send(id, "माफ़ कीजिए "+n.Address.Pincode+" है, और सरस्वती स्कूल के सामने वाली बिल्डिंग")
+	require.NotEmpty(t, f.Calls())
+	last := h.Get(id).Messages
+	assert.Contains(t, last[len(last)-1].Text, "सरस्वती स्कूल")
+	assert.NotContains(t, last[len(last)-1].Text, "saraswati")
+}
+
 // The handoff card comes from the LLM when available, unmasked for ops.
 func TestLLMHandoffSummary(t *testing.T) {
 	f := llmfake.New().OnSummary("", llm.SummaryResponse{Reason: "CUSTOMER_NOT_REACHABLE, collecting", CustomerSaid: "<NAME_1> wants a call",

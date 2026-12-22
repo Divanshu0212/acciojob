@@ -136,6 +136,17 @@ func (t *turn) maybeLLM(text string, in nlu.Result) nlu.Result {
 		if a.Pincode != "" {
 			a.PincodeValidFormat = nlu.ValidFormat(a.Pincode)
 		}
+		if r := in.Address; r != nil {
+			// The courier and the customer read the customer's words: a part
+			// the model rewrote ("पोस्ट ऑफिस" → "post office") gives way to
+			// what the rules cut out of the same message.
+			if r.Landmark != "" && a.Landmark != "" && reworded(a.Landmark, text) {
+				a.Landmark = r.Landmark
+			}
+			if nlu.PlausibleLine1(r.Line1) && a.Line1 != "" && reworded(a.Line1, text) {
+				a.Line1 = r.Line1
+			}
+		}
 		res.Address = &a
 	}
 	if res.YesNo == "" {
@@ -153,6 +164,23 @@ func (t *turn) maybeLLM(text string, in nlu.Result) nlu.Result {
 		}
 	}
 	return t.combine(in, res, tl)
+}
+
+// reworded: most words of an address part the model returned are not in the
+// message it was read from.
+func reworded(part, text string) bool {
+	said := map[string]bool{}
+	for _, tok := range nlu.Tokenize(nlu.Normalize(text)) {
+		said[tok.Norm] = true
+	}
+	words := nlu.Tokenize(nlu.Normalize(part))
+	missing := 0
+	for _, w := range words {
+		if !said[w.Norm] {
+			missing++
+		}
+	}
+	return 2*missing > len(words)
 }
 
 // llmConfidence is the model's confidence as the trace shows it.
