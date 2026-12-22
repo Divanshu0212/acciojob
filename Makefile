@@ -3,7 +3,7 @@ GO    ?= go
 BIN   := bin/server
 
 .DEFAULT_GOAL := help
-.PHONY: help dev up down logs test test-short vet lint vuln build web eval probe tidy env
+.PHONY: help dev up down logs test test-short vet lint vuln build web eval probe tidy env prod tunnel smoke
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n", $$1, $$2}'
@@ -55,3 +55,13 @@ probe: ## Re-run the TMS sandbox probes
 
 tidy: ## go mod tidy
 	$(GO) mod tidy
+
+prod: ## Production stack with HTTPS on this VM; run again to update
+	sudo --preserve-env=DOMAIN deploy/vm-up.sh
+
+tunnel: ## Temporary public URL for the local stack
+	scripts/tunnel.sh
+
+smoke: ## Graders' flow against a deployment: make smoke URL=https://host
+	@test -n "$(URL)" || { echo "usage: make smoke URL=https://host"; exit 2; }
+	scripts/remote_smoke.sh "$(URL)"

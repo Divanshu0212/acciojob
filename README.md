@@ -37,7 +37,7 @@ curl localhost:8080/readyz
 open http://localhost:8080/ops   # log in with a user from OPS_USERS in .env
 ```
 
-Without an LLM key the agent runs rules-only. Full stack in Docker: `make up`. Production on a VM: `docker compose --profile prod up -d --build` (Caddy, auto-HTTPS for `$DOMAIN`). Details, env vars and the Render + Neon fallback: [docs/runbook.md](docs/runbook.md).
+Without an LLM key the agent runs rules-only. Full stack in Docker: `make up`. Deploy for free with a public HTTPS URL (Render + Neon, or a VM): [docs/deploy.md](docs/deploy.md); check it with `make smoke URL=https://<host>`. Env vars and operations: [docs/runbook.md](docs/runbook.md).
 
 ## Eval quickstart
 
@@ -75,7 +75,8 @@ Component and sequence diagrams, data model, exactly-once and safety details: [d
 |---|---|
 | [docs/discovery.md](docs/discovery.md) | Problem, metrics, scope, findings, rollout (Ritu, graders) |
 | [docs/architecture.md](docs/architecture.md) | How it works |
-| [docs/runbook.md](docs/runbook.md) | Run, deploy, operate, troubleshoot |
+| [docs/deploy.md](docs/deploy.md) | Deploy for free, and check the deployment |
+| [docs/runbook.md](docs/runbook.md) | Run, operate, troubleshoot |
 | [docs/demo-script.md](docs/demo-script.md) | 7-minute demo, wrong-reschedule role-play, trade-offs, week-1 metrics |
 | [docs/adr/](docs/adr) | Decisions 0001–0008 |
 | [docs/api-contract.md](docs/api-contract.md) | HTTP API between backend and SPA |

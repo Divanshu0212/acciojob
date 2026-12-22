@@ -69,7 +69,7 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `ndr` | compose | Postgres container |
 | `DOMAIN` | `localhost` | prod profile | Hostname Caddy gets a certificate for |
 
-For the **graded deployment**: `EVAL_HOOKS=true`, `INGEST_ENABLED=false`, `CHAOS=off`, short timers (`REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`) so a no-reply case shows reminder then handoff via the `tick` hook, and a paid LLM or `LLM_MODE=off`.
+For the **graded deployment** ([template](../deploy/env.prod.example)): `EVAL_HOOKS=true`, `CHAOS=off`, `INGEST_ENABLED=true` with `INGEST_AUTOSTART=false` (our own tenant's NDRs appear in the console and nobody is contacted until a person starts one), short timers (`REMINDER_DELAY=60s`, `HANDOFF_DELAY=120s`) so a no-reply case shows reminder then handoff via the `tick` hook, and a paid LLM or `LLM_MODE=off`.
 
 ### LLM keys: rotation, failover, check
 
@@ -94,31 +94,15 @@ go run ./cmd/llmcheck -env prod.env -timeout 30s
 
 It prints one row per key (provider, key fingerprint, models ok, model available, extraction ok, JSON-schema mode, latency, error code) and exits non-zero when no key works.
 
-## 3. Deploy: always-free VM (primary)
+## 3. Deploy
 
-Oracle Cloud Always Free (ARM) or GCP e2-micro. Open ports 80 and 443.
+Steps for every path (Render + Neon, a VM, a laptop tunnel) and the check to run afterwards: [deploy.md](deploy.md).
 
-```bash
-# on the VM
-sudo apt-get install -y docker.io docker-compose-v2 git   # or the distro equivalent
-git clone <repo> ndr-rescue && cd ndr-rescue
-cp .env.example .env
-# edit .env: APP_SECRET (openssl rand -hex 32), POSTGRES_PASSWORD, OPS_USERS passwords,
-# DOMAIN (e.g. ndr-demo.duckdns.org or <ip>.sslip.io), PUBLIC_BASE_URL=https://$DOMAIN,
-# EVAL_HOOKS=true, LLM_* as chosen
-docker compose --profile prod up -d --build
-curl https://$DOMAIN/readyz
-```
+The image builds natively for the host arch (the Dockerfile builds the SPA, then a static Go binary, then a distroless non-root image with a built-in healthcheck). Migrations run on start. On a VM, Caddy terminates HTTPS and proxies to `api:8080` with `flush_interval -1` so SSE streams are not buffered; Postgres and the API bind to `127.0.0.1` only.
 
-The image builds natively for the host arch (the Dockerfile builds the SPA, then a static Go binary, then a distroless non-root image with a built-in healthcheck). Caddy terminates HTTPS and proxies to `api:8080` with `flush_interval -1` so SSE streams are not buffered. Postgres and the API bind to `127.0.0.1` only.
+## 4. Database connection
 
-Update: `git pull && docker compose --profile prod up -d --build`. Migrations run on start.
-
-## 4. Deploy: Render + Neon (fallback)
-
-1. Neon free project → copy the pooled connection string (`sslmode=require`).
-2. Render → New Web Service → this repo → Docker runtime. Env: `DATABASE_URL`, `APP_SECRET`, `PUBLIC_BASE_URL=https://<service>.onrender.com`, `EVAL_HOOKS=true`, `OPS_USERS`, LLM vars. Health check path `/healthz`.
-3. Render free sleeps after ~15 idle minutes; keep it warm with an UptimeRobot (or GitHub Actions cron) ping to `/healthz` every 10 minutes. The first request after a sleep can take seconds; graders' hooks should not hit a cold instance.
+Use a direct Postgres connection, not a transaction-mode pooler (Neon hosts with `-pooler`, PgBouncer). River relies on `LISTEN`/`NOTIFY` and migrations on a session advisory lock; a pooler supports neither, and nothing warns you: the server starts and looks healthy, but job notifications are lost and the lock does not protect concurrent starts.
 
 ## 5. Sandbox key and the eval
 
