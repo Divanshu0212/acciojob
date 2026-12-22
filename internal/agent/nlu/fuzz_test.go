@@ -87,7 +87,9 @@ func TestParseLatency(t *testing.T) {
 			best = d
 		}
 	}
-	limit := 5 * time.Millisecond
+	// Guards against super-linear blow-ups, not micro-benchmarks: shared CI
+	// runners are several times slower than a laptop. A turn has 25s.
+	limit := 50 * time.Millisecond
 	if raceEnabled {
 		limit *= 10 // the race detector slows everything ~5-10x
 	}
