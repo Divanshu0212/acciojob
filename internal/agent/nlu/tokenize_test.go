@@ -19,7 +19,7 @@ func TestNormalize(t *testing.T) {
 	assert.Equal(t, "411021", Normalize("४११०२१"), "Devanagari digits")
 	assert.Equal(t, "641012", Normalize("௬௪௧௦௧௨"), "Tamil digits")
 	assert.Equal(t, "don't", Normalize("don’t"), "curly apostrophe")
-	assert.Equal(t, "ab", Normalize("a​b"), "zero-width space removed")
+	assert.Equal(t, "ab", Normalize("a\u200bb"), "zero-width space removed")
 	assert.Equal(t, "a b", Normalize("a b"), "nbsp → space")
 	// NFC: decomposed हाँ (ह + ा + ँ) is already NFC; Tamil split vowel ொ composes
 	assert.Equal(t, "ொ", Normalize("ொ"), "Tamil o-sign composes under NFC")

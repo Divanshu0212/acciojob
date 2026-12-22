@@ -146,7 +146,8 @@ func secureRequest(r *http.Request) bool {
 }
 
 func (a *Auth) setCookie(w http.ResponseWriter, r *http.Request, value string, exp time.Time) {
-	c := &http.Cookie{Name: SessionCookie, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	// Secure follows the request scheme so plain-http localhost demos can log in.
+	c := &http.Cookie{Name: SessionCookie, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, //nolint:gosec // G124: Secure is set for every HTTPS request
 		Secure: secureRequest(r), Expires: exp}
 	if value == "" {
 		c.MaxAge = -1

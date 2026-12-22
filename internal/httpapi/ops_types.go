@@ -127,7 +127,7 @@ const WriteStatusAwaitingApproval = "AWAITING_APPROVAL"
 
 // APIWriteFrom converts a ledger row.
 func APIWriteFrom(w store.TMSWrite) APIWrite {
-	p := json.RawMessage(w.PayloadJSON)
+	p := w.PayloadJSON
 	if len(p) == 0 {
 		p = json.RawMessage("{}")
 	}

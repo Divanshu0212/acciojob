@@ -204,14 +204,14 @@ func (r *Report) Write(dir string) (mdPath, jsonPath string, err error) {
 	ts := r.Meta.Started.UTC().Format("20060102T150405Z")
 	mdPath = filepath.Join(dir, "eval_report_"+ts+".md")
 	jsonPath = filepath.Join(dir, "eval_report_"+ts+".json")
-	if err := os.WriteFile(mdPath, []byte(r.Markdown()), 0o644); err != nil {
+	if err := os.WriteFile(mdPath, []byte(r.Markdown()), 0o600); err != nil {
 		return "", "", err
 	}
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return "", "", err
 	}
-	return mdPath, jsonPath, os.WriteFile(jsonPath, append(b, '\n'), 0o644)
+	return mdPath, jsonPath, os.WriteFile(jsonPath, append(b, '\n'), 0o600)
 }
 
 var actionOrder = []string{ActReattempt, ActAddressUpdate, ActPrepaid, ActRTO, ActNoReply, ActClosePolitely, ActRedirect, ActNoPromise, ActOptOut}

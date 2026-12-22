@@ -325,7 +325,7 @@ func TestParseEdgeCases(t *testing.T) {
 		{text: "?!?!", top: IntentOffTopic, conf: "n"},
 		{text: "Can I pay online? Also come tomorrow evening", ctx: ExpectPaymentChoice, top: IntentSwitchPrepaid, d: "1", slot: SlotEvening},
 		{text: "हाँ", ctx: ExpectConfirm, top: IntentConfirmYes, lang: LangHindi}, // हाँ decomposed
-		{text: "Ha​n sahi", ctx: ExpectConfirm, top: IntentConfirmYes},            // zero-width space inside
+		{text: "Ha\u200bn sahi", ctx: ExpectConfirm, top: IntentConfirmYes},       // zero-width space inside
 	})
 }
 

@@ -128,5 +128,5 @@ func TestPromiseGuardHits(t *testing.T) {
 func TestNormalizeForMatch(t *testing.T) {
 	// फ़ precomposed (U+095E) vs फ + nukta; ZWJ; Devanagari digits; case.
 	assert.Equal(t, normalizeForMatch("मुफ्त"), normalizeForMatch("मुफ़्त"))
-	assert.Equal(t, "free 10", normalizeForMatch("  FREE‍   १०  "))
+	assert.Equal(t, "free 10", normalizeForMatch("  FREE\u200d   १०  "))
 }

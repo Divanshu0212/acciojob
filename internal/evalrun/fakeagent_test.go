@@ -111,7 +111,7 @@ func (f *fakeAgent) start(w http.ResponseWriter, r *http.Request) {
 	body.AWB, body.TMSAPIKey = raw["awb"], raw["tms_api_key"]
 	ndr, err := f.reg.Get(body.TMSAPIKey).GetNDRByAWB(r.Context(), tms.P0, body.AWB)
 	if err != nil {
-		http.Error(w, err.Error(), 502)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	lang := "en"

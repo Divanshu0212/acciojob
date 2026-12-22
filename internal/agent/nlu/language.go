@@ -41,7 +41,7 @@ func (lx *lexicon) detect(normalized string, toks []Token) (Language, string) {
 	if total == 0 {
 		return Language{Code: LangUnknown, Script: ScriptNone}, "lang: no letters"
 	}
-	script := ScriptLatin
+	var script Script
 	switch {
 	case dev/total >= 0.8:
 		script = ScriptDevanagari

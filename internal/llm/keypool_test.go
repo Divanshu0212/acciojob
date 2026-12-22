@@ -313,7 +313,7 @@ func TestLeaseAndStatsNeverExposeKeys(t *testing.T) {
 	out := fmt.Sprintf("%v %+v %#v %s", l, l, l, l)
 	p.Release(l, &ProviderError{Provider: "gemini", StatusCode: 401, InvalidKey: true})
 	js, _ := json.Marshal(p.Stats())
-	jl, _ := json.Marshal(l)
+	jl, _ := json.Marshal(l) //nolint:staticcheck // SA9005: proving a Lease marshals to nothing is the point
 	_, err := p.AcquireExcept(context.Background(), mustAcquire(t, p))
 	for _, s := range []string{out, string(js), string(jl), logs.String(), fmt.Sprint(err)} {
 		for _, k := range []string{fakeKeyA, fakeKeyB} {
