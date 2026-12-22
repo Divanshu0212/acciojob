@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useBrands, useMe, useSaveBrand } from "@/api/hooks";
+import { useBrands, useMe, useSaveBrand, useSettings } from "@/api/hooks";
 import type { Autonomy, BrandAction, BrandConfig, Lang } from "@/api/types";
 import { ErrorBox, Loading, PageHeader } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -25,13 +25,26 @@ const AUTONOMY: { id: Autonomy; label: string; help: string }[] = [
 export function validateBrand(b: BrandConfig): string[] {
   const errs: string[] = [];
   if (!b.languages.length) errs.push("Pick at least one language.");
-  if (b.reminder_delay_s < 30) errs.push("Reminder delay must be at least 30 seconds.");
-  if (b.handoff_delay_s < b.reminder_delay_s) errs.push("Handoff delay must be at least the reminder delay.");
+  // 0 = use the default delay.
+  if (b.reminder_delay_s !== 0 && b.reminder_delay_s < 30) errs.push("Reminder delay must be at least 30 seconds, or empty for the default.");
+  if (b.handoff_delay_s !== 0 && b.handoff_delay_s < 30) errs.push("Handoff delay must be at least 30 seconds, or empty for the default.");
+  if (b.reminder_delay_s && b.handoff_delay_s && b.handoff_delay_s <= b.reminder_delay_s) errs.push("Handoff delay must be longer than the reminder delay.");
   if (!/^\d{2}:\d{2}$/.test(b.quiet_hours.start) || !/^\d{2}:\d{2}$/.test(b.quiet_hours.end)) errs.push("Quiet hours must be HH:MM.");
   if (b.max_amendments < 0 || b.max_amendments > 5) errs.push("Max amendments must be 0–5.");
   if (b.escalate_if_cod_above !== null && b.escalate_if_cod_above < 0) errs.push("Escalation threshold must be positive.");
   if (!b.ops_contact.trim()) errs.push("Ops contact is required.");
   return errs;
+}
+
+/**
+ * What the engine will do with these delays (engine.go reminderDelay /
+ * handoffDelay): 0 means the default, and a handoff that would not come
+ * after the reminder is moved to twice the reminder delay.
+ */
+export function effectiveDelays(b: Pick<BrandConfig, "reminder_delay_s" | "handoff_delay_s">, def: { reminder_delay_s: number; handoff_delay_s: number }) {
+  const reminder = b.reminder_delay_s || def.reminder_delay_s;
+  const handoff = b.handoff_delay_s || def.handoff_delay_s;
+  return { reminder, handoff: handoff <= reminder ? 2 * reminder : handoff };
 }
 
 export default function BrandsPage() {
@@ -70,6 +83,7 @@ export default function BrandsPage() {
 function BrandEditor({ brand }: { brand: BrandConfig }) {
   const me = useMe();
   const save = useSaveBrand();
+  const settings = useSettings();
   const lead = me.data?.role === "lead";
   const [b, setB] = useState<BrandConfig>(brand);
   const [phrases, setPhrases] = useState(brand.forbidden_phrases.join(", "));
@@ -79,6 +93,7 @@ function BrandEditor({ brand }: { brand: BrandConfig }) {
     setSaved(false);
     setB((x) => ({ ...x, [k]: v }));
   };
+  const delays = settings.data ? effectiveDelays(b, settings.data) : null;
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const submit = (e: FormEvent) => {
@@ -165,16 +180,8 @@ function BrandEditor({ brand }: { brand: BrandConfig }) {
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="b-rem">Reminder delay (s)</Label>
-            <Input id="b-rem" type="number" min={30} value={b.reminder_delay_s} onChange={(e) => set("reminder_delay_s", Number(e.target.value))} />
-            <span className="text-[11px] text-muted-foreground">{formatDuration(b.reminder_delay_s)}</span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="b-hand">Handoff delay (s)</Label>
-            <Input id="b-hand" type="number" min={30} value={b.handoff_delay_s} onChange={(e) => set("handoff_delay_s", Number(e.target.value))} />
-            <span className="text-[11px] text-muted-foreground">{formatDuration(b.handoff_delay_s)}</span>
-          </div>
+          <DelayField id="b-rem" label="Reminder delay (s)" value={b.reminder_delay_s} fallback={settings.data?.reminder_delay_s} effective={delays?.reminder} onChange={(v) => set("reminder_delay_s", v)} />
+          <DelayField id="b-hand" label="Handoff delay (s)" value={b.handoff_delay_s} fallback={settings.data?.handoff_delay_s} effective={delays?.handoff} onChange={(v) => set("handoff_delay_s", v)} />
           <div className="flex flex-col gap-1">
             <Label htmlFor="b-qs">Quiet hours start</Label>
             <Input id="b-qs" type="time" value={b.quiet_hours.start} onChange={(e) => set("quiet_hours", { ...b.quiet_hours, start: e.target.value })} />
@@ -232,5 +239,18 @@ function BrandEditor({ brand }: { brand: BrandConfig }) {
         ) : null}
       </fieldset>
     </form>
+  );
+}
+
+/** A delay in seconds; empty is stored as 0, which means "use the default". */
+function DelayField({ id, label, value, fallback, effective, onChange }: { id: string; label: string; value: number; fallback: number | undefined; effective: number | undefined; onChange: (v: number) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type="number" min={0} placeholder={fallback ? `default (${fallback})` : "default"} value={value || ""} onChange={(e) => onChange(Math.max(0, Number(e.target.value)))} aria-describedby={`${id}-help`} />
+      <span id={`${id}-help`} className="text-[11px] text-muted-foreground">
+        {effective ? `${formatDuration(effective)} after the first message${value ? "" : ", the default"}` : value ? formatDuration(value) : "The default"}
+      </span>
+    </div>
   );
 }
