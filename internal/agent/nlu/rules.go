@@ -103,6 +103,11 @@ var catToIntent = map[string]IntentName{
 	catOffTopic:   IntentOffTopic,
 }
 
+// negatableCats are intent categories that a directly attached negator
+// cancels or flips ("chahiye nahi", "dont deliver", "online nahi", "cash nahi
+// dunga").
+var negatableCats = setOf(catWantIt, catDontWant, catPayOnline, catCashLater)
+
 var catScore = map[string]float64{
 	catAbuse: 0.95, catDiscount: 0.9, catNotOrdered: 0.9, catDontWant: 0.85, catWantIt: 0.7,
 	catPayOnline: 0.9, catCashLater: 0.8, catHuman: 0.9, catGhost: 0.75, catOffTopic: 0.8,
@@ -124,20 +129,28 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		text = truncateRunes(text, MaxInputRunes)
 		res.Reasons = append(res.Reasons, fmt.Sprintf("input truncated to %d runes", MaxInputRunes))
 	}
-	n, toks := Analyze(text)
+	n, rawToks := Analyze(text)
 	res.Text = n
-	lang, why := lx.detect(n, toks)
+	// Language detection and address extraction see the tokens as written;
+	// everything else sees SMS spellings normalized ("tmrw" → tomorrow,
+	// "nhi" → nahi, lexicons/normalize.yaml).
+	lang, why := lx.detect(n, rawToks)
 	res.Language = lang
 	res.Reasons = append(res.Reasons, why)
+	toks, origin, fixed := lx.normalizeTokens(rawToks)
 
 	ev := &evidence{score: map[IntentName]float64{}}
 
+	// --- lexicon intents (scan) and negators --------------------------------
+	ms := lx.scan(toks, intentPassCats)
+	neg := lx.freeNegators(toks, ms)
+
 	// --- temporal ---------------------------------------------------------
-	tm := lx.extractTemporal(toks, &res.Reasons)
+	tm := lx.extractTemporal(toks, neg, &res.Reasons)
+	tm.spellingFixed = lx.temporalNeedsSpellingFix(tm, rawToks, origin, fixed)
 	res.Date, res.Slot = tm.date, tm.slot
 
 	// --- lexicon intents --------------------------------------------------
-	ms := lx.scan(toks, intentPassCats)
 	var yes, no, stopHit, injection bool
 	stopCover := make([]bool, len(toks))
 	otherCover := make([]bool, len(toks))
@@ -161,9 +174,37 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		case catNeutral, catApology, catAddressFiller:
 			// consumed on purpose
 		default:
-			if in, ok := catToIntent[m.cat]; ok {
-				ev.add(in, catScore[m.cat], fmt.Sprintf("%q (%s)", raw, m.lang))
+			in, ok := catToIntent[m.cat]
+			if !ok {
+				break
 			}
+			if m.cat == catDontWant && m.end-m.start == 1 && tm.negUsed[m.start] {
+				// "நாளை வேண்டாம்" / "kal vendam": the refusal word negates the date
+				res.Reasons = append(res.Reasons, fmt.Sprintf("%q negates a date/slot, not the order", raw))
+				break
+			}
+			if negatableCats[m.cat] {
+				negated, ambiguous := lx.intentNegation(toks, neg, m.start, m.end)
+				switch {
+				case negated && m.cat == catWantIt:
+					// "chahiye nahi", "dont deliver": a refusal
+					ev.add(IntentRefuseDontWant, catScore[catDontWant], fmt.Sprintf("negated want %q", raw))
+					continue
+				case negated && m.cat == catDontWant:
+					// "cancel mat karo", "dont return it": wants it, but say so only via a conflict
+					ev.add(IntentRefuseDontWant, catScore[m.cat], fmt.Sprintf("%q (%s)", raw, m.lang))
+					ev.add(IntentWantIt, 0.5, fmt.Sprintf("negated refusal %q", raw))
+					continue
+				case negated:
+					res.Reasons = append(res.Reasons, fmt.Sprintf("%q is negated, ignored", raw))
+					continue
+				case ambiguous && m.cat == catWantIt:
+					ev.add(IntentWantIt, catScore[m.cat], fmt.Sprintf("%q (%s)", raw, m.lang))
+					ev.add(IntentRefuseDontWant, 0.5, fmt.Sprintf("negator right before %q (\"no deliver\" or \"no, deliver\"?)", raw))
+					continue
+				}
+			}
+			ev.add(in, catScore[m.cat], fmt.Sprintf("%q (%s)", raw, m.lang))
 		}
 		if m.cat == catAbuse {
 			for k := m.start; k < m.end; k++ {
@@ -217,7 +258,7 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 		}
 	}
 	if addrCtx || (hasDigit && hasAddrWord) {
-		a, cands := lx.extractAddress(n, toks, &res.Reasons)
+		a, cands := lx.extractAddress(n, rawToks, &res.Reasons)
 		res.PincodeCandidates = cands
 		res.Address = a
 	} else {
@@ -251,6 +292,8 @@ func (lx *lexicon) parse(text string, ctx Context) (res Result) {
 	// --- reschedule -------------------------------------------------------
 	if res.Date != nil || res.Slot != nil {
 		ev.add(IntentReschedule, 0.85, "date/slot mentioned")
+	} else if tm.negatedDates+tm.negatedSlots > 0 {
+		ev.add(IntentReschedule, 0.6, "only negated dates/slots mentioned")
 	}
 
 	// --- yes / no ---------------------------------------------------------
@@ -336,6 +379,12 @@ func (lx *lexicon) confidence(res *Result, ev *evidence, ctx Context, tm tempora
 	switch top {
 	case IntentReschedule:
 		switch {
+		case tm.conditional:
+			return false, "conditional negation (\"kal nahi to parso\"): no clear preference"
+		case tm.negatedDates+tm.negatedSlots > 0 && !confidentAfterNegation:
+			return false, "date/slot chosen after a negation: double-check (LLM or clarifying chips)"
+		case tm.spellingFixed && !confidentAfterSpellingFix:
+			return false, "date/slot recognised only after a spelling fix: double-check (LLM or clarifying chips)"
 		case res.Date == nil:
 			return false, "date missing"
 		case res.Slot == nil:

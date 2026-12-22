@@ -115,7 +115,10 @@ func TestParseEnglish(t *testing.T) {
 		{text: "please come next week", ctx: ExpectDateSlot, top: IntentReschedule, d: "7"},
 		{text: "in 2 days, morning", ctx: ExpectDateSlot, top: IntentReschedule, d: "2", slot: SlotMorning, conf: "y"},
 		{text: "tmrw evng", ctx: ExpectDateSlot, top: IntentReschedule, d: "1", slot: SlotEvening, conf: "y"},
+		// "not" cancels tomorrow (negation.go): day after is picked, but a choice
+		// made through a negation is double-checked (not confident)
 		{text: "not tomorrow, day after tomorrow morning", ctx: ExpectDateSlot, top: IntentReschedule, d: "2", slot: SlotMorning, conf: "n"},
+		{text: "tomorrow or day after tomorrow, morning", ctx: ExpectDateSlot, top: IntentReschedule, d: "2", slot: SlotMorning, conf: "n"},
 		{text: "Nobody came yesterday, I was at home the whole day", top: IntentGhostDispute, check: func(t *testing.T, r Result) { assert.True(t, r.Flags.Ghost) }},
 		{text: "no one called me. send it tomorrow evening", ctx: ExpectDateSlot, top: IntentReschedule, d: "1", slot: SlotEvening, check: func(t *testing.T, r Result) { assert.True(t, r.Flags.Ghost) }},
 		{text: "STOP", top: IntentStop, lang: LangUnknown, conf: "y", check: flagStop(true)},
