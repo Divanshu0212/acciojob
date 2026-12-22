@@ -91,7 +91,7 @@ ASK_SLOT_TODAY_OVER: "Maaf kijiye, aaj ke liye koi slot nahi bacha. Hum {{.Date}
 
 REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
 
-REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Order online payment par hai, isliye delivery ke samay kuch dena nahi hoga. Agar payment abhi baaki hai, to bheje gaye link se pay kar dein."
+REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Order online payment par hai. Agar payment abhi baaki hai, toh kripya delivery se pehle hamare bheje link se pay kar dein."
 
 ASK_ADDRESS: "Kripya poora address bhejein: house/flat number, gali ya area, paas ka koi landmark aur 6-digit pincode."
 

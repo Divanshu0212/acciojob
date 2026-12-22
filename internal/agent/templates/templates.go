@@ -68,7 +68,8 @@ const (
 	AskSlotTodayOver ID = "ASK_SLOT_TODAY_OVER"
 	ReattemptDone    ID = "REATTEMPT_DONE"
 	// ReattemptDonePrepaid is REATTEMPT_DONE for an order already switched
-	// to online payment: no "keep cash ready".
+	// to online payment: no "keep cash ready". The link may still be unpaid
+	// (PREPAID_PENDING), so it never says that nothing is due.
 	ReattemptDonePrepaid  ID = "REATTEMPT_DONE_PREPAID"
 	AskAddress            ID = "ASK_ADDRESS"
 	AskPincode            ID = "ASK_PINCODE"
