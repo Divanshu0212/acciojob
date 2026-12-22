@@ -1145,9 +1145,11 @@ func TestOpsTickInsightsAndCall(t *testing.T) {
 
 	var ins struct {
 		Ghost struct {
-			ByHour []struct {
+			Finding string `json:"finding"`
+			ByHour  []struct {
 				Hour     int `json:"hour"`
 				NDRs     int `json:"ndrs"`
+				Replied  int `json:"replied"`
 				Disputed int `json:"disputed"`
 			} `json:"by_hour"`
 			ByPincode []map[string]any `json:"by_pincode"`
@@ -1165,6 +1167,11 @@ func TestOpsTickInsightsAndCall(t *testing.T) {
 	}
 	assert.Equal(t, 1, total)
 	assert.NotNil(t, ins.Recommendations)
+	assert.Contains(t, ins.Ghost.Finding, "No customer has replied yet")
+	e.h.Send(id, "Nobody came to my house and nobody called")
+	time.Sleep(2 * time.Millisecond) // insights cache TTL in tests
+	desk.json("GET", "/api/ops/insights", nil, &ins)
+	assert.Contains(t, ins.Ghost.Finding, "1 of 1 customer who replied disputed")
 
 	// browser voice call: call event on the chat stream, then a voice turn
 	anon := e.anon()

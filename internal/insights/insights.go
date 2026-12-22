@@ -7,6 +7,7 @@ package insights
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"sync"
 	"time"
@@ -16,13 +17,18 @@ import (
 
 // Recommendation is one prevention card.
 type Recommendation struct {
-	Title     string   `json:"title"`
-	Detail    string   `json:"detail"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+	// ImpactINR is what the shipments counted in the card cost if they all go
+	// back: Shipments × RTO_COST_INR. Not a forecast.
 	ImpactINR *float64 `json:"impact_inr,omitempty"`
+	Shipments int64    `json:"shipments,omitempty"`
 }
 
 // Ghost is the Ghost-Attempt Radar.
 type Ghost struct {
+	// Finding is one sentence on what the data shows so far (GhostFinding).
+	Finding   string               `json:"finding"`
 	ByHour    []store.GhostHour    `json:"by_hour"`
 	ByPincode []store.GhostPincode `json:"by_pincode"`
 }
@@ -47,15 +53,70 @@ type Data struct {
 const (
 	NightPincodeMinNDRs  = 3   // a pincode needs this many NDRs to be called out
 	NightPincodeMinShare = 0.5 // … and at least this share of night attempts
+	NightCompareMin      = 20  // replies needed from both night and day attempts to compare them
 	LandmarkMinNDRs      = 2   // landmark-needed NDRs in a pincode to suggest a checkout field
 	PrepaidThresholdINR  = 1200
 	PrepaidMinShare      = 0.05 // COD_NOT_READY share of NDRs worth a nudge
 	maxCards             = 6
 )
 
-func inr(v float64) *float64 { return &v }
+// atStake is a card's money figure ("" shipments = no figure).
+func atStake(shipments int64, rtoCost float64) *float64 {
+	if shipments <= 0 || rtoCost <= 0 {
+		return nil
+	}
+	v := float64(shipments) * rtoCost
+	return &v
+}
 
-// Recommend turns data into cards, highest ₹ impact first.
+// Night reports an hour of 22:00-06:00 IST.
+func Night(hour int) bool { return hour >= 22 || hour < 6 }
+
+func plural(n int64, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// GhostFinding says what the dispute data shows, and no more: nothing while
+// nobody replied, no comparison on small samples, and "more often" only when
+// the night and day rates differ by more than chance (two-proportion z-test,
+// 95%).
+func GhostFinding(hours []store.GhostHour) string {
+	var nr, nd, dr, dd int64
+	for _, h := range hours {
+		if Night(h.Hour) {
+			nr, nd = nr+h.Replied, nd+h.Disputed
+		} else {
+			dr, dd = dr+h.Replied, dd+h.Disputed
+		}
+	}
+	replied, disputed := nr+dr, nd+dd
+	if replied == 0 {
+		return "No customer has replied yet, so there is nothing to say about disputed attempts."
+	}
+	if disputed == 0 {
+		return fmt.Sprintf("No disputes yet: %s, and none said the courier never came or called.", plural(replied, "customer replied", "customers replied"))
+	}
+	base := fmt.Sprintf("%d of %s disputed the attempt.", disputed, plural(replied, "customer who replied", "customers who replied"))
+	if nr < NightCompareMin || dr < NightCompareMin {
+		return base + fmt.Sprintf(" Too few replies to compare night (22:00-06:00: %d) with day (%d) attempts.", nr, dr)
+	}
+	pn, pd := float64(nd)/float64(nr), float64(dd)/float64(dr)
+	rates := fmt.Sprintf(" Night attempts (22:00-06:00): %.0f%% (%d of %d); day attempts: %.0f%% (%d of %d).", pn*100, nd, nr, pd*100, dd, dr)
+	pool := float64(disputed) / float64(replied)
+	se := math.Sqrt(pool * (1 - pool) * (1/float64(nr) + 1/float64(dr)))
+	switch {
+	case se > 0 && (pn-pd)/se >= 1.96:
+		return "Night attempts are disputed more often." + rates
+	case se > 0 && (pd-pn)/se >= 1.96:
+		return "Night attempts are disputed less often." + rates
+	}
+	return base + rates + " The difference is within chance."
+}
+
+// Recommend turns data into cards, highest ₹ at stake first.
 func Recommend(d Data) []Recommendation {
 	var out []Recommendation
 	// 1. Ghost attempts: night-heavy pincodes and customer disputes.
@@ -67,11 +128,15 @@ func Recommend(d Data) []Recommendation {
 		if p.NDRs >= NightPincodeMinNDRs && p.NightShare >= NightPincodeMinShare {
 			nightPins++
 			if nightPins <= 2 {
+				said := "No customer there has replied yet, so nobody has confirmed or disputed them."
+				if p.Replied > 0 {
+					said = fmt.Sprintf("%d of %s there disputed the attempt.", p.Disputed, plural(p.Replied, "customer who replied", "customers who replied"))
+				}
 				out = append(out, Recommendation{
-					Title: fmt.Sprintf("Audit night attempts in %s (%s)", p.Pincode, orDash(p.City)),
-					Detail: fmt.Sprintf("%.0f%% of %d attempts in this pincode were logged between 22:00 and 06:00 IST; %d customers said nobody came. Share the list with the courier partner and ask for GPS-stamped attempts.",
-						p.NightShare*100, p.NDRs, p.Disputed),
-					ImpactINR: inr(float64(max(p.Disputed, 1)) * d.RTOCost),
+					Title: fmt.Sprintf("Check night attempts in %s (%s)", p.Pincode, orDash(p.City)),
+					Detail: fmt.Sprintf("%.0f%% of %d attempts in this pincode were logged between 22:00 and 06:00 IST. %s Ask the courier partner how these attempts were made.",
+						p.NightShare*100, p.NDRs, said),
+					ImpactINR: atStake(p.Disputed, d.RTOCost), Shipments: p.Disputed,
 				})
 			}
 		}
@@ -79,8 +144,8 @@ func Recommend(d Data) []Recommendation {
 	if disputed > 0 {
 		out = append(out, Recommendation{
 			Title:     "Raise disputed attempts with the courier",
-			Detail:    fmt.Sprintf("%d customers disputed the delivery attempt (\"nobody came / no call\"). Each one is a reattempt we pay for twice.", disputed),
-			ImpactINR: inr(float64(disputed) * d.RTOCost),
+			Detail:    fmt.Sprintf("%s the delivery attempt (nobody came, or no call).", plural(disputed, "customer disputed", "customers disputed")),
+			ImpactINR: atStake(disputed, d.RTOCost), Shipments: disputed,
 		})
 	}
 	// 2. Address quality: landmark at checkout.
@@ -91,9 +156,9 @@ func Recommend(d Data) []Recommendation {
 		if h.LandmarkNeeded >= LandmarkMinNDRs {
 			out = append(out, Recommendation{
 				Title: fmt.Sprintf("Ask for a landmark at checkout in %s", orDash(h.City)),
-				Detail: fmt.Sprintf("Pincode %s had %d address-issue NDRs, %d where the courier could not locate the address. A required landmark field at checkout prevents these before dispatch.",
+				Detail: fmt.Sprintf("Pincode %s has %d address-issue NDRs; in %d the courier could not locate the address. A landmark field at checkout would give the courier that detail before dispatch.",
 					h.Pincode, h.AddressNDRs, h.LandmarkNeeded),
-				ImpactINR: inr(float64(h.LandmarkNeeded) * d.RTOCost),
+				ImpactINR: atStake(h.LandmarkNeeded, d.RTOCost), Shipments: h.LandmarkNeeded,
 			})
 		}
 	}
@@ -101,9 +166,9 @@ func Recommend(d Data) []Recommendation {
 	if d.COD.NDRs > 0 && d.COD.CODNotReadyOver > 0 && float64(d.COD.CODNotReady)/float64(d.COD.NDRs) >= PrepaidMinShare {
 		out = append(out, Recommendation{
 			Title: fmt.Sprintf("Nudge prepaid for orders over ₹%d", d.PrepaidAt),
-			Detail: fmt.Sprintf("%d NDRs were \"cash not ready\", %d of them over ₹%d (average ₹%.0f). Offer a small prepaid incentive at checkout for these baskets.",
+			Detail: fmt.Sprintf("%d NDRs were \"cash not ready\", %d of them over ₹%d (average ₹%.0f). Showing online payment first at checkout for these baskets would avoid the cash problem at the door.",
 				d.COD.CODNotReady, d.COD.CODNotReadyOver, d.PrepaidAt, d.COD.AvgCODOver),
-			ImpactINR: inr(float64(d.COD.CODNotReadyOver) * d.RTOCost),
+			ImpactINR: atStake(d.COD.CODNotReadyOver, d.RTOCost), Shipments: d.COD.CODNotReadyOver,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return val(out[i].ImpactINR) > val(out[j].ImpactINR) })
@@ -170,7 +235,7 @@ func (s *Service) Get(ctx context.Context) (Insights, error) {
 	if err != nil {
 		return Insights{}, err
 	}
-	g := Ghost{ByHour: hours, ByPincode: pins}
+	g := Ghost{Finding: GhostFinding(hours), ByHour: hours, ByPincode: pins}
 	v := Insights{Ghost: g, AddressHotspots: hot,
 		Recommendations: Recommend(Data{Ghost: g, Hotspots: hot, COD: cod, RTOCost: s.RTOCost, PrepaidAt: PrepaidThresholdINR})}
 	s.mu.Lock()
