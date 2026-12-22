@@ -201,6 +201,17 @@ func (f *Fake) SetIgnoreIdempotency(ignore bool) {
 
 // ---- inspection helpers (tests) ----
 
+// SetPaymentMode changes a shipment's payment mode outside the API, e.g. when
+// the customer pays the link. What the sandbox calls a paid shipment has not
+// been observed.
+func (f *Fake) SetPaymentMode(awb, mode string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t, ok := f.awbs[awb]; ok {
+		t.byAWB[awb].ship.PaymentMode = mode
+	}
+}
+
 // Shipment returns the current shipment state for awb (any tenant).
 func (f *Fake) Shipment(awb string) (tms.Shipment, bool) {
 	f.mu.Lock()

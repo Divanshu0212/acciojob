@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Divanshu0212/acciojob/internal/agent/nlu"
 	"github.com/Divanshu0212/acciojob/internal/agent/templates"
 	"github.com/Divanshu0212/acciojob/internal/brands"
+	"github.com/Divanshu0212/acciojob/internal/ridernote"
+	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 	"github.com/Divanshu0212/acciojob/internal/writeback"
@@ -71,6 +74,7 @@ func (t *turn) executeWith(p Proposal, confirmHash string, lane tms.Lane, actor,
 		return writeback.Result{}, err
 	}
 	in := t.intent(p, revision, createdBy)
+	in.CourierNote = t.courierNote(p, createdBy)
 	res, err := t.e.cfg.Ledger.Execute(t.ctx, in, writeback.ExecOpts{
 		Lane: lane, Deadline: t.writeDeadline(), ConfirmedHash: confirmHash,
 		Policy: pol, Baseline: t.baseline(), Actor: actor,
@@ -86,6 +90,102 @@ func (t *turn) executeWith(p Proposal, confirmHash string, lane tms.Lane, actor,
 		t.tmsCall("POST", "/v1/shipments/"+t.conv.AWB+"/"+wirePath(p.Action), st, res.Attempts, res.IdempotencyKey)
 	}
 	return res, err
+}
+
+// ---- the courier's note --------------------------------------------------------
+
+// paymentReadBudget bounds the shipment read that asks whether a payment link
+// was paid; without an answer the note says what we last knew.
+const paymentReadBudget = 1500 * time.Millisecond
+
+// courierNote is what the courier reads next to write p ("" for the writes
+// that have no note). It never fails: a fact that cannot be read is left out.
+func (t *turn) courierNote(p Proposal, createdBy string) string {
+	var n ridernote.Note
+	switch p.Action {
+	case ActionReattempt:
+		n = ridernote.Reattempt(t.courierFacts(p))
+	case ActionRTO:
+		n = ridernote.RTO(p.Reason, writeback.IsOpsActor(createdBy))
+	default:
+		return ""
+	}
+	if len(n.Omitted) > 0 {
+		t.check("courier_note", true, "left out of the courier's note: "+strings.Join(n.Omitted, "; "))
+	}
+	return n.Text
+}
+
+// courierFacts gathers the facts for a re-attempt note from what landed on
+// the TMS for this NDR and from what the customer said.
+func (t *turn) courierFacts(p Proposal) ridernote.Facts {
+	f := ridernote.Facts{Slot: p.Slot, Dispute: t.dispute(), PII: []safety.Seed{{
+		Name: t.ndr.CustomerName, Phone: t.ndr.Phone, AddressLine1: t.ndr.Address.Line1, City: t.ndr.City}}}
+	if b := t.baseline(); b != nil {
+		f.PaymentMode = b.PaymentMode
+	}
+	rows, err := store.ListWritesByAWB(t.ctx, t.e.st.Pool, t.conv.TenantID, t.conv.AWB)
+	if err != nil {
+		t.e.log.Warn("courier note: read earlier writes", "conversation_id", t.conv.ID, "err", err)
+	}
+	for _, r := range rows { // oldest first: the latest write wins
+		if r.NDRID != t.ndr.NDRID || !writeback.Status(r.Status).Succeeded() {
+			continue
+		}
+		// Only an address the customer confirmed and the TMS accepted counts.
+		if r.Action == ActionAddressUpdate {
+			pl, err := writeback.DecodePayload(writeback.ActionAddressUpdate, r.PayloadJSON)
+			if a, ok := pl.(writeback.AddressPayload); ok && err == nil {
+				f.AddressUpdated, f.Landmark = true, a.Landmark
+				f.PII = append(f.PII, safety.Seed{AddressLine1: a.Line1})
+			}
+		}
+		// Writes of this conversation are newer than its baseline read.
+		var wr tms.WriteResult
+		if r.ConversationID == t.conv.ID && json.Unmarshal(r.ResponseJSON, &wr) == nil && wr.PaymentMode != "" {
+			f.PaymentMode = wr.PaymentMode
+		}
+	}
+	if f.PaymentMode == tms.PaymentPrepaidPending {
+		// The link may have been paid since: only the TMS can say so.
+		if mode, ok := t.paymentMode(); ok {
+			f.PaymentMode = mode
+		}
+	}
+	return f
+}
+
+// dispute is what the customer said about the last attempt: that nobody
+// came, or something else that disputes it ("nobody called", "I was home").
+func (t *turn) dispute() ridernote.Dispute {
+	if !t.conv.HasFlag(store.FlagGhostAttempt) {
+		return ridernote.DisputeNone
+	}
+	ms, err := store.ListMessages(t.ctx, t.e.st.Pool, t.conv.ID)
+	if err != nil {
+		t.e.log.Warn("courier note: read messages", "conversation_id", t.conv.ID, "err", err)
+	}
+	for _, m := range ms {
+		if m.Direction == store.DirectionIn && nlu.SaysNobodyCame(m.Text) {
+			return ridernote.DisputeNoVisit
+		}
+	}
+	return ridernote.DisputeOther
+}
+
+// paymentMode reads the shipment's payment mode from the TMS now.
+func (t *turn) paymentMode() (string, bool) {
+	c, err := t.client()
+	if err != nil {
+		return "", false
+	}
+	// Leave most of the turn's time to the write itself.
+	budget := min(paymentReadBudget, time.Until(t.writeDeadline())/3)
+	ctx, cancel := context.WithTimeout(t.ctx, budget)
+	defer cancel()
+	sh, err := c.GetShipment(ctx, tms.P0, t.conv.AWB)
+	t.tmsCall("GET", "/v1/shipments/"+t.conv.AWB, statusOf(err), 1, "")
+	return sh.PaymentMode, err == nil && sh.PaymentMode != ""
 }
 
 func wirePath(action string) string {
