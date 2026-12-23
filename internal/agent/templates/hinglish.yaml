@@ -64,7 +64,7 @@ SLOT_UNSUPPORTED: "Maaf kijiye, hum exact time book nahi kar sakte. Kripya {{.Sl
 SLOT_PASSED: "Maaf kijiye, aaj ka {{.Slot}} ka slot nikal chuka hai. Kripya koi aur din ya time chunein: {{chips .Options}}; subah, dopahar ya shaam."
 
 REATTEMPT_CONFIRM:
-  default: "Confirm kar dein: aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein. Sahi hai? Haan likhein, ya batayein kya badalna hai."
+  default: "Confirm kar dein: aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} ke time. Sahi hai? Haan likhein, ya batayein kya badalna hai."
   crisp: "Confirm: {{.Brand}} delivery {{.Date}}, {{.Slot}}. Haan likhein ya batayein kya badalna hai."
 
 # The day or time asked for can't be booked: say why in one short clause and
@@ -89,15 +89,15 @@ ASK_SLOT_DAY_OVER: "Maaf kijiye, woh din nikal chuka hai. Hum {{.Date}} ko aa sa
 
 ASK_SLOT_TODAY_OVER: "Maaf kijiye, aaj ke liye koi slot nahi bacha. Hum {{.Date}} ko aa sakte hain. Kis time aayein: {{.SlotChoices}}?"
 
-REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
+REATTEMPT_DONE: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} ke time schedule ho gayi hai. Kripya {{.CODAmount}} cash ready rakhein."
 
-REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} mein schedule ho gayi hai. Order online payment par hai. Agar payment abhi baaki hai, toh kripya delivery se pehle hamare bheje link se pay kar dein."
+REATTEMPT_DONE_PREPAID: "Ho gaya! Aapke {{.Brand}} order ki delivery {{.Date}} ko {{.Slot}} ke time schedule ho gayi hai. Order online payment par hai. Agar payment abhi baaki hai, toh kripya delivery se pehle hamare bheje link se pay kar dein."
 
 # A day was picked, but the courier could not find the address last time: read
 # the day back and ask once for the address (or the landmark). YES books it.
-ADDRESS_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} mein. Courier ko aapka address dhoondhne mein dikkat hui, isliye kripya house/flat number, paas ka landmark aur 6-digit pincode bhejein. Agar order par diya address poora hai toh 'haan' likhein, hum yeh time book kar denge."
+ADDRESS_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} ke time. Courier ko aapka address dhoondhne mein dikkat hui, isliye kripya house/flat number, paas ka landmark aur 6-digit pincode bhejein. Agar order par diya address poora hai toh 'haan' likhein, hum yeh time book kar denge."
 
-LANDMARK_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} mein. Courier ko address dhoondhne ke liye ek landmark chahiye, kripya paas ki koi dukaan, mandir ya school batayein. Landmark ke bina aage badhna ho toh 'haan' likhein."
+LANDMARK_BEFORE_DELIVERY: "Theek hai, aapke {{.Brand}} order ke liye {{.Date}} ko {{.Slot}} ke time. Courier ko address dhoondhne ke liye ek landmark chahiye, kripya paas ki koi dukaan, mandir ya school batayein. Landmark ke bina aage badhna ho toh 'haan' likhein."
 
 ASK_ADDRESS: "Kripya poora address bhejein: house/flat number, gali ya area, paas ka koi landmark aur 6-digit pincode."
 
@@ -139,7 +139,7 @@ OPTOUT_ACK: "Aapko opt out kar diya gaya hai. Hum aapko dobara message nahi kare
 
 REMINDER: "Namaste{{if .FirstName}} {{.FirstName}} ji{{end}}, aapke {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) ke baare mein yaad dila rahe hain. Kripya is message ka jawab dein taaki hum delivery kar sakein.\n{{.StopFooter}}"
 
-HANDOFF_HUMAN: "Zaroor, hum aapko hamari team se jod rahe hain. Team ka koi member yahin jawab dega."
+HANDOFF_HUMAN: "Zaroor, hum aapko apni team se jod rahe hain. Team ka koi member yahin jawab dega."
 
 HANDED_TO_OPS: "Aapka {{.Brand}} order hamari support team ko de diya gaya hai, woh yahin aapse baat karenge. Aap {{.OpsContact}} se bhi baat kar sakte hain."
 

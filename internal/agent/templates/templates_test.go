@@ -458,6 +458,9 @@ Generated from the YAML catalogs by ` + "`TestReviewDocUpToDate`" + ` (regenerat
 ` + "`UPDATE_REVIEW=1 go test ./internal/agent/templates/ -run ReviewDoc`" + `). Do not edit by hand:
 fix the YAML, then regenerate.
 
+**Status:** Claude (an AI) compared every line with the English on 24 Dec 2026, and
+the mistakes it found are fixed. A native speaker has not reviewed the sheet yet.
+
 **For native-speaker review (Hindi, Hinglish, Tamil, Tanglish).** Please check that each
 line is natural, polite and clear on a phone screen, that it promises nothing
 (no refund, discount, free delivery, guarantee or exact time) and that it

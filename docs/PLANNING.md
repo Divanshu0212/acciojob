@@ -597,7 +597,7 @@ Record audio in the web chat → browser STT → same pipeline (free); Sarvam ST
 
 | Bonus | Implementation | Cost | Demo |
 |---|---|---|---|
-| **Replies in Tamil or Hindi script** | Native templates + script mirroring (§5.4), native-speaker reviewed; LLM-free for transactional turns | ₹0 | Tamil address correction and Hindi reschedule live |
+| **Replies in Tamil or Hindi script** | Native templates + script mirroring (§5.4); LLM-free for transactional turns | ₹0 | Tamil address correction and Hindi reschedule live |
 | **Pincode serviceability check** | Validate format → TMS `/v1/pincodes` (valid/serviceable) → city↔prefix sanity → cache; explain failures in the customer's language; Insights shows rejected pincodes | ₹0 | 5-digit pincode → ask again → corrected → confirm → write |
 | **Outbound voice call for non-responders** | **Phase A (free, certain):** after reminder + delay, the web chat shows an **incoming call screen** ("Dellivery calling about your order"). Answer → `speechSynthesis` speaks the opener in the customer's language → `webkitSpeechRecognition` (`hi-IN`/`ta-IN`/`en-IN`) captures the answer → **same engine** → spoken confirm-back → write. Transcript lands in the console tagged `channel=voice`. **Phase B (stretch):** Twilio trial outbound call to a verified number using TwiML `<Gather input="speech">` with the same engine behind a webhook; 09:00–21:00 IST hard stop; voice respects STOP/suppression | A: ₹0 · B: trial credit | Silent customer → reminder → "call" → spoken reschedule → TMS updated |
 

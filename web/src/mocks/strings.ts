@@ -48,14 +48,14 @@ export const S = {
   },
   confirmReattempt: {
     en: "Just to confirm: re-delivery on {day} in the {slot}. Is that correct? Reply YES or tell me what to change.",
-    hinglish: "Confirm kar dein: {day} ko {slot} mein delivery. Sahi hai? Haan likhein ya batayein kya badalna hai.",
-    hi: "पुष्टि कर दें: {day} को {slot} में डिलीवरी। क्या यह सही है? हाँ लिखें या बताएँ क्या बदलना है।",
-    ta: "உறுதிசெய்கிறோம்: {day} அன்று {slot} டெலிவரி. இது சரியா? சரி என்றால் 'ஆம்' என பதில் அனுப்புங்கள்.",
+    hinglish: "Confirm kar dein: {day} ko {slot} ke time delivery. Sahi hai? Haan likhein ya batayein kya badalna hai.",
+    hi: "पुष्टि कर दें: {day} को {slot} के समय डिलीवरी। क्या यह सही है? हाँ लिखें या बताएँ क्या बदलना है।",
+    ta: "தயவுசெய்து உறுதிசெய்யுங்கள்: {day} அன்று {slot} டெலிவரி. இது சரியா? சரி என்றால் 'ஆம்' என பதில் அனுப்புங்கள்.",
   },
   doneReattempt: {
     en: "Done! Your {brand} order will be re-delivered on {day} in the {slot}. Please keep ₹{cod} ready.",
-    hinglish: "Ho gaya! Aapka {brand} order {day} ko {slot} mein dobara deliver hoga. Kripya ₹{cod} ready rakhein.",
-    hi: "हो गया! आपका {brand} ऑर्डर {day} को {slot} में दोबारा डिलीवर होगा। कृपया ₹{cod} तैयार रखें।",
+    hinglish: "Ho gaya! Aapka {brand} order {day} ko {slot} ke time dobara deliver hoga. Kripya ₹{cod} ready rakhein.",
+    hi: "हो गया! आपका {brand} ऑर्डर {day} को {slot} के समय दोबारा डिलीवर होगा। कृपया ₹{cod} तैयार रखें।",
     ta: "முடிந்தது! உங்கள் {brand} ஆர்டர் {day} அன்று {slot} மீண்டும் டெலிவரி செய்யப்படும். ₹{cod} தயாராக வைத்திருக்கவும்.",
   },
   askDay: {
@@ -126,7 +126,7 @@ export const S = {
   },
   human: {
     en: "Connecting you to our team. Someone will reply here shortly.",
-    hinglish: "Aapko hamari team se jod rahe hain. Koi jaldi yahan reply karega.",
+    hinglish: "Aapko apni team se jod rahe hain. Koi jaldi yahan reply karega.",
     hi: "आपको हमारी टीम से जोड़ रहे हैं। कोई जल्द ही यहाँ जवाब देगा।",
     ta: "எங்கள் குழுவுடன் இணைக்கிறோம். விரைவில் ஒருவர் இங்கே பதிலளிப்பார்.",
   },

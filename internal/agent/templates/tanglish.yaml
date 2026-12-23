@@ -37,7 +37,7 @@ OPENER_FUTURE_DELIVERY:
   default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ah ({{.Item}}, COD {{.CODAmount}}) apram deliver panna sonneenga. Endha naal, endha time vasadhi? Naal: {{chips .Options}}. Time: kaalaila, madhiyam or saayangaalam.\n{{.StopFooter}}"
 
 OPENER_ADDRESS_PINCODE:
-  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address la pincode match aagala. Unga full address anuppunga: door/flat number, landmark, correct ana 6-digit pincode.\n{{.StopFooter}}"
+  default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address la pincode match aagala. Unga full address anuppunga: door/flat number, landmark, correct aana 6-digit pincode.\n{{.StopFooter}}"
 
 OPENER_ADDRESS_HOUSE:
   default: "Vanakkam{{if .FirstName}} {{.FirstName}}{{end}}, Dellivery la irundhu: unga {{.Brand}} order ({{.Item}}, COD {{.CODAmount}}) address la door/flat number illa. Unga full address anuppunga: door/flat number, pakkathula irukkara landmark, pincode.\n{{.StopFooter}}"
@@ -113,15 +113,15 @@ ASK_ADDRESS: "Unga full address anuppunga: door/flat number, street or area, pak
 
 ASK_PINCODE: "Nandri. Indha address oda 6-digit pincode enna?"
 
-PINCODE_INVALID_FORMAT: "Pincode la 6 digit irukanum{{if .Pincode}}, engaluku vandhadhu {{.Pincode}}{{end}}. 6-digit pincode ah thirumba anuppunga."
+PINCODE_INVALID_FORMAT: "Pincode la 6 digit irukkanum{{if .Pincode}}, engaluku vandhadhu {{.Pincode}}{{end}}. 6-digit pincode ah thirumba anuppunga."
 
 PINCODE_NOT_SERVICEABLE: "Sorry, pincode {{.Pincode}} ku naanga deliver panradhu illa. Vera address kudukka mudiyuma, illana order ah {{.Brand}} ku return pannidalaama? {{.OpsContact}} kitta yum pesalaam."
 
-ASK_LANDMARK: "Nandri. Pakkathula edhavadhu landmark irukka (kadai, kovil or school)? Courier ku easy ah irukum. Illana 'illa' nu reply pannunga, naanga continue panrom."
+ASK_LANDMARK: "Nandri. Pakkathula edhavadhu landmark irukka (kadai, kovil or school)? Courier ku easy ah irukkum. Illana 'illa' nu reply pannunga, naanga continue panrom."
 
 CITY_CHANGE_CHECK: "Pincode {{.Pincode}} {{.NewCity}} la irukku, aana order {{.City}} ku. Delivery city {{.NewCity}} ku maariducha?"
 
-ADDRESS_CONFIRM: "Pudhu delivery address confirm pannunga: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Correct ah? Correct na 'aama' nu reply pannunga, illana correct ana address anuppunga."
+ADDRESS_CONFIRM: "Pudhu delivery address confirm pannunga: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Correct ah? Correct na 'aama' nu reply pannunga, illana correct aana address anuppunga."
 
 ADDRESS_DONE: "Nandri, unga address update panniyachu: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Adutha delivery round la courier thirumba varuvaanga."
 
