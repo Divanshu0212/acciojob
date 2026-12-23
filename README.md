@@ -74,6 +74,7 @@ Or run seven conversations in all languages, each one checked in the TMS: `make 
 | Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
 | Bonus: voice call | For customers who do not reply: the desk calls from the console and the customer answers in the chat page. Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
+| Bonus: Telegram | A customer can move the chat to a Telegram bot. Same engine and send gateway, so STOP, the promise guard, takeover and the kill switch apply unchanged. Off until a bot token is set | [internal/telegram](internal/telegram) |
 | Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, rupees-at-risk priority with quiet hours, cost meter at paid prices (Gemini 3.1 Flash-Lite: ₹0.064 a call) | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
 
 ## Trade-offs and limits
@@ -82,11 +83,11 @@ Or run seven conversations in all languages, each one checked in the TMS: `make 
 |---|---|---|
 | Rules and approved templates first, LLM only when the rules are unsure ([0002](docs/adr/0002-rules-first-nlu-templates.md)) | An LLM that writes every reply | Works with the LLM off, cannot promise money, costs almost nothing. New phrasings need a lexicon entry or the LLM |
 | Look at the shipment before sending again ([0003](docs/adr/0003-write-ledger-read-back.md)) | Trusting the TMS idempotency key | The sandbox ignores a changed body under a reused key. It costs one more request after a lost answer |
-| Web chat and browser voice ([0004](docs/adr/0004-web-chat-browser-voice.md)) | WhatsApp and a phone line | Template approval and telecom registration take weeks. Message cost is still modelled at WhatsApp rates |
+| Web chat, browser voice and an optional Telegram bot ([0004](docs/adr/0004-web-chat-browser-voice.md)) | WhatsApp and a phone line | Template approval and telecom registration take weeks. Message cost is still modelled at WhatsApp rates |
 | One binary and Postgres ([0001](docs/adr/0001-modular-monolith-go-postgres.md), [0006](docs/adr/0006-river-on-postgres.md)) | Redis, Kafka, several services | Runs on free plans. One replica is the limit for now |
 | First message only between 08:00 and 21:00 ([0007](docs/adr/0007-quiet-hours-vs-sla.md)) | The 30-minute promise at any hour | 45% of the attempts are logged outside these hours. Those customers hear from us at 08:00 |
 
-Not built: real payments, courier app changes, and a feed of delivery results. RTO rate and re-attempt success therefore cannot be measured yet. What we would measure in week 1, and the rollout from shadow mode to 10%: [docs/discovery.md §8](docs/discovery.md#8-rollout-and-week-1).
+Not built: real payments and courier app changes. The sandbox never reports a delivery, so re-attempt success and the RTO rate only get real numbers with the real TMS. What we would measure in week 1, and the rollout from shadow mode to 10%: [docs/discovery.md §8](docs/discovery.md#8-rollout-and-week-1).
 
 ## Quickstart
 
@@ -152,6 +153,9 @@ cmd/
   eval/              end-to-end eval CLI
   probe/             sandbox probes → redacted fixtures
   llmcheck/          tests every configured LLM key
+  persona/           simulated customers and attackers against a running server
+  rekey/             moves stored keys and opt-outs to a new APP_SECRET
+  tmsfake/           the fake TMS as a server (browser smoke test)
 internal/
   config clock logging db store       foundation (env, time, masked logs, migrations, SQL)
   tms (+ tmsfake, testdata/fixtures)  TMS client and a fake with sandbox semantics + faults
@@ -161,10 +165,12 @@ internal/
   agent/templates agent/engine        reply catalogue, conversation engine
   llm (+ llmfake)                     providers, guard, prompts, pricing
   safety (+ safetytest)               PII vault, promise guard, injection, suppression
-  channels brands tenants             send gateway + broker, brand policy, encrypted keys
+  channels telegram                   send gateway + broker, optional Telegram bot
+  brands tenants rekey                brand policy, encrypted keys, secret rotation
   ingest jobs metrics insights        NDR intake, River jobs, dashboards
+  outcomes                            were the booked re-attempts delivered?
   incident ridernote                  "What happened?" report, note for the courier
-  httpapi evalrun testutil            HTTP surface, eval harness, test Postgres
+  httpapi evalrun persona testutil    HTTP surface, eval harness, personas, test Postgres
 web/                 React + Vite + TS SPA (customer chat + ops console), embedded via web/embed.go
 eval/                split.json (ids only), hard/ and hard2/ conversations, reports/
 scripts/ deploy/     smoke test, demo chats, tunnel; VM setup and env template
@@ -177,6 +183,8 @@ docs/                discovery, eval report, architecture, runbook, demo script,
 make test         # go test -race ./... (Docker needed: database tests use testcontainers)
 make test-short   # skip database tests
 cd web && npm test && npm run typecheck && npm run lint
+make e2e          # browser smoke test: server, fake TMS, Postgres, Chromium
+make persona      # reacting customers and attackers against a running server
 go test ./internal/agent/nlu -run '^$' -fuzz FuzzParse -fuzztime 60s
 ```
 
@@ -190,6 +198,8 @@ What is covered:
 - **Generalization**: unseen phrasings in 4 languages must parse ≥ 90% correctly with no confident misparse (`internal/agent/nlu/generalization_test.go`); negation cases (`negation_test.go`); dev/holdout sample checks that skip without the pilot pack.
 - **Safety**: PII mask round-trip property, canary over LLM payloads and logs, promise guard in 4 languages plus Tanglish, injection, suppression.
 - **Templates**: every message id in all 5 languages, script purity, Hinglish and Tanglish never mixed, confirm-backs restate details, every reply a message asks for is understood by the NLU; review sheet kept in sync (`REVIEW.md`).
+- **Personas and red team**: 6 kinds of customers and 9 attackers (someone else's order, prompt injection, refund pressure, …) in 5 languages react to what the agent says; the check is what the TMS holds afterwards, also with faults injected (`internal/persona`). It found a real bug: naming a neighbour's order number could return the customer's own order. Fixed, such a request now goes to a person.
+- **Browser**: Playwright plays a customer who books a day while the desk watches, a takeover whose reply the customer reads live, and opens the queue, metrics and resilience pages (`web/e2e`).
 - **Web**: Vitest + Testing Library (SSE cache reducers, chips, reschedule dates, pay card, route smoke).
 
 CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-lint, govulncheck, web typecheck, lint, unit tests and build, Docker build. The evaluation against the live sandbox is run by hand, because it needs the pilot data.
@@ -236,8 +246,14 @@ So 1,000 rescues cost roughly ₹630 to ₹1,060 and avoid about ₹1,75,000 of 
 - [x] Docs: discovery, architecture, runbook, demo script, ADRs
 - [x] Deployed on Render (free plan) with Neon Postgres; image for amd64 and arm64 on GHCR
 - [x] Recorded eval report (dev, holdout and two harder sets) with the cost per rescue: ₹0.63 to ₹1.06 with Gemini 3.1 Flash-Lite
-- [ ] Native-speaker review of the Hindi, Tamil and Tanglish templates (sheet: `internal/agent/templates/REVIEW.md`)
-- [ ] Next: WhatsApp/Telegram channel adapter, persona simulator + red-team runner, Playwright smoke, delivery-outcome feed for re-attempt success, manual reconcile endpoint, `APP_SECRET` re-keying tool
+- [x] Persona simulator and red-team runner: 6 customers and 9 attackers in 5 languages (`make persona`)
+- [x] Browser smoke test with Playwright, run on every push (`make e2e`)
+- [x] Telegram as a second channel, off until a free bot token is set ([how](docs/runbook.md#telegram)); tested against a fake Bot API, not yet with a live bot
+- [x] Re-attempt success from the TMS after the booked day; the sandbox never delivers anything, so there it says "no result yet"
+- [x] "Settle now" for writes whose answer was lost, and `cmd/rekey` to rotate `APP_SECRET`
+- [x] Hindi, Hinglish, Tamil and Tanglish templates compared line by line with the English by an AI, mistakes fixed ([sheet](internal/agent/templates/REVIEW.md))
+
+**Before a real launch:** a native speaker of each language should read that sheet, which nobody has done yet. WhatsApp needs a business account and approved templates, and real phone calls need telecom registration; both are outside this pilot.
 
 ## Licence
 

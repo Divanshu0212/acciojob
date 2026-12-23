@@ -47,7 +47,7 @@
 | Takeover rate | human-handled ÷ contacted | < 15% |
 | Cost per rescue | (LLM + messaging + voice) ÷ rescued; ₹0.63 to ₹1.06 in tests with Gemini 3.1 Flash-Lite | < ₹10 |
 
-The Metrics page computes the rest live. Re-attempt success comes from the TMS after the booked day (looked up twice a day for a week). The sandbox never delivers anything, so there it says "no delivery result yet"; it has only been tested against our fake TMS. The RTO rate of a whole month needs the real TMS.
+The Metrics page computes the rest live. Re-attempt success comes from the TMS after the booked day (looked up twice a day for a week). The sandbox never delivers anything, so there it says "no result yet"; it has only been tested against our fake TMS. The RTO rate of a whole month needs the real TMS.
 
 ## 5. Scope
 

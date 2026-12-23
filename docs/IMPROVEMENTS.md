@@ -36,7 +36,7 @@
 |---|---|
 | Twilio phone calls | Needs a paid or trial account to show live. The bonus asks for *any* bonus feature working live, and the pincode check and Hindi/Tamil script replies already are |
 | Few-shot retrieval for the LLM | The LLM fixed 4 of 120 held-out conversations, and none after the rules were improved. Little left to gain |
-| Self-play simulator | One evaluation day used up both free Groq keys. 20–30 conversations written by real people would tell us more |
+| Self-play simulator | One evaluation day used up both free Groq keys. 20–30 conversations written by real people would tell us more. *Built later without an LLM: scripted personas that react to the agent (`cmd/persona`), so it costs no quota* |
 | CSAT message after resolution | An extra outbound message risks breaking the graded hooks and annoys customers |
 
 ## Done means
