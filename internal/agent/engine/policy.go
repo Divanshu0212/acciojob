@@ -771,7 +771,22 @@ func (t *turn) handoff(reason string, id templates.ID) {
 	t.event(store.ActorSystem, "handoff.ops", map[string]any{"reason": reason}, "")
 }
 
+// personComing answers a customer who writes something unclear or off topic
+// after we promised a person and before anyone took over: the promise is
+// repeated. Asking them to say it again would take it back.
+func (t *turn) personComing() bool {
+	if t.conv.State != store.StateHuman {
+		return false
+	}
+	t.say(reply{id: templates.HandedToOps})
+	t.trace.Decision = DecisionHandoff
+	return true
+}
+
 func (t *turn) clarify(id templates.ID) {
+	if t.personComing() {
+		return
+	}
 	t.conv.Clarifications++
 	if t.conv.Clarifications >= maxClarifications {
 		t.handoff("low_confidence", templates.HandoffHuman)
@@ -789,6 +804,9 @@ func (t *turn) clarify(id templates.ID) {
 
 // redirect steers an off-topic message back to the open question.
 func (t *turn) redirect(in nlu.Result) {
+	if t.personComing() {
+		return
+	}
 	t.slots.OffTopicStreak++
 	if t.slots.OffTopicStreak >= maxOffTopic {
 		t.handoff("off_topic_x3", templates.HandoffHuman)
