@@ -7,9 +7,55 @@ The desk gets one console to watch every conversation, see why the agent did wha
 One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 
 - **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: the first request after a quiet spell can take about a minute
+- **Console login:** use the account sent with the submission. It is not published here, because whoever logs in can message customers and change orders
 - **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
 - **Results:** [docs/eval_report.md](docs/eval_report.md), every run scored on the shipment state in the real TMS sandbox
-- **Demo video:** *(placeholder)*
+- **Demo video (7 minutes, captions):** *(link coming soon)*
+
+![The same agent in Hindi, Tamil and Hinglish](docs/img/customer-chat.jpg)
+
+## Results
+
+Scored on the shipment state read back from the real TMS sandbox, not on what the agent said. Details, method and weak points: [docs/eval_report.md](docs/eval_report.md).
+
+| What we measured | Result |
+|---|---|
+| The 300 sample conversations from the pilot pack | **300/300** correct outcomes. They follow fixed patterns, so this shows coverage, not generalization |
+| **120 harder conversations, first run before any tuning on them** | **88.3%** with rules only, **91.7%** with the LLM. This is our honest estimate for conversations nobody has seen |
+| The same 120 and 132 more, after the fixes | 252/252 with rules only, counting 9 orders where refusing was right because the sandbox does not deliver to that pincode. Read it as a regression test |
+| Double bookings, false promises, messages after STOP in the final runs | **0** |
+| Time per customer message, rules only | about 0.15 s median, 2.7 s at most |
+| Cost per rescued shipment | **₹0.63 to ₹1.02** in modelled message fees, against the client's limit of ₹10 |
+
+## Try it in two minutes
+
+Play a customer against the live agent, then look at what is in the TMS (needs `curl` and Python 3):
+
+```bash
+HOST=https://ndr-rescue-fcdp.onrender.com
+TMS=https://d2fx6o52qv8n2b.cloudfront.net
+post() { curl -s -X POST "$1" -H 'content-type: application/json' -H "authorization: Bearer $KEY" -d "$2"; }
+get() { python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }
+
+KEY=$(post $TMS/v1/sandbox/tenants '{"name":"try-it"}' | get api_key)
+AWB=$(post $TMS/v1/sandbox/ndr '{"reason_code":"CUSTOMER_NOT_REACHABLE","language":"hi","customer_name":"Meera"}' | get awb)
+ID=$(post $HOST/api/eval/conversations "{\"awb\":\"$AWB\",\"tms_api_key\":\"$KEY\"}" | get conversation_id)
+
+post $HOST/api/eval/conversations/$ID/messages '{"text":"कल शाम को आ जाना"}'   # reads the full date back, books nothing yet
+post $HOST/api/eval/conversations/$ID/messages '{"text":"हाँ"}'                  # books it once
+curl -s $TMS/v1/shipments/$AWB -H "authorization: Bearer $KEY"                    # one REATTEMPT_SCHEDULED in the timeline
+```
+
+Or run seven conversations in all languages, each one checked in the TMS: `make smoke URL=https://ndr-rescue-fcdp.onrender.com`.
+
+## The console
+
+| | |
+|---|---|
+| ![Queue sorted by money at risk](docs/img/console-queue.jpg) **Queue:** every NDR with the money at risk, filters, live metrics | ![A person books a return](docs/img/person-decides.jpg) **Takeover:** the customer stayed silent, so a person decided. After a return nothing else can be booked |
+| ![Report about a wrong booking](docs/img/what-happened.jpg) **What happened?** The agent booked the wrong day, and the page says so, with the exact words | ![Chaos switch and duplicate writes prevented](docs/img/resilience.jpg) **Resilience:** half of the TMS answers are dropped on purpose, and there is still one booking |
+
+*Demo customers with invented names on the TMS sandbox.*
 
 ## What is built (mapped to the rubric)
 
@@ -17,9 +63,9 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 |---|---|---|
 | M1 Discovery | 2-page note: economics, users, metrics with formulas, guardrails, scope, findings, rollout | [docs/discovery.md](docs/discovery.md) |
 | M2 TMS integration | Per-key token bucket (24/min) with priority lanes (live turn > writes > polling), jittered backoff honouring `Retry-After`, circuit breaker, resumable paginator, typed errors, pincode cache, call log; no silent POST resends | [internal/tms](internal/tms) |
-| M3 Conversation | Rules-first NLU in 4 languages plus Tanglish (Unicode tokenizer, lexicons, SMS-spelling normalization, clause-level negation, IST relative dates, address + pincode), playbooks per reason, confirm-back, one reminder then handoff, guarded LLM fallback | [internal/agent](internal/agent) |
+| M3 Conversation | Rules-first NLU in 4 languages plus Tanglish (Unicode tokenizer, lexicons, SMS-spelling normalization, clause-level negation, IST relative dates, address + pincode), playbook per failure reason, confirm-back, one reminder then handoff, polite close on refusal or abuse, guarded LLM fallback | [internal/agent](internal/agent) |
 | M4 Write-back | Exactly-once ledger: payload-hashed idempotency key, response verification, read-back before resend, `PENDING_RECONCILE` + reconcile job, terminal-state and amendment guards; merged local + TMS timeline | [internal/writeback](internal/writeback) |
-| M5 Ops console | Live queue (SSE), workbench with transcript, Timeline, Decision Trace, Outcome & Writes, takeover / handback / quick actions, handoff card, approvals; Metrics, Resilience, Insights, Brands, Settings, Privacy | [web/](web), [internal/httpapi](internal/httpapi) |
+| M5 Ops console | Live queue (SSE) with filters and a start button, workbench with transcript, Timeline, Decision Trace, Outcome & Writes, takeover / handback / quick actions that lock once an order is final, handoff card, approvals; Metrics (contacted, resolved, rescued %, time to resolve), Resilience, Insights, Brands, Settings, Privacy | [web/](web), [internal/httpapi](internal/httpapi) |
 | M6 Safety | PII vault on every LLM prompt + masked logs + canary tests; promise guard; STOP enforced at the send gateway; injection detector; kill switch | [internal/safety](internal/safety), [internal/channels](internal/channels) |
 | G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and ₹ | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
 | G2 Brand config | 10 pilot brand profiles: tone, languages, allowed actions, autonomy (`auto` / `approve_writes` / `draft_only`), timers, quiet hours, amendment and escalation limits | [internal/brands](internal/brands) |
@@ -27,8 +73,20 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 | Bonus: courier note | The TMS note tells the rider the agreed slot, a changed address, the landmark, and "customer says nobody came last time, please call on arrival" when the last attempt is disputed. Fixed wording, no personal data | [internal/ridernote](internal/ridernote) |
 | Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
-| Bonus: voice | Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
+| Bonus: voice call | For customers who do not reply: the desk calls from the console and the customer answers in the chat page. Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
 | Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, ₹-at-risk priority with quiet hours, ₹ cost meter | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
+
+## Trade-offs and limits
+
+| We chose | Instead of | Why, and what it costs |
+|---|---|---|
+| Rules and approved templates first, LLM only when the rules are unsure ([0002](docs/adr/0002-rules-first-nlu-templates.md)) | An LLM that writes every reply | Works with the LLM off, cannot promise money, costs almost nothing. New phrasings need a lexicon entry or the LLM |
+| Look at the shipment before sending again ([0003](docs/adr/0003-write-ledger-read-back.md)) | Trusting the TMS idempotency key | The sandbox ignores a changed body under a reused key. It costs one more request after a lost answer |
+| Web chat and browser voice ([0004](docs/adr/0004-web-chat-browser-voice.md)) | WhatsApp and a phone line | Template approval and telecom registration take weeks. Message cost is still modelled at WhatsApp rates |
+| One binary and Postgres ([0001](docs/adr/0001-modular-monolith-go-postgres.md), [0006](docs/adr/0006-river-on-postgres.md)) | Redis, Kafka, several services | Runs on free plans. One replica is the limit for now |
+| First message only between 08:00 and 21:00 ([0007](docs/adr/0007-quiet-hours-vs-sla.md)) | The 30-minute promise at any hour | 45% of the attempts are logged outside these hours. Those customers hear from us at 08:00 |
+
+Not built: real payments, courier app changes, and a feed of delivery results. RTO rate and re-attempt success therefore cannot be measured yet. What we would measure in week 1, and the rollout from shadow mode to 10%: [docs/discovery.md §8](docs/discovery.md#8-rollout-and-week-1).
 
 ## Quickstart
 
@@ -40,7 +98,7 @@ curl localhost:8080/readyz
 open http://localhost:8080/ops   # log in with a user from OPS_USERS in .env
 ```
 
-Without an LLM key the agent runs rules-only. Full stack in Docker: `make up`. Deploy for free with a public HTTPS URL (Render + Neon, or a VM): [docs/deploy.md](docs/deploy.md); check it with `make smoke URL=https://<host>`. Env vars and operations: [docs/runbook.md](docs/runbook.md).
+Without an LLM key the agent runs rules-only. With keys, it can rotate several free Groq and Gemini keys (the live demo does), or use Claude; `go run ./cmd/llmcheck` tests them. Full stack in Docker: `make up`. Deploy for free with a public HTTPS URL (Render + Neon, or a VM): [docs/deploy.md](docs/deploy.md); check it with `make smoke URL=https://<host>`. Env vars and operations: [docs/runbook.md](docs/runbook.md).
 
 ## Eval quickstart
 
@@ -77,13 +135,14 @@ Component and sequence diagrams, data model, exactly-once and safety details: [d
 | Doc | For |
 |---|---|
 | [docs/discovery.md](docs/discovery.md) | Problem, metrics, scope, findings, rollout (Ritu, graders) |
+| [docs/eval_report.md](docs/eval_report.md) | Test sets, results, weak points, bugs found; raw reports in [eval/reports/](eval/reports) |
 | [docs/architecture.md](docs/architecture.md) | How it works |
 | [docs/deploy.md](docs/deploy.md) | Deploy for free, and check the deployment |
 | [docs/runbook.md](docs/runbook.md) | Run, operate, troubleshoot |
 | [docs/demo-script.md](docs/demo-script.md) | 7-minute demo, wrong-reschedule role-play, trade-offs, week-1 metrics |
 | [docs/adr/](docs/adr) | Decisions 0001–0008 |
 | [docs/api-contract.md](docs/api-contract.md) | HTTP API between backend and SPA |
-| [docs/PLANNING.md](docs/PLANNING.md) | Original design plan and sandbox findings |
+| [docs/PLANNING.md](docs/PLANNING.md), [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Original plan and sandbox findings, and what we changed after testing it like a grader |
 
 ## Repository layout
 
@@ -92,6 +151,7 @@ cmd/
   server/            API + SPA + River workers in one process (also `server healthcheck`)
   eval/              end-to-end eval CLI
   probe/             sandbox probes → redacted fixtures
+  llmcheck/          tests every configured LLM key
 internal/
   config clock logging db store       foundation (env, time, masked logs, migrations, SQL)
   tms (+ tmsfake, testdata/fixtures)  TMS client and a fake with sandbox semantics + faults
@@ -103,10 +163,12 @@ internal/
   safety (+ safetytest)               PII vault, promise guard, injection, suppression
   channels brands tenants             send gateway + broker, brand policy, encrypted keys
   ingest jobs metrics insights        NDR intake, River jobs, dashboards
+  incident ridernote                  "What happened?" report, note for the courier
   httpapi evalrun testutil            HTTP surface, eval harness, test Postgres
 web/                 React + Vite + TS SPA (customer chat + ops console), embedded via web/embed.go
-eval/                split.json (ids only), reports/
-docs/                discovery, architecture, runbook, demo script, ADRs, API contract, plan
+eval/                split.json (ids only), hard/ and hard2/ conversations, reports/
+scripts/ deploy/     smoke test, demo chats, tunnel; VM setup and env template
+docs/                discovery, eval report, architecture, runbook, demo script, ADRs, API contract, plan
 ```
 
 ## Testing
@@ -130,7 +192,7 @@ What is covered:
 - **Templates**: every message id in all 5 languages, script purity, Hinglish and Tanglish never mixed, confirm-backs restate details, every reply a message asks for is understood by the NLU; review sheet kept in sync (`REVIEW.md`).
 - **Web**: Vitest + Testing Library (SSE cache reducers, chips, reschedule dates, pay card, route smoke).
 
-CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-lint, govulncheck, SPA build, Docker build. Web unit tests and the live eval smoke are run locally, not in CI yet.
+CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-lint, govulncheck, web typecheck, lint, unit tests and build, Docker build. The evaluation against the live sandbox is run by hand, because it needs the pilot data.
 
 ## Safety notes
 
