@@ -92,7 +92,10 @@ type OpsModule struct {
 	LLM           LLMInfo
 	// LLMKeys returns the pooled LLM key stats for the Resilience page
 	// (llm.KeyStatsOf(provider)); nil = none. Fingerprints only.
-	LLMKeys       func() []llm.KeyStat
+	LLMKeys func() []llm.KeyStat
+	// TelegramURL is the link that moves a conversation to Telegram; nil or
+	// "" = no bot.
+	TelegramURL   func(convID string) string
 	ReminderDelay time.Duration
 	HandoffDelay  time.Duration
 	Clock         clock.Clock
@@ -242,6 +245,9 @@ func (m *OpsModule) ToSummary(s store.ConvSummaryRow) ConversationSummary {
 	if s.State != store.StateQueued {
 		t := s.OpenedAt.UTC()
 		out.OpenedAt = &t
+		if m.TelegramURL != nil {
+			out.TelegramURL = m.TelegramURL(s.ID)
+		}
 	}
 	if s.AttemptedAt != nil {
 		out.AttemptedAt = s.AttemptedAt.UTC()

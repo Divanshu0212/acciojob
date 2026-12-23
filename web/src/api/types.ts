@@ -170,6 +170,7 @@ export interface ConversationSummary {
   sla_due_at: string | null;
   resolved_at: string | null;
   chat_url: string;
+  telegram_url?: string;
   queue?: QueueRow;
 }
 

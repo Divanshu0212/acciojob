@@ -78,6 +78,7 @@ interface ConversationSummary {
   attempted_at: string; opened_at: string | null; last_message_at: string | null;
   last_message_preview: string | null; sla_due_at: string | null; resolved_at: string | null;
   chat_url: string;          // "" while `queue` is set
+  telegram_url?: string;     // only with TELEGRAM_BOT_TOKEN: moves this chat to Telegram
   queue?: {                  // only on rows without a conversation (state QUEUED)
     contact_at: string;      // earliest first message: now, or the next opening of the contact window
     source: string; ghost_signals: string[]; language_known: boolean;

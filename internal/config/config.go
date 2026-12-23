@@ -100,6 +100,10 @@ type Config struct {
 	// conversations always use shipment scope.
 	OptOutScope string `env:"OPTOUT_SCOPE" envDefault:"phone"`
 
+	// TELEGRAM_BOT_TOKEN: the bot customers can move their chat to (secret).
+	// Empty = no Telegram.
+	TelegramBotToken string `env:"TELEGRAM_BOT_TOKEN"`
+
 	// OPS_USERS: console users, "user:role:password,..." with role ops|lead.
 	// Empty = nobody can log in to the console.
 	OpsUsers string `env:"OPS_USERS"`

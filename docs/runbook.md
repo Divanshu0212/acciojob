@@ -60,6 +60,7 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `REMINDER_DELAY` / `HANDOFF_DELAY` | `2h` / `4h` | | No-reply timers; handoff must be later than reminder. Demo: `60s` / `120s` |
 | `CONTACT_WINDOW` | `08:00-21:00` | | IST window for outbound contact; brand quiet hours override |
 | `OPS_USERS` | empty | to log in | `user:role:password,...`, role `ops` or `lead` |
+| `TELEGRAM_BOT_TOKEN` | empty | | Customers can continue the chat on Telegram ([how](#telegram)); empty = off |
 | `MSG_COST_INR` / `RTO_COST_INR` | `0.136` / `175` | | Cost meter: ₹ per message sent, ₹ per avoided return |
 | `USD_INR` | `92.9` | | Rupees per dollar for LLM token prices (dollar prices: `internal/llm/pricing.go`) |
 | `INGEST_ENABLED` | `false` | | Poll `TMS_API_KEY`'s feed and accept `POST /webhooks/tms` |
@@ -216,7 +217,18 @@ Restore into an empty database: `docker compose exec -T postgres pg_restore -U n
 | Writes | succeeded, reconciled, pending, rejected, **duplicates prevented** | Pending growing: see §9 |
 | Recent calls | Last calls with lane, attempt, latency | |
 
-## 13. Troubleshooting
+## 13. Telegram
+
+<a id="telegram"></a>
+Optional and free. Customers can move a chat from the web page to a Telegram bot.
+
+1. In Telegram, write `/newbot` to @BotFather and copy the token.
+2. Set `TELEGRAM_BOT_TOKEN` and restart. The log says `telegram bot connected`; a wrong token logs `TELEGRAM_BOT_TOKEN was refused` and everything else keeps working.
+3. In the console, open a conversation and press **Telegram link**. Whoever opens that link in Telegram and presses Start continues this conversation there, with buttons for the choices.
+
+A bot cannot write to somebody first, so the customer has to open the link. Messages go through the same engine and gateway as the web chat: STOP, the promise guard, takeover and the kill switch work the same. One bot belongs to one running server; use a second bot for local tests. If a customer blocks the bot, delivery there stops and the web chat still works.
+
+## 14. Troubleshooting
 
 - **429 storms**: the limiter runs at 80% of the quota, so 429s mean the key is shared (eval harness, a second server, manual curl). The harness keeps itself to `-tms-rpm 12`; use more tenants (`-tenants`) instead of more speed. The bucket pauses on `Retry-After` by itself.
 - **Breaker open**: the TMS returned 5 transient failures in a row (or chaos is on). Check `/api/ops/settings` for chaos, then the sandbox. Validation errors (4xx) never trip it.

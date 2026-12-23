@@ -13,4 +13,7 @@ The brief asks for chat in the customer's language and the bonus asks for a voic
 ## Consequences
 - ₹0 channel cost, demoable live, same engine path as production.
 - Browser voice works in Chrome only and needs the customer page open; it is a demo of the flow, not real telephony.
-- Moving to WhatsApp means a channel adapter plus template registration. A formal adapter interface and Telegram/WhatsApp adapters are **next** (not built).
+- Moving to WhatsApp means a channel adapter plus template registration (out of scope for the pilot).
+
+## Update, 24 Dec 2026: Telegram
+`internal/telegram` carries the same conversations over a Telegram bot, which is free and needs no approval. It shows that a new channel is an adapter and not a rewrite: inbound text goes to the same engine turn, and outbound text is only what the gateway already checked and stored, so STOP, the promise guard, takeover and the kill switch apply unchanged. A bot cannot write first, so the customer opens a signed link. It is off unless `TELEGRAM_BOT_TOKEN` is set, and it is tested against a fake Bot API, not yet with a live bot.

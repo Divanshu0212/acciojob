@@ -50,7 +50,7 @@ func TestProdEnvExample(t *testing.T) {
 		assert.Contains(t, environ, v, "add %s to deploy/env.prod.example", v)
 	}
 	secrets := []string{"DATABASE_URL", "APP_SECRET", "OPS_USERS", "TMS_API_KEY", "WEBHOOK_SECRET", "POSTGRES_PASSWORD",
-		"ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEYS", "GROQ_API_KEY", "GROQ_API_KEYS"}
+		"ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEYS", "GROQ_API_KEY", "GROQ_API_KEYS", "TELEGRAM_BOT_TOKEN"}
 	for _, v := range secrets {
 		assert.Empty(t, environ[v], "%s must stay blank in the template", v)
 	}

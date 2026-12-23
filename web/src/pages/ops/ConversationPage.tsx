@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, ExternalLink, FileSearch, Hand, Loader2, PhoneCall, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeft, Bot, ExternalLink, FileSearch, Hand, Loader2, PhoneCall, Send, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAction, useBrands, useConversation, useHandback, useHandoff, useMe, useReply, useStartCall, useTakeover, useTmsTimeline } from "@/api/hooks";
@@ -75,6 +75,11 @@ function Header({ detail }: { detail: ConversationDetail }) {
           <a href={c.chat_url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ExternalLink /> Open customer chat
           </a>
+          {c.telegram_url ? (
+            <a href={c.telegram_url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })} title="The customer opens this link to continue the same chat on Telegram">
+              <Send /> Telegram link
+            </a>
+          ) : null}
           <Button variant="outline" size="sm" onClick={() => call.mutate()} disabled={call.isPending || c.state === "OPTED_OUT"}>
             <PhoneCall /> {call.isSuccess ? "Ringing…" : "Call customer"}
           </Button>

@@ -39,6 +39,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/metrics"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
+	"github.com/Divanshu0212/acciojob/internal/telegram"
 	"github.com/Divanshu0212/acciojob/internal/tenants"
 	"github.com/Divanshu0212/acciojob/internal/tms"
 	"github.com/Divanshu0212/acciojob/internal/writeback"
@@ -100,6 +101,9 @@ func run() error {
 	}
 	defer app.close()
 	go app.realtime.Run(shutdownCtx)
+	if app.telegram != nil {
+		go app.telegram.Run(shutdownCtx)
+	}
 
 	// Background jobs (River): reminders/handoffs, reconciliation, NDR
 	// polling + dispatch, webhook registration.
@@ -190,6 +194,7 @@ type app struct {
 	chat     *httpapi.ChatModule
 	sched    *jobs.Scheduler
 	ingestor *ingest.Ingestor
+	telegram *telegram.Bridge // nil: no TELEGRAM_BOT_TOKEN
 	log      *slog.Logger
 }
 
@@ -294,9 +299,16 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if ing != nil {
 		ops.Queue = ing
 	}
+	var tg *telegram.Bridge
+	if cfg.TelegramBotToken != "" {
+		tg = telegram.New(telegram.Config{Token: cfg.TelegramBotToken, Engine: eng, Store: st, Broker: broker, Clock: clk, Logger: log,
+			ValidToken: func(id, token string) bool { return httpapi.ValidChatToken(cfg.AppSecret, id, token) },
+			ChatToken:  func(id string) string { return httpapi.ChatToken(cfg.AppSecret, id) }})
+		ops.TelegramURL = tg.LinkURL
+	}
 	return &app{store: st, registry: registry, recorder: recorder, ledger: ledger, broker: broker, engine: eng,
 		brands: brandSvc, tenants: tenantSvc, chaos: chaosCtl, realtime: rt, ops: ops, chat: chat, sched: sched,
-		ingestor: ing, log: log}, nil
+		ingestor: ing, telegram: tg, log: log}, nil
 }
 
 func (a *app) close() {

@@ -218,4 +218,4 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 
 - Single replica: in-memory SSE ring, call registry and per-key limiter.
 - The TMS budget is 24 req/min per key (80% of 30); a turn costs 1–3 calls.
-- No WhatsApp/Telegram adapter, no real telephony, no delivery-outcome feed yet (see [discovery.md](discovery.md) scope).
+- Channels are web chat, browser voice and an optional Telegram bot. No WhatsApp adapter, no real telephony, no delivery-outcome feed yet (see [discovery.md](discovery.md) scope).

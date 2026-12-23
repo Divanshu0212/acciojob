@@ -102,6 +102,7 @@ type ConversationSummary struct {
 	SLADueAt           *time.Time             `json:"sla_due_at"`
 	ResolvedAt         *time.Time             `json:"resolved_at"`
 	ChatURL            string                 `json:"chat_url"` // "" until a conversation exists
+	TelegramURL        string                 `json:"telegram_url,omitempty"`
 	Queue              *QueueRow              `json:"queue,omitempty"`
 }
 
