@@ -106,6 +106,9 @@ type Config struct {
 	// MSG_COST_INR: modelled cost of one outbound customer message (Meta
 	// utility template incl. GST), for the cost meter.
 	MsgCostINR float64 `env:"MSG_COST_INR" envDefault:"0.136"`
+	// USD_INR: rupees per US dollar, to price LLM tokens (list prices are in
+	// dollars, internal/llm/pricing.go). Default: RBI reference rate, 23 Dec 2026.
+	USDToINR float64 `env:"USD_INR" envDefault:"92.9"`
 	// RTO_COST_INR: cost of one RTO, for "RTO cost avoided" (rescued × this).
 	RTOCostINR float64 `env:"RTO_COST_INR" envDefault:"175"`
 
@@ -246,6 +249,9 @@ func (c *Config) Validate() error {
 	}
 	if c.MsgCostINR < 0 || c.MsgCostINR > 100 {
 		add("MSG_COST_INR must be between 0 and 100, got %v", c.MsgCostINR)
+	}
+	if c.USDToINR <= 0 || c.USDToINR > 1000 {
+		add("USD_INR must be above 0 and at most 1000, got %v", c.USDToINR)
 	}
 	if c.RTOCostINR < 0 || c.RTOCostINR > 100000 {
 		add("RTO_COST_INR must be between 0 and 100000, got %v", c.RTOCostINR)

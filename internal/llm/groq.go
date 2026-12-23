@@ -28,7 +28,7 @@ type GroqConfig struct {
 	Model      string   // default GroqDefaultModel
 	BaseURL    string   // default GroqDefaultBaseURL (…/chat/completions is appended)
 	HTTPClient *http.Client
-	Pricing    *Pricing // default FreeTierPricing() (cost 0)
+	Pricing    *Pricing // default ListPricing()
 	MaxTokens  int64    // max_completion_tokens, default 1024
 }
 
@@ -53,7 +53,7 @@ func NewGroq(cfg GroqConfig) *Groq {
 		base:    strings.TrimRight(cfg.BaseURL, "/"),
 		pool:    cfg.Pool,
 		model:   cfg.Model,
-		pricing: FreeTierPricing(),
+		pricing: ListPricing(),
 		maxTok:  cfg.MaxTokens,
 	}
 	if g.pool == nil {

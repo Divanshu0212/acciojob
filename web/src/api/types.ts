@@ -368,6 +368,7 @@ export interface Kpis {
   takeover_pct: number;
   optout_pct: number;
   cost_total_inr: number;
+  llm_cost_inr: number;
   cost_per_rescue_inr: number | null;
   rto_cost_avoided_inr: number;
   llm_turn_share: number;
@@ -464,12 +465,21 @@ export interface BrandConfig {
   agent_enabled: boolean;
 }
 
+/** Paid list price of a model in use, ₹ per million tokens before GST. */
+export interface LlmPrice {
+  provider: string;
+  model: string;
+  input_inr: number;
+  cached_input_inr: number;
+  output_inr: number;
+}
+
 export interface Settings {
   agent_enabled: boolean;
   killed_brands: string[];
   chaos: Chaos;
   eval_hooks: boolean;
-  llm: { mode: string; provider: string; model: string };
+  llm: { mode: string; provider: string; model: string; prices?: LlmPrice[] | null };
   reminder_delay_s: number;
   handoff_delay_s: number;
   rto_cost_inr: number;

@@ -18,7 +18,7 @@ type AnthropicConfig struct {
 	Model      string // default ModelHaiku
 	BaseURL    string // tests point this at an httptest server
 	HTTPClient *http.Client
-	Pricing    *Pricing // default DefaultAnthropicPricing()
+	Pricing    *Pricing // default ListPricing()
 	// MaxTokens per call kind. They include adaptive-thinking tokens, so
 	// they are generous relative to the tiny JSON outputs.
 	MaxTokensExtract int64 // default 1024
@@ -64,7 +64,7 @@ func NewAnthropic(cfg AnthropicConfig) *Anthropic {
 	p := &Anthropic{
 		client:  anthropic.NewClient(opts...),
 		model:   cfg.Model,
-		pricing: DefaultAnthropicPricing(),
+		pricing: ListPricing(),
 		maxTok:  [3]int64{cfg.MaxTokensExtract, cfg.MaxTokensReply, cfg.MaxTokensSummary},
 	}
 	if p.model == "" {

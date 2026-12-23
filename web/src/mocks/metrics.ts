@@ -23,7 +23,8 @@ export function computeKpis(convs: MockConv[] = [...db.convs.values()]): Kpis {
   const outMsgs = convs.reduce((n, c) => n + c.messages.filter((m) => m.direction === "out").length, 0);
   const turns = convs.reduce((n, c) => n + c.trace.length, 0);
   const llmTurns = convs.reduce((n, c) => n + c.trace.filter((t) => t.llm).length, 0);
-  const cost = outMsgs * 0.136 + llmTurns * 0.03;
+  const llmCost = llmTurns * 0.06;
+  const cost = outMsgs * 0.136 + llmCost;
   return {
     contacted,
     replied,
@@ -37,6 +38,7 @@ export function computeKpis(convs: MockConv[] = [...db.convs.values()]): Kpis {
     takeover_pct: contacted ? takeovers / contacted : 0,
     optout_pct: contacted ? optouts / contacted : 0,
     cost_total_inr: Math.round(cost * 100) / 100,
+    llm_cost_inr: Math.round(llmCost * 100) / 100,
     cost_per_rescue_inr: rescued ? Math.round((cost / rescued) * 100) / 100 : null,
     rto_cost_avoided_inr: rescued * 175,
     llm_turn_share: turns ? llmTurns / turns : 0,

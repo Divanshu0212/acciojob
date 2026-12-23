@@ -27,7 +27,7 @@ type GeminiConfig struct {
 	Model      string   // default GeminiDefaultModel
 	BaseURL    string   // default GeminiDefaultBaseURL
 	HTTPClient *http.Client
-	Pricing    *Pricing // default FreeTierPricing() (cost 0)
+	Pricing    *Pricing // default ListPricing()
 	MaxTokens  int64    // maxOutputTokens, default 1024
 }
 
@@ -49,7 +49,7 @@ func NewGemini(cfg GeminiConfig) *Gemini {
 		base:    strings.TrimRight(cfg.BaseURL, "/"),
 		pool:    cfg.Pool,
 		model:   cfg.Model,
-		pricing: FreeTierPricing(),
+		pricing: ListPricing(),
 		maxTok:  cfg.MaxTokens,
 	}
 	if g.pool == nil {

@@ -66,8 +66,8 @@ func TestAnthropicExtractParsesAndPrices(t *testing.T) {
 	if u.InputTokens != 312 || u.CachedTokens != 1200 || u.OutputTokens != 95 {
 		t.Fatalf("usage = %+v", u)
 	}
-	// (312*0.10 + 1200*0.01 + 95*0.50) USD/MTok * 92.4
-	want := (312*0.10 + 1200*0.01 + 95*0.50) / 1e6 * 92.4
+	// (312*0.10 + 1200*0.01 + 95*0.50) USD/MTok * 92.9
+	want := (312*0.10 + 1200*0.01 + 95*0.50) / 1e6 * 92.9
 	if math.Abs(u.CostINR-want) > 1e-12 {
 		t.Fatalf("cost = %v, want %v", u.CostINR, want)
 	}

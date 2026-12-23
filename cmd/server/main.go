@@ -277,7 +277,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		Auth: httpapi.NewAuth(users, cfg.AppSecret, 0, nil), Engine: eng, Store: st, Brands: brandSvc, Realtime: rt,
 		Metrics: metricsSvc, Resilience: resilience, Insights: &insights.Service{St: st, RTOCost: cfg.RTOCostINR},
 		Chaos: chaosCtl, Calls: calls, Secret: cfg.AppSecret, PublicBaseURL: cfg.PublicBaseURL, EvalHooks: cfg.EvalHooks,
-		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cmp.Or(provider.Model(), cfg.LLMModel)},
+		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cmp.Or(provider.Model(), cfg.LLMModel), Prices: llm.ConfiguredPrices(*cfg)},
 		LLMKeys:       func() []llm.KeyStat { return llm.KeyStatsOf(provider) },
 		ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay, Clock: clk, Logger: log,
 		Shipments: func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {

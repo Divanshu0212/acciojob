@@ -159,7 +159,7 @@ interface Peer { conversation_id: string; awb: string; brand: string; at: string
 | GET | `/api/ops/insights` | | see below |
 | GET | `/api/ops/brands` · `/api/ops/brands/{brand}` | | `BrandConfig[]` / `BrandConfig` |
 | PUT | `/api/ops/brands/{brand}` | `BrandConfig` | `BrandConfig` (lead only) |
-| GET | `/api/ops/settings` | | `{agent_enabled, killed_brands: string[], chaos: Chaos, eval_hooks: boolean, llm: {mode, provider, model}, reminder_delay_s, handoff_delay_s, rto_cost_inr, msg_cost_inr}` |
+| GET | `/api/ops/settings` | | `{agent_enabled, killed_brands: string[], chaos: Chaos, eval_hooks: boolean, llm: {mode, provider, model, prices: {provider, model, input_inr, cached_input_inr, output_inr}[]}, reminder_delay_s, handoff_delay_s, rto_cost_inr, msg_cost_inr}` |
 | POST | `/api/ops/settings/kill-switch` | `{brand?: string, enabled: boolean}` | settings (lead only) |
 | POST | `/api/ops/settings/chaos` | `Chaos` | settings (lead only) |
 | POST | `/api/ops/tick` | `{}` | `{fired: number}` (run due reminders/handoffs now; demo helper) |
@@ -181,7 +181,8 @@ interface Kpis {
   rescued: number; rescued_pct: number; rto_confirmed: number;
   median_ttr_s: number | null; p90_ttr_s: number | null;
   takeover_pct: number; optout_pct: number;
-  cost_total_inr: number; cost_per_rescue_inr: number | null; rto_cost_avoided_inr: number;
+  cost_total_inr: number; llm_cost_inr: number;   // LLM part: tokens at paid list prices, before GST
+  cost_per_rescue_inr: number | null; rto_cost_avoided_inr: number;
   llm_turn_share: number;          // share of customer turns that needed the LLM
 }
 interface Breakdown { key: string; contacted: number; resolved: number; rescued: number; rescued_pct: number }
@@ -264,4 +265,4 @@ interface BrandConfig {
 |---|---|---|---|
 | POST | `/api/eval/conversations` | `{awb, tms_api_key}` | `{conversation_id, messages: [{text}]}` |
 | POST | `/api/eval/conversations/{id}/messages` | `{text}` | `{messages: [{text}]}` after all acting incl. TMS write-back |
-| GET | `/api/eval/conversations/{id}` | | extra: `{state, outcome, messages, timeline}` |
+| GET | `/api/eval/conversations/{id}` | | extra: `{state, outcome, messages, timeline, llm_cost_inr}` |

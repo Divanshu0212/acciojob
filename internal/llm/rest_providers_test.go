@@ -49,7 +49,7 @@ func TestGeminiExtractMapping(t *testing.T) {
 	if resp.Intent != "reschedule" || resp.Provider != "gemini" || resp.Model != GeminiDefaultModel {
 		t.Fatalf("resp = %+v", resp)
 	}
-	if resp.Usage.InputTokens != 300 || resp.Usage.CachedTokens != 600 || resp.Usage.OutputTokens != 80 || resp.Usage.CostINR != 0 {
+	if resp.Usage.InputTokens != 300 || resp.Usage.CachedTokens != 600 || resp.Usage.OutputTokens != 80 || resp.Usage.CostINR != 0 { // no list price for this model
 		t.Fatalf("usage = %+v", resp.Usage)
 	}
 	if c.path(0) != "/v1beta/models/gemini-2.5-flash:generateContent" {
@@ -146,7 +146,7 @@ func TestGroqExtractJSONSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Extract: %v", err)
 	}
-	if resp.Intent != "reschedule" || resp.Usage.InputTokens != 500 || resp.Usage.CachedTokens != 200 || resp.Usage.OutputTokens != 120 || resp.Usage.CostINR != 0 {
+	if resp.Intent != "reschedule" || resp.Usage.InputTokens != 500 || resp.Usage.CachedTokens != 200 || resp.Usage.OutputTokens != 120 || resp.Usage.CostINR != 0 { // no list price for this model
 		t.Fatalf("resp = %+v", resp)
 	}
 	if c.path(0) != "/openai/v1/chat/completions" || c.header(0).Get("Authorization") != "Bearer gq-key" {

@@ -53,6 +53,9 @@ type LLMInfo struct {
 	Mode     string `json:"mode"`
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// Prices are the paid list prices behind the cost meter, ₹ per million
+	// tokens, for the models in use.
+	Prices []llm.ModelPrice `json:"prices"`
 }
 
 // OpsModule mounts the ops console API (/api/ops/*): auth, queue,

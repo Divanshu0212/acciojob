@@ -16,6 +16,7 @@
 //	takeover_pct       conversations a human took over
 //	optout_pct         conversations that opted out
 //	cost_total_inr     Σ llm_calls.cost_inr + sent outbound messages × MSG_COST_INR
+//	llm_cost_inr       the llm_calls part of it, at paid list prices (llm.ListPricing)
 //	cost_per_rescue    cost_total_inr ÷ rescued (null when no rescue)
 //	rto_cost_avoided   rescued × RTO_COST_INR
 //	llm_turn_share     inbound messages that triggered an LLM call ÷ inbound messages
@@ -46,6 +47,7 @@ type Kpis struct {
 	TakeoverPct       float64  `json:"takeover_pct"`
 	OptoutPct         float64  `json:"optout_pct"`
 	CostTotalINR      float64  `json:"cost_total_inr"`
+	LLMCostINR        float64  `json:"llm_cost_inr"`
 	CostPerRescueINR  *float64 `json:"cost_per_rescue_inr"`
 	RTOCostAvoidedINR float64  `json:"rto_cost_avoided_inr"`
 	LLMTurnShare      float64  `json:"llm_turn_share"`
@@ -217,7 +219,7 @@ func (s *Service) compute(ctx context.Context, f store.MetricsFilter) (Metrics, 
 		Contacted: all.Contacted, Replied: all.Replied, ReplyRate: ratio(all.Replied, all.Contacted),
 		Resolved: all.Resolved, Rescued: all.Rescued, RescuedPct: ratio(all.Rescued, all.Contacted),
 		RTOConfirmed: all.RTO, TakeoverPct: ratio(all.TakenOver, all.Contacted), OptoutPct: ratio(all.OptedOut, all.Contacted),
-		CostTotalINR: round(cost, 2), RTOCostAvoidedINR: round(float64(all.Rescued)*s.RTOCostINR, 2),
+		CostTotalINR: round(cost, 2), LLMCostINR: round(tot.LLMCostINR, 2), RTOCostAvoidedINR: round(float64(all.Rescued)*s.RTOCostINR, 2),
 		LLMTurnShare: ratio(tot.LLMTurns, tot.InboundTurns),
 	}
 	if tot.MedianTTR != nil {

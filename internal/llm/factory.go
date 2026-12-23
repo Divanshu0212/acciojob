@@ -20,7 +20,8 @@ type Options struct {
 	// BaseURLs overrides it per provider name and wins over BaseURL.
 	BaseURL  string
 	BaseURLs map[string]string
-	// Pricing overrides the provider's default price table.
+	// Pricing overrides the price table (default ListPricing() at the
+	// configured USD_INR rate).
 	Pricing *Pricing
 	// Guard tunes timeouts / concurrency / retries. Guard.RPM is ignored;
 	// use RPM below.
@@ -65,10 +66,21 @@ func New(cfg config.Config, opts Options) Provider {
 	if !cfg.LLMEnabled() {
 		return Noop{}
 	}
+	if opts.Pricing == nil {
+		p := pricingFor(cfg)
+		opts.Pricing = &p
+	}
 	var members []Provider
 	for _, name := range cfg.LLMChain() {
 		if p := newMember(cfg, opts, name); p != nil {
 			members = append(members, p)
+			if !opts.Pricing.Has(p.Model()) {
+				logger := opts.Logger
+				if logger == nil {
+					logger = slog.Default()
+				}
+				logger.Warn("llm: no list price for this model, the cost meter counts its tokens as 0", "provider", name, "model", p.Model())
+			}
 		}
 	}
 	var base Provider

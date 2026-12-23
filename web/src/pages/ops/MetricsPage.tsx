@@ -83,10 +83,24 @@ function CostPanel({ k }: { k: Kpis }) {
     <section aria-label="Cost" className="rounded-xl border border-border bg-card p-3">
       <h2 className="text-sm font-semibold">Cost meter</h2>
       <p className="text-xs text-muted-foreground">
-        LLM tokens used, plus a modelled WhatsApp fee{settings ? ` of ₹${settings.msg_cost_inr}` : ""} per message sent.
+        LLM tokens at the provider&apos;s paid price (calls on a free key are billed ₹0), plus a modelled WhatsApp fee
+        {settings ? ` of ₹${settings.msg_cost_inr}` : ""} per message sent.
       </p>
+      {settings?.llm.prices?.length ? (
+        <ul className="mt-1 text-xs text-muted-foreground" aria-label="LLM prices">
+          {settings.llm.prices.map((p) => (
+            <li key={p.model}>
+              <span className="font-mono">{p.model}</span>: {formatINR(p.input_inr, true)} in, {formatINR(p.output_inr, true)} out per million tokens
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
-        <Kpi label="Total spend" value={formatINR(k.cost_total_inr, true)} />
+        <Kpi
+          label="Total spend"
+          value={formatINR(k.cost_total_inr, true)}
+          sub={`LLM ${formatINR(k.llm_cost_inr, true)} + messages ${formatINR(k.cost_total_inr - k.llm_cost_inr, true)}`}
+        />
         <Kpi label="₹ per rescue" value={formatINR(per, true)} tone={per == null ? undefined : per <= 10 ? "good" : "warn"} sub={per == null ? "no rescue yet" : "target ≤ ₹10"} />
         <Kpi label="RTO cost avoided (est.)" value={formatINR(k.rto_cost_avoided_inr)} tone={k.rescued ? "good" : undefined} sub={k.rescued && k.cost_total_inr ? `${Math.round(k.rto_cost_avoided_inr / k.cost_total_inr)}× the spend` : avoided} />
         <Kpi label="LLM turn share" value={k.replied ? formatPct(k.llm_turn_share) : "—"} sub={k.replied ? `${formatPct(1 - k.llm_turn_share)} answered by rules` : "no customer turn yet"} />

@@ -135,6 +135,12 @@ func TestParseOpsUsers(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, 0.136, cfg.MsgCostINR, 1e-9)
 	assert.InDelta(t, 175, cfg.RTOCostINR, 1e-9)
+	assert.InDelta(t, 92.9, cfg.USDToINR, 1e-9)
+
+	e = baseEnv()
+	e["USD_INR"] = "0"
+	_, err = LoadFrom(e)
+	assert.ErrorContains(t, err, "USD_INR")
 }
 
 func TestPublicBaseURLOnRender(t *testing.T) {

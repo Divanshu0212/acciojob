@@ -174,6 +174,8 @@ type evalGetResp struct {
 	Timeline       any             `json:"timeline"`
 	ReminderAt     any             `json:"reminder_at"`
 	HandoffAt      any             `json:"handoff_at"`
+	// LLMCostINR: tokens of this conversation at paid list prices.
+	LLMCostINR float64 `json:"llm_cost_inr"`
 }
 
 func (m *EvalModule) get(w http.ResponseWriter, r *http.Request) {
@@ -189,9 +191,17 @@ func (m *EvalModule) get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c := v.Conversation
+	var cost float64
+	if m.Store != nil {
+		if cost, err = store.LLMCostINR(r.Context(), m.Store.Pool, c.ID); err != nil {
+			m.writeEngineError(w, err)
+			return
+		}
+	}
 	WriteJSON(w, http.StatusOK, evalGetResp{
 		ConversationID: c.ID, AWB: c.AWB, State: c.State, Owner: c.Owner, Language: c.Language, Flags: c.Flags,
 		Outcome: v.Outcome, Messages: msgs, Timeline: v.Timeline, ReminderAt: c.ReminderAt, HandoffAt: c.HandoffAt,
+		LLMCostINR: cost,
 	})
 }
 

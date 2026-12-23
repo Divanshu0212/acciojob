@@ -901,6 +901,7 @@ type tsKpis struct {
 	TakeoverPct       float64  `json:"takeover_pct"`
 	OptoutPct         float64  `json:"optout_pct"`
 	CostTotalINR      float64  `json:"cost_total_inr"`
+	LLMCostINR        float64  `json:"llm_cost_inr"`
 	CostPerRescueINR  *float64 `json:"cost_per_rescue_inr"`
 	RTOCostAvoidedINR float64  `json:"rto_cost_avoided_inr"`
 	LLMTurnShare      float64  `json:"llm_turn_share"`
@@ -975,6 +976,7 @@ func TestOpsMetricsSeededScenario(t *testing.T) {
 	assert.InDelta(t, 0.2, k.OptoutPct, 1e-9)
 	wantCost := 0.5 + float64(outbound)*0.136
 	assert.InDelta(t, wantCost, k.CostTotalINR, 0.006)
+	assert.InDelta(t, 0.5, k.LLMCostINR, 1e-9)
 	require.NotNil(t, k.CostPerRescueINR)
 	assert.InDelta(t, wantCost, *k.CostPerRescueINR, 0.006)
 	assert.InDelta(t, 175, k.RTOCostAvoidedINR, 1e-9)

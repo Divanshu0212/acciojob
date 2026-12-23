@@ -535,7 +535,7 @@ export function customerTurn(c: MockConv, text: string, at: Date, channel: Messa
       },
       confidence: intents.includes("disputes_attempt") ? 0.91 : 0.55,
       latency_ms: 420 + Math.floor(rand() * 500),
-      cost_inr: 0.03,
+      cost_inr: 0.06,
     };
   }
 
@@ -1120,7 +1120,12 @@ export function seed(now = new Date(), count = 240) {
     killed_brands: [],
     chaos: { enabled: false, p500: 0.1, p_lost_response: 0.2, p429: 0.05, latency_ms: 300 },
     eval_hooks: true,
-    llm: { mode: "rules+llm", provider: "anthropic", model: "claude-haiku-5-5" },
+    llm: {
+      mode: "fallback",
+      provider: "gemini",
+      model: "gemini-3.1-flash-lite",
+      prices: [{ provider: "gemini", model: "gemini-3.1-flash-lite", input_inr: 23.225, cached_input_inr: 2.3225, output_inr: 139.35 }],
+    },
     reminder_delay_s: 7200,
     handoff_delay_s: 14400,
     rto_cost_inr: 175,
