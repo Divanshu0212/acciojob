@@ -175,17 +175,25 @@ SELECT id, action, status, attempts, last_error, updated_at, claimed_until
 FROM tms_writes WHERE status IN ('PENDING','SENT','AMBIGUOUS','PENDING_RECONCILE') ORDER BY updated_at;
 ```
 
-If rows are not moving: check the breaker on the Resilience page (open breaker = TMS down; it retries every 30 s), the `reconcile` jobs in `river_job`, and logs for `resolve key` errors (a tenant key that cannot be decrypted, see §10). Restarting the server is safe: leases expire and the job runs on start. Do not edit ledger rows by hand; to finish a write manually, take over the conversation and use a quick action (it goes through the ledger and its guards). A manual "reconcile now" endpoint is **next** (not built).
+If rows are not moving: check the breaker on the Resilience page (open breaker = TMS down; it retries every 30 s), the `reconcile` jobs in `river_job`, and logs for `resolve key` errors (a tenant key that cannot be decrypted, see §10). Restarting the server is safe: leases expire and the job runs on start. Do not edit ledger rows by hand; to finish a write manually, take over the conversation and use a quick action (it goes through the ledger and its guards). To not wait for the job, press **Settle now** on the Resilience page (`POST /api/ops/reconcile`): the same pass at once, for up to 20 writes, with an audit row.
 
 ## 10. Rotating APP_SECRET
 
-`APP_SECRET` keys four things: ops session cookies, customer chat-link tokens, TMS key encryption in `tenants`, and phone hashes in `suppression_list`. After a rotation:
+`APP_SECRET` keys four things: ops session cookies, customer chat-link tokens, TMS key encryption in `tenants`, and phone hashes in `suppression_list`. `cmd/rekey` moves the two stored ones to the new secret, in one transaction:
 
-- everyone logs in again; old chat links stop working (new ones appear in the console);
-- **encrypted tenant keys become unreadable**: pending writes for those tenants cannot reconcile and eval conversations started before the rotation cannot continue. Settle or fail open writes first. Reusing an old key after rotation is refused (its stored ciphertext no longer opens), so re-create tenants: use fresh sandbox keys (`POST /v1/sandbox/tenants`), or remove the old `tenants` row and the data that references it;
-- **phone-wide opt-outs stop matching** new hashes; AWB-level opt-outs still hold. Re-hashing existing suppression rows is **next** (not built), so rotate only when necessary and before go-live.
+1. Kill switch on, wait until no write is open (Resilience page), take a backup (§11), stop the server.
+2. Dry run. It prints counts only and changes nothing:
 
-Procedure: drain (kill switch on, wait for open writes to settle), set the new secret, restart, re-create tenants (new keys; update `TMS_API_KEY` if ingestion is on), kill switch off.
+```bash
+export DATABASE_URL=...  OLD_APP_SECRET=...  APP_SECRET=...   # current secret, new secret
+go run ./cmd/rekey
+```
+
+3. `go run ./cmd/rekey -apply`, then set the new `APP_SECRET`, start the server, kill switch off.
+
+Afterwards everyone logs in again, and old chat links stop working (new ones appear in the console).
+
+Phone hashes cannot be reversed, so the tool finds an opt-out's phone among the NDRs we stored. If a phone-wide opt-out has no known phone, or a TMS key opens with neither secret, it **changes nothing** and exits with 1: a lost opt-out could mean messaging somebody who said STOP. The usual reason is a wrong `OLD_APP_SECRET`. Running it twice is harmless.
 
 ## 11. Backups
 

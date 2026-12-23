@@ -199,7 +199,7 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - Customer data (`data/pilot/`) is gitignored; tests and fixtures use synthetic or redacted data ([ADR 0005](docs/adr/0005-pilot-data-out-of-repo.md)).
 - LLM prompts are masked and checked before sending; logs pass through a masking handler; TMS keys are encrypted at rest and logged as fingerprints only.
 - Transactional replies are templates; free text is promise-guarded. Opt-outs are enforced at the only send path.
-- Rotating `APP_SECRET` invalidates stored tenant keys and phone-wide opt-out hashes: read [runbook §10](docs/runbook.md#10-rotating-app_secret) first.
+- Rotating `APP_SECRET`: `cmd/rekey` moves the stored TMS keys and the opt-outs to the new secret, or changes nothing if one would be lost ([runbook §10](docs/runbook.md#10-rotating-app_secret)).
 
 ## What it costs in production
 
