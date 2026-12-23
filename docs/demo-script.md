@@ -31,6 +31,7 @@ Each conversation appears in the Queue; its row/workbench has the customer chat 
 | 5:00 | Metrics `/ops/metrics` | Funnel, TTR, takeover %, opt-out %, **₹ per rescue vs ₹10**, RTO cost avoided | "About ₹1 per rescue at paid prices, Gemini 3.1 Flash-Lite included." (M1 metrics) |
 | 5:30 | Insights `/ops/insights` | Ghost-attempt heatmap by IST hour (night band), pincode table, recommendation cards | "A third of attempts are stamped at night: a question for the courier partner, not the customer." |
 | 6:00 | Workbench (silent English NDR) | Settings → **Fire due reminders now** (reminder) → back in the workbench **Call customer** → chat shows incoming call → accept → say "tomorrow evening" → spoken confirm-back → "yes" | "One reminder, then a browser voice call through the same engine." (voice bonus; Chrome) |
+| 6:30 | Workbench (any open order) | Optional, needs a bot token: **Telegram link** → open it on a phone → **Start** → tap a day, a time and **Yes** | "The same chat on another channel, with the same rules. WhatsApp would plug in the same way." |
 | 6:40 | Brands / Settings | Autonomy dial (`auto` / `approve_writes` / `draft_only`) and the kill switch with its confirm step | "Shadow mode and an off switch per brand: this is how we roll out." |
 
 If something is slow, skip the voice call and show the eval report instead (`eval/reports/`).

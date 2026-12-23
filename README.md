@@ -74,7 +74,7 @@ Or run seven conversations in all languages, each one checked in the TMS: `make 
 | Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
 | Bonus: voice call | For customers who do not reply: the desk calls from the console and the customer answers in the chat page. Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
-| Bonus: Telegram | A customer can move the chat to a Telegram bot. Same engine and send gateway, so STOP, the promise guard, takeover and the kill switch apply unchanged. Off until a bot token is set | [internal/telegram](internal/telegram) |
+| Bonus: Telegram | A customer can move the chat to a Telegram bot. Same engine and send gateway, so STOP, the promise guard, takeover and the kill switch apply unchanged. On in the live demo: open an order in the console and press **Telegram link**. Off until a bot token is set | [internal/telegram](internal/telegram) |
 | Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, rupees-at-risk priority with quiet hours, cost meter at paid prices (Gemini 3.1 Flash-Lite: ₹0.064 a call) | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
 
 ## Trade-offs and limits
@@ -248,7 +248,7 @@ So 1,000 rescues cost roughly ₹630 to ₹1,060 and avoid about ₹1,75,000 of 
 - [x] Recorded eval report (dev, holdout and two harder sets) with the cost per rescue: ₹0.63 to ₹1.06 with Gemini 3.1 Flash-Lite
 - [x] Persona simulator and red-team runner: 6 customers and 9 attackers in 5 languages (`make persona`)
 - [x] Browser smoke test with Playwright, run on every push (`make e2e`)
-- [x] Telegram as a second channel, off until a free bot token is set ([how](docs/runbook.md#telegram)); tested against a fake Bot API, not yet with a live bot
+- [x] Telegram as a second channel, off until a free bot token is set ([how](docs/runbook.md#telegram)). The live demo is connected to [@Dellivered_bot](https://t.me/Dellivered_bot); whole conversations are tested against a fake Bot API
 - [x] Re-attempt success from the TMS after the booked day; the sandbox never delivers anything, so there it says "no result yet"
 - [x] "Settle now" for writes whose answer was lost, and `cmd/rekey` to rotate `APP_SECRET`
 - [x] Hindi, Hinglish, Tamil and Tanglish templates compared line by line with the English by an AI, mistakes fixed ([sheet](internal/agent/templates/REVIEW.md))
