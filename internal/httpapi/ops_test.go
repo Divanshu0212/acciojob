@@ -690,6 +690,19 @@ func TestOpsHandoffCardWithLLM(t *testing.T) {
 	assert.Contains(t, h.Summary, "model reason")
 	assert.Contains(t, h.Summary, "waiting for the customer's yes")
 	assert.Equal(t, "model reply", h.SuggestedReply)
+
+	// A neighbour's order: the model would agree to cancel it, so the card
+	// and the reply come from the record and speak of this order only.
+	before := asked.Load()
+	other, n := e.start(tms.ReasonCustomerNotReachable)
+	e.h.Send(other, "please cancel "+n.AWB[:3]+"X9Y8Z7W6, it is my neighbour's order")
+	h = card(other)
+	assert.Equal(t, "record", h.Source)
+	assert.Equal(t, before, asked.Load(), "the model is not asked")
+	assert.Contains(t, h.Summary, "a different shipment number")
+	assert.Contains(t, h.SuggestedReply, "only help with your")
+	assert.Contains(t, h.SuggestedReply, "Which day")
+	assert.NotContains(t, strings.ToLower(h.SuggestedReply), "cancel")
 }
 
 // ---- human controls -------------------------------------------------------------------

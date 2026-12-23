@@ -69,7 +69,7 @@ func (m *OpsModule) handoff(ctx context.Context, s store.ConvSummaryRow) (*Hando
 		_ = json.Unmarshal(s.Slots, &slots)
 	}
 	h := recordHandoff(s, v, slots, m.Clock.Now())
-	if m.LLM.Mode != engine.LLMModeOff && v.Conversation.FirstReplyAt != nil && !settled(v, slots) {
+	if m.LLM.Mode != engine.LLMModeOff && v.Conversation.FirstReplyAt != nil && !settled(v, slots) && deskCode(v) != reasonOtherOrder {
 		if l := m.llmHandoff(ctx, s.ID, statusLine(v, slots)); l != nil {
 			h = l
 		}
@@ -114,8 +114,14 @@ var reasonLabels = map[string]string{
 	tms.ReasonCODNotReady:             "cash not ready",
 }
 
+// reasonOtherOrder: the customer named a shipment that is not theirs. The
+// model takes such a message for a request about this order and suggests a
+// reply that agrees to it, so this card is built from the record only.
+const reasonOtherOrder = "other_order"
+
 // handoffReasons explains the engine's handoff.ops reasons.
 var handoffReasons = map[string]string{
+	"kill_switch":        "the agent is switched off for this brand",
 	"customer_asked":     "the customer asked for a person",
 	"low_confidence":     "the agent could not understand the customer",
 	"off_topic_x3":       "the customer kept writing about something else",
@@ -123,7 +129,7 @@ var handoffReasons = map[string]string{
 	"high_value_refusal": "a high-value order was refused",
 	"action_not_allowed": "this brand does not let the agent do what the customer asked",
 	"amendment_limit":    "the order was already changed as often as the brand allows",
-	"other_order":        "the customer wrote about a different shipment number",
+	reasonOtherOrder:     "the customer wrote about a different shipment number",
 	"booking_wrong":      "the customer says that what was booked is wrong",
 	"change_after_rto":   "the customer wants a change after the return was booked",
 	"tms_rejected":       "the TMS rejected the update",
@@ -163,26 +169,33 @@ func describeAction(action, date, slot string) string {
 	return action
 }
 
-// deskReason is why the agent passed the conversation on ("" = it did not).
-func deskReason(v engine.View) string {
+// deskCode is the engine's reason for passing the conversation on ("" = it
+// did not, or a person already dealt with it).
+func deskCode(v engine.View) string {
 	for i := len(v.Timeline) - 1; i >= 0; i-- {
 		switch v.Timeline[i].Type {
 		case "takeover.ended": // handled once and given back to the agent
 			return ""
 		case "kill_switch":
-			return "the agent is switched off for this brand"
+			return "kill_switch"
 		case "handoff.ops":
 			var p struct {
 				Reason string `json:"reason"`
 			}
 			_ = json.Unmarshal(v.Timeline[i].Payload, &p)
-			if t, ok := handoffReasons[p.Reason]; ok {
-				return t
-			}
-			return strings.ReplaceAll(p.Reason, "_", " ")
+			return p.Reason
 		}
 	}
 	return ""
+}
+
+// deskReason is deskCode in words.
+func deskReason(v engine.View) string {
+	code := deskCode(v)
+	if t, ok := handoffReasons[code]; ok {
+		return t
+	}
+	return strings.ReplaceAll(code, "_", " ")
 }
 
 // settled: the outcome is in the TMS, the customer asked for no change and
@@ -334,6 +347,11 @@ func suggestReply(s store.ConvSummaryRow, v engine.View, slots engine.Slots, now
 	text, err := templates.Render(id, s.Language, "", vars)
 	if err != nil { // a variable this record does not have: fall back to the open question
 		text, _ = templates.Render(openQuestion(s, v.Conversation.Expected), s.Language, "", vars)
+	}
+	if deskCode(v) == reasonOtherOrder { // first say whose order this chat is about
+		if own, err := templates.Render(templates.Redirect, s.Language, "", vars); err == nil {
+			text = strings.TrimSpace(own + " " + text)
+		}
 	}
 	return text
 }
