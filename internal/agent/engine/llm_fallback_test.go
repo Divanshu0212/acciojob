@@ -443,17 +443,18 @@ func TestTypedPersonalDataIsMasked(t *testing.T) {
 	h.Send(id, "hmm dekho kya ho sakta hai")
 	calls := f.Calls()
 	require.GreaterOrEqual(t, len(calls), 2, "the second prompt carries the first message as history")
-	secrets := []string{typedName, "221", typedStreet, typedPhone}
+	// Whole words: a random message id may contain "221".
+	secrets := []string{`\b` + typedName + `\b`, `\b221\b`, typedStreet, typedPhone}
 	for _, c := range calls {
 		for _, s := range secrets {
-			assert.NotContains(t, c.Prompt, s)
+			assert.NotRegexp(t, s, c.Prompt)
 		}
 	}
 	for _, tr := range traces(t, h, id) {
 		raw, err := json.Marshal(tr)
 		require.NoError(t, err)
 		for _, s := range secrets {
-			assert.NotContains(t, string(raw), s, "trace")
+			assert.NotRegexp(t, s, string(raw), "trace")
 		}
 	}
 	rows, err := h.Pool.Query(t.Context(), `SELECT r.result_json::text FROM nlu_results r JOIN messages m ON m.id = r.message_id WHERE m.conversation_id = $1`, id)
@@ -463,7 +464,7 @@ func TestTypedPersonalDataIsMasked(t *testing.T) {
 	require.NotEmpty(t, kept)
 	for _, raw := range kept {
 		for _, s := range secrets {
-			assert.NotContains(t, raw, s, "nlu_results")
+			assert.NotRegexp(t, s, raw, "nlu_results")
 		}
 	}
 }
