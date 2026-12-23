@@ -59,7 +59,7 @@ function useAvoidedText(k: Kpis): string {
 /** Where the re-attempt figure comes from, or why there is none. */
 function reattemptText(k: Kpis): string {
   if (k.reattempt_results) return `${formatNumber(k.reattempt_results)} with a result, ${formatNumber(k.reattempts_waiting)} waiting`;
-  return k.reattempts_waiting ? `${formatNumber(k.reattempts_waiting)} booked, no delivery result yet` : "nothing booked yet";
+  return k.reattempts_waiting ? `${formatNumber(k.reattempts_waiting)} booked, no result yet` : "nothing booked yet";
 }
 
 function KpiGrid({ k }: { k: Kpis }) {
