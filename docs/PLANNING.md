@@ -259,6 +259,8 @@ sequenceDiagram
 | CI | GitHub Actions (free for public repos): `golangci-lint`, `go vet`, `go test -race ./...`, `govulncheck`, frontend `tsc` + build, eval smoke subset | | |
 | Observability | `log/slog` JSON with a **masking `slog.Handler` wrapper**; `llm_calls` and `tms_calls` tables; console pages | OpenTelemetry Go SDK, Langfuse | |
 
+> **As built:** we run Gemini 3.1 Flash-Lite and Groq `gpt-oss-120b`, not Claude. At paid prices Gemini is the cheaper one: ₹23.23 in and ₹139.35 out per million tokens (₹92.9/USD), about ₹0.064 per call. Measured total: ₹0.63 to ₹1.06 per rescue ([eval report](eval_report.md#latency-and-cost)). The table below is the original estimate.
+
 **Cost model** (₹92.4/USD):
 
 | Item | Per unit | Per conversation (est.) |

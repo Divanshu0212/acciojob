@@ -80,7 +80,7 @@ The agent works without an LLM, and the blueprint starts that way. With one, the
 
 | Variable | Value |
 |---|---|
-| `LLM_PROVIDER` | `groq,gemini` (tried in this order) |
+| `LLM_PROVIDER` | `groq,gemini` (tried in this order). With paid keys use `gemini,groq`: Gemini 3.1 Flash-Lite is the cheaper one, about ₹0.064 per call |
 | `GROQ_MODEL`, `GEMINI_MODEL` | `openai/gpt-oss-120b`, `gemini-3.1-flash-lite` |
 | `GROQ_API_KEYS`, `GEMINI_API_KEYS` | one or more keys, separated by commas |
 | `LLM_KEY_RPM` | requests a minute per key, e.g. `gemini=10,groq=25` |

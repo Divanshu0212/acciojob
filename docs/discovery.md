@@ -45,7 +45,7 @@
 | False promises | promise-guard hits that reached a customer | **0** |
 | Opt-out rate | STOP ÷ contacted | < 2% |
 | Takeover rate | human-handled ÷ contacted | < 15% |
-| ₹ per rescue | (LLM + messaging + voice) ÷ rescued | < ₹10 |
+| Cost per rescue | (LLM + messaging + voice) ÷ rescued; ₹0.63 to ₹1.06 in tests with Gemini 3.1 Flash-Lite | < ₹10 |
 
 The Metrics page computes the rest live; RTO rate and re-attempt success need TMS delivery outcomes (2–3 day lag), not wired yet.
 

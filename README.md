@@ -25,7 +25,7 @@ Scored on the shipment state read back from the real TMS sandbox, not on what th
 | The same 120 and 132 more, after the fixes | 252/252 with rules only, counting 9 orders where refusing was right because the sandbox does not deliver to that pincode. Read it as a regression test |
 | Double bookings, false promises, messages after STOP in the final runs | **0** |
 | Time per customer message, rules only | about 0.15 s median, 2.7 s at most |
-| Cost per rescued shipment | **₹0.63 to ₹1.02** in modelled message fees, against the client's limit of ₹10 |
+| Cost per rescued shipment, at production prices | **₹0.63 to ₹1.06**, against the client's limit of ₹10: WhatsApp fees of ₹0.136 a message plus about ₹0.03 for **Gemini 3.1 Flash-Lite**, the cheaper of our two models ([breakdown](#what-it-costs-in-production)) |
 
 ## Try it in two minutes
 
@@ -67,14 +67,14 @@ Or run seven conversations in all languages, each one checked in the TMS: `make 
 | M4 Write-back | Exactly-once ledger: payload-hashed idempotency key, response verification, read-back before resend, `PENDING_RECONCILE` + reconcile job, terminal-state and amendment guards; merged local + TMS timeline | [internal/writeback](internal/writeback) |
 | M5 Ops console | Live queue (SSE) with filters and a start button, workbench with transcript, Timeline, Decision Trace, Outcome & Writes, takeover / handback / quick actions that lock once an order is final, handoff card, approvals; Metrics (contacted, resolved, rescued %, time to resolve), Resilience, Insights, Brands, Settings, Privacy | [web/](web), [internal/httpapi](internal/httpapi) |
 | M6 Safety | PII vault on every LLM prompt + masked logs + canary tests; promise guard; STOP enforced at the send gateway; injection detector; kill switch | [internal/safety](internal/safety), [internal/channels](internal/channels) |
-| G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and ₹ | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
+| G1 Eval | `cmd/eval` replays sample conversations through the real hooks against the sandbox and scores TMS state, safety, script, latency and cost per rescue | [eval/README.md](eval/README.md), [internal/evalrun](internal/evalrun) |
 | G2 Brand config | 10 pilot brand profiles: tone, languages, allowed actions, autonomy (`auto` / `approve_writes` / `draft_only`), timers, quiet hours, amendment and escalation limits | [internal/brands](internal/brands) |
 | Bonus: "What happened?" | One-page incident report for a disputed booking: what the customer wrote, how it was read, what they confirmed, what the TMS holds, how many other orders share the cause, and a text to paste into an email. No LLM involved | [internal/incident](internal/incident), [web/src/pages/ops/conversation/IncidentPage.tsx](web/src/pages/ops/conversation/IncidentPage.tsx) |
 | Bonus: courier note | The TMS note tells the rider the agreed slot, a changed address, the landmark, and "customer says nobody came last time, please call on arrival" when the last attempt is disputed. Fixed wording, no personal data | [internal/ridernote](internal/ridernote) |
 | Bonus: Hindi/Tamil script | Native-script templates; replies follow the customer's language and script, so Tamil typed in Latin letters is answered in Tanglish | [internal/agent/templates](internal/agent/templates) |
 | Bonus: pincode check | 6-digit format → TMS `/v1/pincodes` (valid, serviceable) → city/prefix sanity, asked again in the customer's language | [internal/agent/nlu/pincode.go](internal/agent/nlu/pincode.go), [internal/agent/engine/policy.go](internal/agent/engine/policy.go) |
 | Bonus: voice call | For customers who do not reply: the desk calls from the console and the customer answers in the chat page. Browser voice call (Web Speech API, `hi-IN` / `ta-IN` / `en-IN`) through the same engine | [web/src/pages/chat/CallScreen.tsx](web/src/pages/chat/CallScreen.tsx) |
-| Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, ₹-at-risk priority with quiet hours, ₹ cost meter | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
+| Extras | Live chaos switch on the real TMS client, Ghost-Attempt Radar, rupees-at-risk priority with quiet hours, cost meter at paid prices (Gemini 3.1 Flash-Lite: ₹0.064 a call) | [internal/chaos](internal/chaos), [internal/insights](internal/insights), [internal/ingest](internal/ingest), [internal/metrics](internal/metrics) |
 
 ## Trade-offs and limits
 
@@ -201,6 +201,26 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - Transactional replies are templates; free text is promise-guarded. Opt-outs are enforced at the only send path.
 - Rotating `APP_SECRET` invalidates stored tenant keys and phone-wide opt-out hashes: read [runbook §10](docs/runbook.md#10-rotating-app_secret) first.
 
+## What it costs in production
+
+The demo runs on free Gemini and Groq keys, so today it costs ₹0. In production both are paid. Official list prices, read on 24 Dec 2026, at ₹92.9 to the dollar and before GST:
+
+| Model | Input, per million tokens | Cached input | Output, per million tokens | Our average "understand this message" call | Our average "steer back to the delivery" reply |
+|---|---|---|---|---|---|
+| **Gemini 3.1 Flash-Lite** (cheaper) | $0.25 = **₹23.23** | $0.025 = ₹2.32 | $1.50 = **₹139.35** | **₹0.064** | **₹0.020** |
+| Groq `gpt-oss-120b` | $0.33 = ₹30.66 | $0.17 = ₹15.79 | $0.71 = ₹65.96 | ₹0.088 | ₹0.024 |
+
+We replayed the same 80 hard conversations through each model. Both needed 17 calls: ₹0.74 on Gemini and ₹0.98 on Groq, so **Gemini is about 25% cheaper** and every cost quoted in this repo uses it (the console prices whichever model really answered). Groq is the faster one (0.8 s against 1.2 s) and stays as the backup: `LLM_PROVIDER=gemini,groq`.
+
+| Per rescued shipment | Cost |
+|---|---|
+| WhatsApp messages, ₹0.115 + 18% GST = ₹0.136 each | ₹0.63 to ₹1.02 |
+| Gemini 3.1 Flash-Lite, measured | about ₹0.03 on hard conversations, under ₹0.01 on the client's samples, where the rules understood every message |
+| **Total** | **₹0.63 to ₹1.06** |
+| If every conversation needed one Gemini call | about ₹1.20 |
+
+So 1,000 rescues cost roughly ₹630 to ₹1,060 and avoid about ₹1,75,000 of return freight at ₹175 each. Hosting and staff time are not included. The paid Gemini tier also does not use our prompts to improve Google's products; the free tier does. Sources and method: [docs/eval_report.md](docs/eval_report.md#latency-and-cost).
+
 ## Status
 
 - [x] Foundation: config, clock, masked logging, migrations, store, router, Docker, CI
@@ -215,7 +235,7 @@ CI (GitHub Actions): `go mod tidy` check, `go vet`, `go test -race`, golangci-li
 - [x] Ops console: queue, workbench, trace, takeover, approvals, metrics, resilience + chaos, insights, brands, settings, privacy
 - [x] Docs: discovery, architecture, runbook, demo script, ADRs
 - [x] Deployed on Render (free plan) with Neon Postgres; image for amd64 and arm64 on GHCR
-- [x] Recorded eval report (dev, holdout and two harder sets) with ₹ per rescue
+- [x] Recorded eval report (dev, holdout and two harder sets) with the cost per rescue: ₹0.63 to ₹1.06 with Gemini 3.1 Flash-Lite
 - [ ] Native-speaker review of the Hindi, Tamil and Tanglish templates (sheet: `internal/agent/templates/REVIEW.md`)
 - [ ] Next: WhatsApp/Telegram channel adapter, persona simulator + red-team runner, Playwright smoke, delivery-outcome feed for re-attempt success, manual reconcile endpoint, `APP_SECRET` re-keying tool
 

@@ -60,7 +60,8 @@ Source of truth: `internal/config/config.go` and `jobs.go`. The server refuses t
 | `REMINDER_DELAY` / `HANDOFF_DELAY` | `2h` / `4h` | | No-reply timers; handoff must be later than reminder. Demo: `60s` / `120s` |
 | `CONTACT_WINDOW` | `08:00-21:00` | | IST window for outbound contact; brand quiet hours override |
 | `OPS_USERS` | empty | to log in | `user:role:password,...`, role `ops` or `lead` |
-| `MSG_COST_INR` / `RTO_COST_INR` | `0.136` / `175` | | Cost meter inputs |
+| `MSG_COST_INR` / `RTO_COST_INR` | `0.136` / `175` | | Cost meter: ₹ per message sent, ₹ per avoided return |
+| `USD_INR` | `92.9` | | Rupees per dollar for LLM token prices (dollar prices: `internal/llm/pricing.go`) |
 | `INGEST_ENABLED` | `false` | | Poll `TMS_API_KEY`'s feed and accept `POST /webhooks/tms` |
 | `INGEST_AUTOSTART` | `false` | | Start conversations automatically (priority order, inside the window) |
 | `INGEST_POLL_INTERVAL` | `2m` | | Poll period (10s–24h) |
@@ -92,7 +93,9 @@ go run ./cmd/llmcheck              # reads the environment + ./.env if present (
 go run ./cmd/llmcheck -env prod.env -timeout 30s
 ```
 
-It prints one row per key (provider, key fingerprint, models ok, model available, extraction ok, JSON-schema mode, latency, error code) and exits non-zero when no key works.
+**Going paid.** Put Gemini first, `LLM_PROVIDER=gemini,groq`: at paid prices Gemini 3.1 Flash-Lite costs about ₹0.064 per call against ₹0.088 for Groq `gpt-oss-120b` ([measured](eval_report.md#latency-and-cost)), and Google does not use paid-tier prompts to improve its products (it does on the free tier). Raise `LLM_KEY_RPM` to the paid limit. When a price or the exchange rate changes, update `internal/llm/pricing.go` or `USD_INR`; the meter prices new calls only.
+
+`llmcheck` prints one row per key (provider, key fingerprint, models ok, model available, extraction ok, JSON-schema mode, latency, error code) and exits non-zero when no key works.
 
 ## 3. Deploy
 

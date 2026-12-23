@@ -113,7 +113,9 @@ language equals the conversation language.
 
 **Cost**: messaging = outbound agent messages × `-msg-cost` (₹0.136, WhatsApp
 utility incl. GST); LLM = sum of the cost the optional `GET …/{id}` reports
-(`llm_cost_inr`, `cost_inr` or `cost.llm_inr`), `n/a` if none; ₹ per rescued
+(`llm_cost_inr`, `cost_inr` or `cost.llm_inr`), `n/a` if none. Our server
+prices tokens at the paid list price (Gemini 3.1 Flash-Lite, the cheaper of our
+two models: ₹23.23 in, ₹139.35 out per million), free keys included; ₹ per rescued
 shipment = (messaging + LLM) ÷ correct reattempt/address/prepaid outcomes.
 
 ## Decisions

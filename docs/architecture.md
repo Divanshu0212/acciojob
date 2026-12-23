@@ -136,7 +136,7 @@ Templates and LLM replies use one language per conversation (`conversations.lang
 | `internal/tenants` | TMS API keys encrypted at rest (AES-256-GCM), fingerprint lookup |
 | `internal/ingest` | NDR poller + webhook upsert, ₹-at-risk priority, ghost score, contact-window dispatch |
 | `internal/jobs` | River workers and periodic jobs |
-| `internal/metrics` | KPIs, funnel, TTR histogram, ₹ cost meter, Resilience payload |
+| `internal/metrics` | KPIs, funnel, TTR histogram, cost meter in rupees (LLM + messages), Resilience payload |
 | `internal/incident` | "What happened?" report: one cause per conversation by rules from stored facts, and the same classifier over the other bookings of the last 7 days |
 | `internal/insights` | Ghost-attempt radar, address hotspots, recommendation cards |
 | `internal/httpapi` | chi router, eval hooks, chat, ops, auth, SSE, webhook, SPA serving |
@@ -161,7 +161,7 @@ Migrations: `internal/db/migrations/*.sql` (goose, embedded).
 | `timeline_events` | Append-only, masked payloads; includes `turn.trace` (Decision Trace) |
 | `suppression_list` | Opt-outs by HMAC phone hash and/or AWB, always per tenant ([ADR 0008](adr/0008-optout-scope.md)) |
 | `brand_configs`, `app_settings` | Brand policy; kill switches, chaos settings, console overrides |
-| `llm_calls` | Provider, model, tokens, ₹ cost, latency, masked prompt |
+| `llm_calls` | Provider, model, tokens, cost in rupees at paid prices, latency, masked prompt |
 | `audit_log` | Every human action in the console |
 | `pincode_cache` | `{valid, serviceable}` per pincode |
 | `river_job` etc. | River's own tables |
@@ -195,8 +195,9 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 - Used only at confidence ≥ 0.7 with a known intent. A confident rules reading wins over the LLM. A rules/LLM date or slot conflict asks a clarifying question with chips; two failed clarifications hand off.
 - Budget per turn: one call ≤ 6 s, skipped if less than 2 s would remain after keeping 8 s for TMS work. Max 4 concurrent calls; free tiers get a token bucket.
 - Other uses: off-topic steer-back text (promise-guarded, templates on failure) and the 3-line handoff card + suggested reply.
-- Anthropic: `claude-haiku-5-5`, system prompt cached (ephemeral cache control), structured JSON output, low effort. Priced at $0.10 / $0.50 per MTok in, out (cache reads $0.01) × ₹92.4/USD. A ~1.5k-token mostly cached prompt + ~250 output tokens is about ₹0.02 per call. Gemini and Groq free tiers are priced at ₹0.
-- Every call is stored in `llm_calls` with tokens, ₹ and the masked prompt (Privacy page).
+- Prices: the providers' paid list prices (`internal/llm/pricing.go`) × `USD_INR` (₹92.9), also when a free key made the call, so the meter shows what production costs. **Gemini 3.1 Flash-Lite**, the cheaper of the two models we use: ₹23.23 in and ₹139.35 out per million tokens, about ₹0.064 per call. Groq `gpt-oss-120b`: ₹30.66 and ₹65.96, about ₹0.088 per call. A model without a listed price counts as ₹0 and logs a warning at start.
+- Anthropic works too (`claude-haiku-5-5`: cached system prompt, structured output, low effort), but was not used or measured here.
+- Every call is stored in `llm_calls` with tokens, cost in rupees and the masked prompt (Privacy page).
 
 ## SSE events
 

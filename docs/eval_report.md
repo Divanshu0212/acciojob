@@ -82,7 +82,7 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 | 3 (both runs on 23 Dec) | 182 | 87 calls, ~0.6 s avg; one key reached its daily quota | 95 calls, ~1.8 s avg, max 6.0 s | 7 calls failed → **rules/templates** |
 
 - Key rotation, cooldowns and provider failover worked as designed. Key state is visible on the Resilience page (fingerprints only).
-- For production, the free tiers aren't enough on their own: one eval-day exhausted Groq's daily quota, and Gemini's stronger models were returning 503. A paid key (e.g. Claude Haiku 5.5 at ≈₹0.03/turn) or more free keys would be needed.
+- For production, the free tiers aren't enough on their own: one eval-day exhausted Groq's daily quota, and Gemini's stronger models were returning 503. A paid key is needed. The cheaper of the two is Gemini 3.1 Flash-Lite, at about ₹0.064 per call ([below](#latency-and-cost)).
 - The LLM only ever sees masked text, and is called only when the rules aren't confident.
 
 ## Latency and cost
@@ -94,7 +94,29 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 
 Measured on a local machine with about 32 conversations running at once. The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
 
-**₹ per rescued shipment: ₹0.63–₹1.02.** That counts modelled WhatsApp utility fees of ₹0.136/message, and the LLM cost is ₹0 on the free tiers. Ritu's bar is ₹10.
+**Cost per rescued shipment at production prices: ₹0.63 to ₹1.06**, with Gemini 3.1 Flash-Lite as the LLM. Ritu's bar is ₹10. The reports in `eval/reports` were made on free keys and with the LLM price set to ₹0, so they show the message part only (₹0.63 to ₹1.02).
+
+| Part | Price | Per rescue |
+|---|---|---|
+| WhatsApp utility message, India | ₹0.115 + 18% GST = ₹0.136 | ₹0.63 to ₹1.02 (roughly 5 to 7 messages sent per rescue, counting the conversations that did not end in one) |
+| Gemini 3.1 Flash-Lite, paid tier | $0.25 in, $1.50 out per million tokens = ₹23.23 and ₹139.35 | about ₹0.03 on the hard sets, under ₹0.01 on the dev set |
+
+**Which model is cheaper.** On 24 Dec we replayed the same 80 conversations (40 from each hard set) twice, once per provider, on the current build. Both runs scored 80/80 with 0 safety violations and made the same 17 calls.
+
+| | Gemini 3.1 Flash-Lite | Groq `openai/gpt-oss-120b` |
+|---|---|---|
+| Price per million tokens, in / cached / out | ₹23.23 / ₹2.32 / ₹139.35 | ₹30.66 / ₹15.79 / ₹65.96 |
+| "Understand" call: average tokens in + out | 1,652 + 186 | 2,379 + 281 |
+| "Understand" call: average cost (9 calls) | **₹0.064** | ₹0.088 |
+| "Steer back" reply: average cost (8 calls) | **₹0.020** | ₹0.024 |
+| All 17 calls | **₹0.74** | ₹0.98 |
+| Average time per "understand" call | 1.2 s | **0.8 s** |
+
+Gemini is about 25% cheaper: Groq's output tokens cost half as much, but it counts more tokens for the same prompt and its input is dearer. The gap closes when Groq's prompt cache hits: the one such call cost ₹0.062. Seventeen calls is a small sample, but the token counts hardly move from call to call (1,615 to 1,708 in, 178 to 198 out on Gemini).
+
+**How often it is called.** In a run of 170 dev conversations with the LLM off, the rules were confident on all 287 messages they read, so only the 10 off-topic ones would have reached a model. The two hard sets needed 17 calls for 80 conversations. New wording needs more: before tuning, the held-out set took about one call per conversation. If that stayed true for ever, Gemini would add ₹0.11 to ₹0.16 per rescue and the total would stay near ₹1.20.
+
+**Sources, read on 24 Dec 2026.** [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Groq models and prices](https://console.groq.com/docs/models), [WhatsApp rate card for India in rupees](https://developers.facebook.com/docs/whatsapp/pricing) (effective 1 Oct 2026, unchanged on 1 Jan 2027), RBI reference rate of 23 Dec 2026 ([₹92.906](https://www.ceicdata.com/en/india/foreign-exchange-rate-reserve-bank-of-india/foreign-exchange-rate-rbi-reference-rate-us-dollars), we use 92.9). LLM prices are before GST. Google lists 7 May 2027 as the earliest shutdown of Gemini 3.1 Flash-Lite; its successor, 3.5 Flash-Lite, costs $0.30 and $2.50, which would make an "understand" call about ₹0.09.
 
 ## Bugs the live runs caught (all fixed)
 
