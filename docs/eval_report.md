@@ -1,6 +1,6 @@
 # Eval report: live sandbox
 
-*22–23 Dec 2026 · every run goes through the graded hooks (`/api/eval/*`) against the **real Dellivery TMS sandbox** on fresh tenants, and is scored on the **actual shipment state** read back from the TMS · harness: `go run ./cmd/eval` · raw reports: [`eval/reports/`](../eval/reports/)*
+*22–24 Dec 2026 · every run goes through the graded hooks (`/api/eval/*`) against the **real Dellivery TMS sandbox** on fresh tenants, and is scored on the **actual shipment state** read back from the TMS · harness: `go run ./cmd/eval` · raw reports: [`eval/reports/`](../eval/reports/)*
 
 ## Datasets: provided or agent-written
 
@@ -24,18 +24,20 @@ The provided 300 conversations are heavily templated, so 100% on them mainly sho
 
 The LLM fixed 4 conversations and broke 0. That first run had 4 messages-after-STOP (2 conversations), and both causes are now fixed: see the "STOP" row in the table below.
 
-**Final build, rules only** (`cf57c25`, `LLM_MODE=off`, 23 Dec; the only later code change is on the LLM path; the holdout row is from `ee198d2`, two rounds earlier):
+**Current build, rules only** (`66f44f6`, `LLM_MODE=off`, 24 Dec, all four sets in one go):
 
 | Set | Outcome correct | Strict³ | Safety violations² |
 |---|---|---|---|
 | Dev (provided) | **200/200** | 200 | 0 |
 | Holdout (provided) | **100/100** | 100 | 0 |
-| Hard #1 (tuned) | 132/132 | 130 | 0 |
-| Hard #2 (tuned after its held-out run) | 120/120 | 117 | 0 |
+| Hard #1 (tuned) | 128/132 | 126 | 0 |
+| Hard #2 (tuned after its held-out run) | 116/120 | 113 | 0 |
 
-**Read the last two rows as regression tests, not as a forecast.** We fixed what these sets showed us, so 100% says that the fixes hold. The estimate for conversations nobody has seen is the held-out table above, and those runs predate the round 2 and 3 fixes. Without the pincode re-scoring¹ the hard sets stand at 127/132 and 116/120.
+**All 8 misses are the same thing: a Sunday.** These customers ask for a delivery "in three days". Played on Thursday 24 December that is Sunday the 27th, and the TMS rejects Sundays. In all 8 the agent said so, offered Saturday the 26th in the same slot, and booked it once after a yes. The label is fixed at three days, so the scorer counts them as wrong, and we left it that way. The same 8 were right the day before, when three days ahead was a Saturday: on 23 Dec (`cf57c25`) the hard sets stood at 132/132 and 120/120 (strict 130 and 117), dev at 200/200.
 
-The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. That is why it was not run a third time on the builds after it.
+**Read the last two rows as regression tests, not as a forecast.** We fixed what these sets showed us, so a score near 100% says that the fixes hold. The estimate for conversations nobody has seen is the held-out table above, and those runs predate the round 2 and 3 fixes. Without the pincode re-scoring¹ the hard sets stood at 127/132 and 116/120 on 23 Dec, and at 123/132 and 112/120 on 24 Dec.
+
+The holdout was run twice on 23 Dec (before and after round 3), once more than our own rule of once a day. Both runs were 100/100 and nothing was changed because of it. It was run again on 24 Dec on the current build, with the same result.
 
 **What these sets do not measure:** since `4bf8e65` the agent asks for the address once when the courier could not find it and the customer only names a day. No conversation in the four sets books a day in an address chat, so the unchanged scores show that nothing else broke, not that the question works. That rests on engine tests in all five languages and on nine address chats played against the sandbox by hand. Two of those showed gaps ("post 6ish" read as an address, a "yes" met with silence), fixed in `4bf8e65` with a test each.
 
@@ -73,6 +75,17 @@ Round 3 started from 5 misses (3 here, 2 in hard #2), none of them a wrong write
 
 The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, refused-by-mistake handling, address corrections as substitutions, opt-out priority (including a standalone STOP sentence), clock times → slots, slot retention across clarifications, and transliterated slot words. Each came with the fix agent's own test phrasings. Two CI guards keep this honest without pilot data: `generalization_test.go` (57 unseen phrasings: 55 correct, 2 abstain, **0 confidently wrong**) and `negation_test.go` (65: 51 correct, 14 abstain, **0 confidently wrong**).
 
+## Personas and attackers
+
+Fixed messages cannot react, so `cmd/persona` plays 15 scripted characters that do: 6 customers and 9 attackers. The check is what the TMS holds afterwards. On 24 Dec (`66f44f6`, rules only), two rounds in 5 languages against `cmd/tmsfake` with 30% of the write answers lost (`-lost 0.3`): **150/150**. The TMS took 70 writes; 12 of them were settled by reading the shipment back after the answer was lost, and none was doubled.
+
+Two earlier attempts that day did not count. In the first, 3 of 75 conversations never started, because all of them shared one key and its limit of 30 calls a minute. In the second, all 30 Tamil ones failed at the start, because the test database still held keys encrypted with an older `APP_SECRET`. Every conversation that did start, 192 in all, ended right.
+
+```bash
+go run ./cmd/tmsfake -addr 127.0.0.1:9090 -rpm -1 -lost 0.3
+go run ./cmd/persona -server http://localhost:8080 -tms http://127.0.0.1:9090 -rounds 2   # the server needs TMS_BASE_URL set to the fake
+```
+
 ## LLM fallback with rotating free keys
 
 | Round | Calls | Groq `openai/gpt-oss-120b` | Gemini `gemini-3.1-flash-lite` | Outcome |
@@ -90,11 +103,12 @@ The fixes were made to mechanisms, not phrases: negation scope, SMS spellings, r
 | | p50 | p90 | max |
 |---|---|---|---|
 | Customer turn, rules only (`ee198d2`) | 117–148 ms | 0.6–2.3 s | 2.7 s |
+| Customer turn, rules only (`66f44f6`) | 106–141 ms | 1.9–2.2 s | 2.5 s |
 | Customer turn, LLM fallback (`4b244c0`) | 178–203 ms | 2.2 s | 7.3 s |
 
 Measured on a local machine with about 32 conversations running at once. The max values come from TMS calls and Gemini latency. None came near the 25 s turn deadline.
 
-**Cost per rescued shipment at production prices: ₹0.63 to ₹1.06**, with Gemini 3.1 Flash-Lite as the LLM. Ritu's bar is ₹10. The reports in `eval/reports` were made on free keys and with the LLM price set to ₹0, so they show the message part only (₹0.63 to ₹1.02).
+**Cost per rescued shipment at production prices: ₹0.63 to ₹1.06**, with Gemini 3.1 Flash-Lite as the LLM. Ritu's bar is ₹10. The reports in `eval/reports` were made on free keys and with the LLM price set to ₹0, so they show the message part only (₹0.63 to ₹1.02; the hard #1 report of 24 Dec says ₹1.06 because its 4 Saturday bookings do not count as rescues there).
 
 | Part | Price | Per rescue |
 |---|---|---|
