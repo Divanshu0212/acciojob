@@ -42,6 +42,9 @@ export function computeKpis(convs: MockConv[] = [...db.convs.values()]): Kpis {
     cost_per_rescue_inr: rescued ? Math.round((cost / rescued) * 100) / 100 : null,
     rto_cost_avoided_inr: rescued * 175,
     llm_turn_share: turns ? llmTurns / turns : 0,
+    reattempt_success: null,
+    reattempt_results: 0,
+    reattempts_waiting: rescued,
   };
 }
 

@@ -30,6 +30,11 @@ type Reconciler interface {
 	ReconcilePending(ctx context.Context, limit int) ([]writeback.Result, error)
 }
 
+// DeliveryChecker is *outcomes.Checker.
+type DeliveryChecker interface {
+	Check(ctx context.Context) (found int, err error)
+}
+
 var (
 	_ Engine     = (*engine.Engine)(nil)
 	_ Reconciler = (*writeback.Ledger)(nil)
@@ -158,6 +163,27 @@ func (w *reconcileWorker) Work(ctx context.Context, _ *river.Job[ReconcileArgs])
 		w.log.Warn("handle reconciled", "settled", len(done), "err", masked(herr))
 	}
 	w.log.Info("reconciled writes", "settled", len(done))
+	return nil
+}
+
+type deliveryWorker struct {
+	river.WorkerDefaults[DeliveryCheckArgs]
+	c   DeliveryChecker
+	log *slog.Logger
+}
+
+func (w *deliveryWorker) Timeout(*river.Job[DeliveryCheckArgs]) time.Duration {
+	return 10 * time.Minute
+}
+
+// Work looks up one batch; whatever failed is due again on the next run.
+func (w *deliveryWorker) Work(ctx context.Context, _ *river.Job[DeliveryCheckArgs]) error {
+	n, err := w.c.Check(ctx)
+	if err != nil {
+		w.log.Warn("delivery check", "found", n, "err", masked(err))
+	} else if n > 0 {
+		w.log.Info("delivery check", "found", n)
+	}
 	return nil
 }
 

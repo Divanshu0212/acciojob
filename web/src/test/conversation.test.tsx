@@ -16,6 +16,11 @@ describe("TMS drift", () => {
     expect(detectDrift(detail, tms({ read_at: "2026-12-22T05:00:00Z" })).drift).toBe(false);
     expect(detectDrift(detail, tms({})).drift).toBe(true);
     expect(detectDrift(detail, tms({ entries: [{ at: "2026-12-22T05:00:01Z", event: "REATTEMPT_SCHEDULED", detail: "" }] })).drift).toBe(false);
+    const after = (...events: string[]) => tms({ entries: events.map((event, i) => ({ at: `2026-12-22T05:00:0${i}Z`, event, detail: "" })) });
+    expect(detectDrift(detail, after("REATTEMPT_SCHEDULED", "DELIVERED")).drift).toBe(false);
+    expect(detectDrift(detail, after("DELIVERY_FAILED", "REATTEMPT_SCHEDULED", "DELIVERY_FAILED")).drift).toBe(false);
+    expect(detectDrift(detail, after("DELIVERY_FAILED")).drift).toBe(true);
+    expect(detectDrift(detail, after("REATTEMPT_SCHEDULED", "DELIVERED", "RTO_CONFIRMED")).drift).toBe(true);
   });
 });
 

@@ -15,6 +15,8 @@ const EXPECTED_TMS: Partial<Record<OutcomeAction, string>> = {
   rto: "RTO_CONFIRMED",
 };
 const NEUTRAL_TMS = new Set(["NDR", "OUT_FOR_DELIVERY", "PICKED_UP", "IN_TRANSIT"]);
+// What the courier does after a booking is its result, not a contradiction.
+const COURIER_RESULT = new Set(["DELIVERED", "DELIVERY_FAILED"]);
 
 interface Row {
   key: string;
@@ -38,7 +40,8 @@ export function detectDrift(d: ConversationDetail, tms: TmsTimeline | undefined)
   if (!expected) return { drift: false };
   const written = d.writes.filter((w) => w.action === o.action).at(-1);
   if (written && Date.parse(tms.read_at) < Date.parse(written.updated_at)) return { drift: false };
-  const meaningful = tms.entries.filter((e) => !NEUTRAL_TMS.has(e.event));
+  const booked = tms.entries.findLastIndex((e) => e.event === expected);
+  const meaningful = tms.entries.filter((e, i) => !NEUTRAL_TMS.has(e.event) && !(booked >= 0 && i > booked && COURIER_RESULT.has(e.event)));
   const actual = meaningful.at(-1)?.event;
   return { drift: actual !== expected, expected, actual };
 }

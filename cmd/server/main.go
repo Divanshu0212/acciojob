@@ -37,6 +37,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/logging"
 	"github.com/Divanshu0212/acciojob/internal/metrics"
+	"github.com/Divanshu0212/acciojob/internal/outcomes"
 	"github.com/Divanshu0212/acciojob/internal/safety"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/telegram"
@@ -112,7 +113,7 @@ func run() error {
 		hook = httpapi.WebhookURL(cfg.PublicBaseURL, cfg.WebhookSecret)
 	}
 	runner, err := jobs.Start(ctx, jobs.Deps{Pool: pool, Engine: app.engine, Ledger: app.ledger, Scheduler: app.sched,
-		Ingestor: app.ingestor, WebhookURL: hook, PollEvery: cfg.IngestPollInterval, Logger: log})
+		Ingestor: app.ingestor, WebhookURL: hook, Deliveries: app.outcomes, PollEvery: cfg.IngestPollInterval, Logger: log})
 	if err != nil {
 		return fmt.Errorf("start jobs: %w", err)
 	}
@@ -194,6 +195,7 @@ type app struct {
 	chat     *httpapi.ChatModule
 	sched    *jobs.Scheduler
 	ingestor *ingest.Ingestor
+	outcomes *outcomes.Checker
 	telegram *telegram.Bridge // nil: no TELEGRAM_BOT_TOKEN
 	log      *slog.Logger
 }
@@ -278,6 +280,15 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		Chaos: func() store.ChaosSettings { return chaosT.Get().Settings() }}
 	rt.Kpis = func(ctx context.Context) (any, error) { return metricsSvc.Kpis(ctx) }
 	calls := &httpapi.CallRegistry{}
+	shipments := func(lane tms.Lane) func(context.Context, string, string) (tms.Shipment, error) {
+		return func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
+			key, err := tenantSvc.APIKey(ctx, tenantID)
+			if err != nil {
+				return tms.Shipment{}, err
+			}
+			return registry.GetForTenant(key, tenantID).GetShipment(ctx, lane, awb)
+		}
+	}
 	ops := &httpapi.OpsModule{
 		Auth: httpapi.NewAuth(users, cfg.AppSecret, 0, nil), Engine: eng, Store: st, Brands: brandSvc, Realtime: rt,
 		Metrics: metricsSvc, Resilience: resilience, Insights: &insights.Service{St: st, RTOCost: cfg.RTOCostINR},
@@ -285,14 +296,7 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		LLM:           httpapi.LLMInfo{Mode: cfg.LLMMode, Provider: cfg.LLMProvider, Model: cmp.Or(provider.Model(), cfg.LLMModel), Prices: llm.ConfiguredPrices(*cfg)},
 		LLMKeys:       func() []llm.KeyStat { return llm.KeyStatsOf(provider) },
 		ReminderDelay: cfg.ReminderDelay, HandoffDelay: cfg.HandoffDelay, Clock: clk, Logger: log,
-		Shipments: func(ctx context.Context, tenantID, awb string) (tms.Shipment, error) {
-			key, err := tenantSvc.APIKey(ctx, tenantID)
-			if err != nil {
-				return tms.Shipment{}, err
-			}
-			// P1: a person is looking at the page, so this goes before the NDR sweep.
-			return registry.GetForTenant(key, tenantID).GetShipment(ctx, tms.P1, awb)
-		},
+		Shipments: shipments(tms.P1), // a person is looking at the page: before the NDR sweep
 	}
 	rt.Resilience = func(ctx context.Context) (any, error) { return ops.ResiliencePayload(ctx) }
 	chat := &httpapi.ChatModule{Engine: eng, Store: st, Secret: cfg.AppSecret, Realtime: rt, Calls: calls, Logger: log}
@@ -308,7 +312,8 @@ func wire(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	}
 	return &app{store: st, registry: registry, recorder: recorder, ledger: ledger, broker: broker, engine: eng,
 		brands: brandSvc, tenants: tenantSvc, chaos: chaosCtl, realtime: rt, ops: ops, chat: chat, sched: sched,
-		ingestor: ing, telegram: tg, log: log}, nil
+		ingestor: ing, telegram: tg, log: log,
+		outcomes: &outcomes.Checker{Store: st, Shipment: shipments(tms.P2), Clock: clk}}, nil
 }
 
 func (a *app) close() {

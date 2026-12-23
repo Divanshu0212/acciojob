@@ -373,6 +373,10 @@ export interface Kpis {
   cost_per_rescue_inr: number | null;
   rto_cost_avoided_inr: number;
   llm_turn_share: number;
+  /** delivered ÷ re-attempts with a known result; null while the TMS has reported none. */
+  reattempt_success: number | null;
+  reattempt_results: number;
+  reattempts_waiting: number;
 }
 export interface Breakdown {
   key: string;

@@ -186,6 +186,8 @@ interface Kpis {
   cost_total_inr: number; llm_cost_inr: number;   // LLM part: tokens at paid list prices, before GST
   cost_per_rescue_inr: number | null; rto_cost_avoided_inr: number;
   llm_turn_share: number;          // share of customer turns that needed the LLM
+  reattempt_success: number | null;   // delivered ÷ booked re-attempts with a known result; null = no result yet
+  reattempt_results: number; reattempts_waiting: number;   // with / without a result
 }
 interface Breakdown { key: string; contacted: number; resolved: number; rescued: number; rescued_pct: number }
 // GET /api/ops/metrics

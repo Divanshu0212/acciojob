@@ -906,6 +906,9 @@ type tsKpis struct {
 	CostPerRescueINR  *float64 `json:"cost_per_rescue_inr"`
 	RTOCostAvoidedINR float64  `json:"rto_cost_avoided_inr"`
 	LLMTurnShare      float64  `json:"llm_turn_share"`
+	ReattemptSuccess  *float64 `json:"reattempt_success"`
+	ReattemptResults  int      `json:"reattempt_results"`
+	ReattemptsWaiting int      `json:"reattempts_waiting"`
 }
 
 type tsBreakdown struct {

@@ -19,6 +19,8 @@
 //	llm_cost_inr       the llm_calls part of it, at paid list prices (llm.ListPricing)
 //	cost_per_rescue    cost_total_inr ÷ rescued (null when no rescue)
 //	rto_cost_avoided   rescued × RTO_COST_INR
+//	reattempt_success  re-attempts we booked that were delivered ÷ those with a
+//	                   known result (null when none is known, internal/outcomes)
 //	llm_turn_share     inbound messages that triggered an LLM call ÷ inbound messages
 package metrics
 
@@ -51,6 +53,9 @@ type Kpis struct {
 	CostPerRescueINR  *float64 `json:"cost_per_rescue_inr"`
 	RTOCostAvoidedINR float64  `json:"rto_cost_avoided_inr"`
 	LLMTurnShare      float64  `json:"llm_turn_share"`
+	ReattemptSuccess  *float64 `json:"reattempt_success"`
+	ReattemptResults  int64    `json:"reattempt_results"`
+	ReattemptsWaiting int64    `json:"reattempts_waiting"`
 }
 
 // Breakdown is the contract's Breakdown.
@@ -214,13 +219,22 @@ func (s *Service) compute(ctx context.Context, f store.MetricsFilter) (Metrics, 
 			return bs[i].Key < bs[j].Key
 		})
 	}
+	del, err := store.QueryDeliveryCounts(ctx, s.St.Pool, f)
+	if err != nil {
+		return Metrics{}, err
+	}
 	cost := tot.LLMCostINR + float64(all.OutboundMs)*s.MsgCostINR
 	k := Kpis{
 		Contacted: all.Contacted, Replied: all.Replied, ReplyRate: ratio(all.Replied, all.Contacted),
 		Resolved: all.Resolved, Rescued: all.Rescued, RescuedPct: ratio(all.Rescued, all.Contacted),
 		RTOConfirmed: all.RTO, TakeoverPct: ratio(all.TakenOver, all.Contacted), OptoutPct: ratio(all.OptedOut, all.Contacted),
 		CostTotalINR: round(cost, 2), LLMCostINR: round(tot.LLMCostINR, 2), RTOCostAvoidedINR: round(float64(all.Rescued)*s.RTOCostINR, 2),
-		LLMTurnShare: ratio(tot.LLMTurns, tot.InboundTurns),
+		LLMTurnShare:     ratio(tot.LLMTurns, tot.InboundTurns),
+		ReattemptResults: del.Delivered + del.Failed + del.Returned, ReattemptsWaiting: del.Waiting,
+	}
+	if k.ReattemptResults > 0 {
+		v := ratio(del.Delivered, k.ReattemptResults)
+		k.ReattemptSuccess = &v
 	}
 	if tot.MedianTTR != nil {
 		v := round(*tot.MedianTTR, 1)

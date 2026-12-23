@@ -56,19 +56,27 @@ function useAvoidedText(k: Kpis): string {
   return `${formatNumber(k.rescued)} ${k.rescued === 1 ? "rescue" : "rescues"} × ${data ? formatINR(data.rto_cost_inr) : "cost"} per return`;
 }
 
+/** Where the re-attempt figure comes from, or why there is none. */
+function reattemptText(k: Kpis): string {
+  if (k.reattempt_results) return `${formatNumber(k.reattempt_results)} with a result, ${formatNumber(k.reattempts_waiting)} waiting`;
+  return k.reattempts_waiting ? `${formatNumber(k.reattempts_waiting)} booked, no delivery result yet` : "nothing booked yet";
+}
+
 function KpiGrid({ k }: { k: Kpis }) {
   const avoided = useAvoidedText(k);
   return (
-    <section aria-label="KPIs" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+    <section aria-label="KPIs" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
       <Kpi label="Contacted" value={formatNumber(k.contacted)} />
       <Kpi label="Reply rate" value={formatPct(k.reply_rate)} sub={`${formatNumber(k.replied)} replied`} />
       <Kpi label="Resolved" value={formatNumber(k.resolved)} />
       <Kpi label="Rescued" value={formatPct(k.rescued_pct)} sub={`${formatNumber(k.rescued)} ${k.rescued === 1 ? "shipment" : "shipments"}`} tone={k.rescued ? "good" : undefined} />
+      <Kpi label="Re-attempt success" value={formatPct(k.reattempt_success)} sub={reattemptText(k)} />
       <Kpi label="RTO confirmed" value={formatNumber(k.rto_confirmed)} sub={k.contacted ? formatPct(k.rto_confirmed / k.contacted) : undefined} />
       <Kpi label="Median TTR" value={formatDuration(k.median_ttr_s)} />
       <Kpi label="P90 TTR" value={formatDuration(k.p90_ttr_s)} />
       <Kpi label="Takeover" value={formatPct(k.takeover_pct)} />
       <Kpi label="Opt-out" value={formatPct(k.optout_pct, 1)} />
+      <Kpi label="Cost per rescue" value={formatINR(k.cost_per_rescue_inr, true)} sub={k.cost_per_rescue_inr == null ? "no rescue yet" : "LLM and messages"} />
       <Kpi label="RTO cost avoided (est.)" value={formatINR(k.rto_cost_avoided_inr)} sub={avoided} tone={k.rescued ? "good" : undefined} />
     </section>
   );

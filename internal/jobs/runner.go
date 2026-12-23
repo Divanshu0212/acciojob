@@ -26,6 +26,7 @@ const (
 	DefaultReconcileEvery = 30 * time.Second
 	DefaultPollEvery      = 2 * time.Minute
 	DefaultDispatchEvery  = 15 * time.Second
+	DefaultDeliveryEvery  = time.Hour
 )
 
 // Deps wires the runner.
@@ -39,6 +40,8 @@ type Deps struct {
 	Scheduler *Scheduler
 	// Ingestor enables NDR polling + automatic dispatch (nil = off).
 	Ingestor *ingest.Ingestor
+	// Deliveries learns the results of booked re-attempts (nil = off).
+	Deliveries DeliveryChecker
 	// WebhookURL, when set with an Ingestor, is registered once for
 	// ndr.created (PUBLIC_BASE_URL + "/webhooks/tms" [+ "?token=" + secret]).
 	WebhookURL string
@@ -138,6 +141,12 @@ func Start(ctx context.Context, d Deps) (*Runner, error) {
 				func() (river.JobArgs, *river.InsertOpts) { return IngestDispatchArgs{}, nil },
 				&river.PeriodicJobOpts{ID: KindIngestDispatch, RunOnStart: true}),
 		)
+	}
+	if d.Deliveries != nil {
+		river.AddWorker(workers, &deliveryWorker{c: d.Deliveries, log: log})
+		periodic = append(periodic, river.NewPeriodicJob(river.PeriodicInterval(DefaultDeliveryEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return DeliveryCheckArgs{}, nil },
+			&river.PeriodicJobOpts{ID: KindDeliveryCheck, RunOnStart: true}))
 	}
 	if d.DisablePeriodic {
 		periodic = nil

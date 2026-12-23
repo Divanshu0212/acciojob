@@ -31,6 +31,7 @@ const (
 	KindIngestPoll      = "ingest_poll"
 	KindIngestDispatch  = "ingest_dispatch"
 	KindRegisterWebhook = "ingest_register_webhook"
+	KindDeliveryCheck   = "delivery_check"
 )
 
 // timerStates are the states in which a reminder/handoff job counts as
@@ -94,6 +95,17 @@ func (ReconcileArgs) Kind() string { return KindReconcile }
 // InsertOpts implements river.JobArgsWithInsertOpts.
 func (ReconcileArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueReconcile, MaxAttempts: 1, UniqueOpts: singletonUnique}
+}
+
+// DeliveryCheckArgs looks up what became of booked re-attempts (periodic).
+type DeliveryCheckArgs struct{}
+
+// Kind implements river.JobArgs.
+func (DeliveryCheckArgs) Kind() string { return KindDeliveryCheck }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (DeliveryCheckArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueDefault, MaxAttempts: 1, UniqueOpts: singletonUnique}
 }
 
 // IngestPollArgs runs one bounded poll of the NDR feed (periodic, lane P2).

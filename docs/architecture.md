@@ -115,6 +115,8 @@ Templates and LLM replies use one language per conversation (`conversations.lang
 |---|---|
 | `cmd/server` | Wires everything; `server healthcheck` for the distroless image |
 | `cmd/eval` | End-to-end eval CLI against a running server and the real sandbox |
+| `cmd/persona`, `cmd/rekey` | Persona and red-team runner; `APP_SECRET` rotation |
+| `cmd/tmsfake` | The fake TMS as a server, for the browser smoke test |
 | `cmd/probe` | Re-runs the sandbox probes and writes redacted fixtures |
 | `internal/config` | Env → validated `Config`; fails fast at startup |
 | `internal/clock` | `Clock` interface, real and fake, IST helpers |
@@ -131,16 +133,20 @@ Templates and LLM replies use one language per conversation (`conversations.lang
 | `internal/agent/engine` | Conversation engine: turn pipeline, per-reason playbooks, confirm-back, writes, takeover, approvals, timers, Decision Trace |
 | `internal/llm` | Provider interface (Anthropic SDK, Gemini, Groq), guard, prompts, schema, pricing, call recorder |
 | `internal/safety` | PII vault and log masker, promise guard, injection detector, opt-out hashing and send gate |
+| `internal/telegram` | Optional: carries a conversation over a Telegram bot, through the same engine and gateway |
 | `internal/channels` | Send gateway (the only path to a customer) and the in-process event broker |
 | `internal/brands` | Per-brand policy (tone, actions, autonomy, timers, quiet hours), 10 pilot brands seeded |
 | `internal/tenants` | TMS API keys encrypted at rest (AES-256-GCM), fingerprint lookup |
 | `internal/ingest` | NDR poller + webhook upsert, ₹-at-risk priority, ghost score, contact-window dispatch |
 | `internal/jobs` | River workers and periodic jobs |
 | `internal/metrics` | KPIs, funnel, TTR histogram, cost meter in rupees (LLM + messages), Resilience payload |
+| `internal/outcomes` | After the booked day, reads whether a re-attempt was delivered, failed again or was returned |
 | `internal/incident` | "What happened?" report: one cause per conversation by rules from stored facts, and the same classifier over the other bookings of the last 7 days |
 | `internal/insights` | Ghost-attempt radar, address hotspots, recommendation cards |
 | `internal/httpapi` | chi router, eval hooks, chat, ops, auth, SSE, webhook, SPA serving |
 | `internal/evalrun` | Harness behind `cmd/eval`: datasets, hooks client, TMS-state checks, reports |
+| `internal/persona` | Simulated customers and attackers that check the agent end to end (`cmd/persona`) |
+| `internal/rekey` | Moves stored TMS keys and opt-outs to a new `APP_SECRET` (`cmd/rekey`) |
 | `internal/testutil` | Throwaway migrated Postgres per test (testcontainers) |
 
 ## Data model
@@ -218,4 +224,5 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 
 - Single replica: in-memory SSE ring, call registry and per-key limiter.
 - The TMS budget is 24 req/min per key (80% of 30); a turn costs 1–3 calls.
-- Channels are web chat, browser voice and an optional Telegram bot. No WhatsApp adapter, no real telephony, no delivery-outcome feed yet (see [discovery.md](discovery.md) scope).
+- Channels are web chat, browser voice and an optional Telegram bot. No WhatsApp adapter and no real telephony (see [discovery.md](discovery.md) scope).
+- Re-attempt success is read from the TMS after the booked day, but the sandbox never delivers anything, so it shows "no delivery result yet" there. The event name `DELIVERED` is our assumption about the real TMS (`tms.EventDelivered`).

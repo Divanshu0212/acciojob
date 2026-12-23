@@ -217,6 +217,10 @@ Restore into an empty database: `docker compose exec -T postgres pg_restore -U n
 | Writes | succeeded, reconciled, pending, rejected, **duplicates prevented** | Pending growing: see §9 |
 | Recent calls | Last calls with lane, attempt, latency | |
 
+### Re-attempt success (Metrics page)
+
+An hourly job (`delivery_check`) reads the shipments whose booked day is over, at low priority, and records *delivered*, *failed again* or *returned*. A shipment without a result is read again after 12 hours, for at most 7 days. Until the TMS reports something the tile says "no delivery result yet" and shows no percentage. The sandbox never reports deliveries; if the real TMS uses another event name than `DELIVERED`, change `tms.EventDelivered`.
+
 ## 13. Telegram
 
 <a id="telegram"></a>

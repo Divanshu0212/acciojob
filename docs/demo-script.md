@@ -77,7 +77,7 @@ Good to know: the ops reschedule is a **correction**, not a customer amendment. 
 - One Go binary + Postgres (River for jobs) over Redis/Kafka: one moving part on a free VM; single replica is a stated limit ([0001](adr/0001-modular-monolith-go-postgres.md), [0006](adr/0006-river-on-postgres.md)).
 - Web chat + browser voice over WhatsApp BSP / telephony: template approval and DLT take weeks; cost is still modelled at WhatsApp rates ([0004](adr/0004-web-chat-browser-voice.md)).
 - 30-min SLA inside 08:00–21:00; overnight NDRs at 08:00 ([0007](adr/0007-quiet-hours-vs-sla.md)).
-- Not built on purpose: real payments, courier app, multi-courier reallocation, TMS changes, delivery-outcome feed.
+- Not built on purpose: real payments, courier app, multi-courier reallocation, TMS changes.
 
 ## 4. Week-1 metrics (talking points)
 

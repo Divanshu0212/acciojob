@@ -72,6 +72,9 @@ const (
 	EventPaymentLinkSent    = "PAYMENT_LINK_SENT"
 	EventAddressUpdated     = "ADDRESS_UPDATED"
 	EventOptedOut           = "OPTED_OUT"
+	// EventDelivered has not been observed: the sandbox never delivers
+	// anything. It is our assumption about the real TMS (internal/outcomes).
+	EventDelivered = "DELIVERED"
 )
 
 // Payment modes.

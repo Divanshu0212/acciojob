@@ -212,6 +212,25 @@ func (f *Fake) SetPaymentMode(awb, mode string) {
 	}
 }
 
+// CourierVisit records the result of the next delivery attempt, which the
+// sandbox never does by itself: delivered, or failed with a reason code.
+func (f *Fake) CourierVisit(awb string, delivered bool, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.awbs[awb]
+	if !ok {
+		return
+	}
+	s := &t.byAWB[awb].ship
+	e := tms.TimelineEvent{At: f.clock.Now(), Event: tms.EventDelivered}
+	s.Status, s.NextAttempt = tms.EventDelivered, nil
+	if !delivered {
+		e.Event, e.Detail = tms.EventDeliveryFailed, reason
+		s.Status = tms.StatusNDR
+	}
+	s.Timeline = append(s.Timeline, e)
+}
+
 // Shipment returns the current shipment state for awb (any tenant).
 func (f *Fake) Shipment(awb string) (tms.Shipment, bool) {
 	f.mu.Lock()
