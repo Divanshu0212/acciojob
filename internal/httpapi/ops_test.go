@@ -618,6 +618,22 @@ func TestOpsHandoffCard(t *testing.T) {
 	assert.Contains(t, lines(h)[2], "wants a change")
 	assert.Contains(t, h.Handoff.SuggestedReply, "Which day")
 
+	// Returned because nobody answered: no "thank you for letting us know",
+	// and the ledger refuses every later change.
+	silent, _ := e.start(tms.ReasonCustomerNotReachable)
+	takeover(silent)
+	assert.NotEmpty(t, card(silent).Handoff.SuggestedReply)
+	e.h.Clock.Advance(time.Second)
+	desk.json("POST", "/api/ops/conversations/"+silent+"/actions/rto", map[string]any{"reason": "unreachable"}, nil)
+	h = card(silent)
+	assert.Contains(t, lines(h)[2], "already in the TMS: the return to the brand")
+	assert.Empty(t, h.Handoff.SuggestedReply)
+	for a, body := range map[string]map[string]any{"prepaid": {}, "rto": {"reason": "not_ordered"},
+		"address": {"line1": "9, Test Lane", "pincode": "560034", "city": "Bengaluru"}, "reattempt": {"date": "2026-12-23", "slot": "morning"}} {
+		code, b := desk.do("POST", "/api/ops/conversations/"+silent+"/actions/"+a, body)
+		assert.Equal(t, 409, code, a+" "+string(b))
+	}
+
 	// Handed back: no card, nothing is waiting for the desk.
 	desk.json("POST", "/api/ops/conversations/"+hi+"/handback", map[string]any{}, nil)
 	assert.Nil(t, card(hi).Handoff)

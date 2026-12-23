@@ -320,6 +320,9 @@ func suggestReply(s store.ConvSummaryRow, v engine.View, slots engine.Slots, now
 	case o != nil && o.Status == engine.OutcomeWritten && o.Action == engine.ActionAddressUpdate:
 		id, vars.Line1, vars.Landmark, vars.City, vars.Pincode = templates.AddressDone, o.Line1, o.Landmark, o.City, o.Pincode
 	case o != nil && o.Status == engine.OutcomeWritten && o.Action == engine.ActionRTO:
+		if v.Conversation.FirstReplyAt == nil {
+			return "" // the reviewed text thanks the customer for an answer they never gave
+		}
 		id = templates.RTODone
 	case slots.Proposal != nil && slots.Proposal.Action == engine.ActionReattempt:
 		id, vars.Date, vars.Slot = templates.ReattemptConfirm, slots.Proposal.DateTime(), slots.Proposal.Slot
