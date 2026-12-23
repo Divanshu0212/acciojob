@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { OUTCOME_LABEL } from "@/lib/labels";
+import { shownFlags } from "@/lib/locks";
 import { cn, formatINR } from "@/lib/utils";
 import { scriptLang } from "@/pages/chat/i18n";
 import { factorsLong, factorsShort, formatDue, istTime, waitingNote } from "./text";
@@ -40,7 +41,7 @@ export function StateCell({ row: s }: { row: ConversationSummary }) {
             H
           </Badge>
         ) : null}
-        <FlagIcons flags={s.flags} />
+        <FlagIcons flags={shownFlags(s)} />
       </span>
       {s.outcome ? (
         <div className="truncate text-[11px] text-muted-foreground">

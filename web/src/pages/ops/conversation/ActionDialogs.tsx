@@ -141,94 +141,101 @@ function AddressForm({ defaultCity, onSubmit, pending, error }: { defaultCity: s
   );
 }
 
-export function QuickActions({ onAction, pending, error, defaultCity, allowed, reset, reschedule }: { onAction: Submit; pending: boolean; error: ApiError | null; defaultCity: string; allowed: string[] | null; reset: () => void; reschedule?: Suggested | null }) {
-  const [open, setOpen] = useState<null | "reattempt" | "address" | "prepaid" | "rto">(reschedule ? "reattempt" : null);
+export function QuickActions({ onAction, pending, error, defaultCity, allowed, locked = "", reset, reschedule }: { onAction: Submit; pending: boolean; error: ApiError | null; defaultCity: string; allowed: string[] | null; locked?: string; reset: () => void; reschedule?: Suggested | null }) {
+  const [open, setOpen] = useState<null | "reattempt" | "address" | "prepaid" | "rto">(reschedule && !locked ? "reattempt" : null);
   const [rtoReason, setRtoReason] = useState("");
   const set = (k: typeof open) => (o: boolean) => {
     reset();
     setOpen(o ? k : null);
   };
   const close = () => setOpen(null);
-  const can = (a: string) => !allowed || allowed.includes(a);
+  const can = (a: string) => !locked && (!allowed || allowed.includes(a));
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick actions">
-      <ActionDialog
-        open={open === "reattempt"}
-        onOpenChange={set("reattempt")}
-        title="Reschedule delivery"
-        description="Books a re-attempt through the write ledger (idempotent)."
-        trigger={
-          <Button size="sm" variant="outline" disabled={!can("reattempt")}>
-            <CalendarClock /> Reschedule
-          </Button>
-        }
-      >
-        <RescheduleForm suggested={reschedule ?? undefined} pending={pending} error={error} onSubmit={(b) => onAction({ kind: "reattempt", ...b }, close)} />
-      </ActionDialog>
-      <ActionDialog
-        open={open === "address"}
-        onOpenChange={set("address")}
-        title="Update address"
-        trigger={
-          <Button size="sm" variant="outline" disabled={!can("address_update")}>
-            <MapPin /> Update address
-          </Button>
-        }
-      >
-        <AddressForm defaultCity={defaultCity} pending={pending} error={error} onSubmit={(b) => onAction({ kind: "address", ...b }, close)} />
-      </ActionDialog>
-      <ActionDialog
-        open={open === "prepaid"}
-        onOpenChange={set("prepaid")}
-        title="Switch to prepaid?"
-        description="Changes the payment mode in the TMS and sends the customer a secure payment link."
-        trigger={
-          <Button size="sm" variant="outline" disabled={!can("prepaid")}>
-            <CreditCard /> Switch to prepaid
-          </Button>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          <ErrorLine error={error} />
-          <Button onClick={() => onAction({ kind: "prepaid" }, close)} disabled={pending}>
-            {pending ? "Writing to TMS…" : "Confirm switch to prepaid"}
-          </Button>
-        </div>
-      </ActionDialog>
-      <ActionDialog
-        open={open === "rto"}
-        onOpenChange={set("rto")}
-        title="Confirm return to origin"
-        description="The shipment goes back to the brand. This cannot be undone from here."
-        trigger={
-          <Button size="sm" variant="outline" disabled={!can("rto")}>
-            <Undo2 /> Confirm RTO
-          </Button>
-        }
-      >
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (rtoReason.trim()) onAction({ kind: "rto", reason: rtoReason.trim() }, close);
-          }}
+    <>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick actions" aria-describedby={locked ? "actions-locked" : undefined}>
+        <ActionDialog
+          open={open === "reattempt"}
+          onOpenChange={set("reattempt")}
+          title="Reschedule delivery"
+          description="Books a re-attempt through the write ledger (idempotent)."
+          trigger={
+            <Button size="sm" variant="outline" disabled={!can("reattempt")}>
+              <CalendarClock /> Reschedule
+            </Button>
+          }
         >
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="rto-reason">Reason</Label>
-            <Select id="rto-reason" value={rtoReason} onChange={(e) => setRtoReason(e.target.value)} required>
-              <option value="">Choose a reason…</option>
-              <option value="customer_declined">Customer declined the order</option>
-              <option value="not_ordered">Customer says not ordered</option>
-              <option value="unserviceable">Address unserviceable</option>
-              <option value="unreachable">Unreachable after all attempts</option>
-            </Select>
+          <RescheduleForm suggested={reschedule ?? undefined} pending={pending} error={error} onSubmit={(b) => onAction({ kind: "reattempt", ...b }, close)} />
+        </ActionDialog>
+        <ActionDialog
+          open={open === "address"}
+          onOpenChange={set("address")}
+          title="Update address"
+          trigger={
+            <Button size="sm" variant="outline" disabled={!can("address_update")}>
+              <MapPin /> Update address
+            </Button>
+          }
+        >
+          <AddressForm defaultCity={defaultCity} pending={pending} error={error} onSubmit={(b) => onAction({ kind: "address", ...b }, close)} />
+        </ActionDialog>
+        <ActionDialog
+          open={open === "prepaid"}
+          onOpenChange={set("prepaid")}
+          title="Switch to prepaid?"
+          description="Changes the payment mode in the TMS and sends the customer a secure payment link."
+          trigger={
+            <Button size="sm" variant="outline" disabled={!can("prepaid")}>
+              <CreditCard /> Switch to prepaid
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <ErrorLine error={error} />
+            <Button onClick={() => onAction({ kind: "prepaid" }, close)} disabled={pending}>
+              {pending ? "Writing to TMS…" : "Confirm switch to prepaid"}
+            </Button>
           </div>
-          <ErrorLine error={error} />
-          <Button type="submit" variant="destructive" disabled={pending || !rtoReason}>
-            {pending ? "Writing to TMS…" : "Confirm RTO"}
-          </Button>
-        </form>
-      </ActionDialog>
-    </div>
+        </ActionDialog>
+        <ActionDialog
+          open={open === "rto"}
+          onOpenChange={set("rto")}
+          title="Confirm return to origin"
+          description="The shipment goes back to the brand. This cannot be undone from here."
+          trigger={
+            <Button size="sm" variant="outline" disabled={!can("rto")}>
+              <Undo2 /> Confirm RTO
+            </Button>
+          }
+        >
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (rtoReason.trim()) onAction({ kind: "rto", reason: rtoReason.trim() }, close);
+            }}
+          >
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="rto-reason">Reason</Label>
+              <Select id="rto-reason" value={rtoReason} onChange={(e) => setRtoReason(e.target.value)} required>
+                <option value="">Choose a reason…</option>
+                <option value="customer_declined">Customer declined the order</option>
+                <option value="not_ordered">Customer says not ordered</option>
+                <option value="unserviceable">Address unserviceable</option>
+                <option value="unreachable">Unreachable after all attempts</option>
+              </Select>
+            </div>
+            <ErrorLine error={error} />
+            <Button type="submit" variant="destructive" disabled={pending || !rtoReason}>
+              {pending ? "Writing to TMS…" : "Confirm RTO"}
+            </Button>
+          </form>
+        </ActionDialog>
+      </div>
+      {locked ? (
+        <p id="actions-locked" className="mt-1.5 text-xs text-muted-foreground">
+          {locked}
+        </p>
+      ) : null}
+    </>
   );
 }

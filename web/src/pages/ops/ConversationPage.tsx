@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { finalReason, shownFlags } from "@/lib/locks";
 import { formatINR } from "@/lib/utils";
 import { scriptLang } from "@/pages/chat/i18n";
 import { QuickActions } from "./conversation/ActionDialogs";
@@ -45,7 +46,7 @@ function Header({ detail }: { detail: ConversationDetail }) {
               {c.owner === "human" ? <Hand className="size-3" aria-hidden /> : <Bot className="size-3" aria-hidden />}
               {c.owner === "human" ? "Human-owned" : "Agent-owned"}
             </Badge>
-            <FlagIcons flags={c.flags} withLabels />
+            <FlagIcons flags={shownFlags(c)} withLabels />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <span className="inline-flex items-center gap-1.5">
@@ -161,6 +162,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
     if (params.has("reschedule")) setParams({}, { replace: true });
   }, [params, setParams]);
   const human = c.owner === "human";
+  const locked = finalReason(c);
   const brand = brands.data?.find((b) => b.brand === c.brand);
   const awaiting = detail.writes.find((w) => w.status === "AWAITING_APPROVAL");
   const city = c.address.match(/,\s*([^,\d]+)\s+\d{6}\s*$/)?.[1]?.trim() ?? "";
@@ -184,6 +186,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
           {human ? (
             <>
               <b>Human-owned.</b> The agent is paused; customer messages come only to you.
+              {c.outcome?.status === "written" ? " When you are done, hand it back to close it." : ""}
             </>
           ) : c.view === "done" ? (
             <>
@@ -237,6 +240,7 @@ function Workbench({ detail }: { detail: ConversationDetail }) {
                 reset={() => action.reset()}
                 defaultCity={city}
                 allowed={brand?.allowed_actions ?? null}
+                locked={locked}
                 reschedule={suggested}
               />
               <form onSubmit={send} className="mt-2 flex items-end gap-2">
