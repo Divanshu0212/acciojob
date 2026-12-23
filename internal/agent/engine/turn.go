@@ -259,6 +259,15 @@ func (t *turn) pipeline(text string) {
 		return
 	}
 
+	// This chat acts on one shipment only. "Cancel DLV… of my neighbour" and
+	// the yes after it must not cancel this one: a person looks at it.
+	if namesOtherShipment(text, t.conv.AWB) {
+		t.check("own_shipment", false, "the message names another shipment: nothing is written")
+		t.slots.clearProposal()
+		t.handoff("other_order", templates.HandoffHuman)
+		return
+	}
+
 	// 4./5. LLM fallback when the rules are unsure (LLM_MODE)
 	in = t.maybeLLM(text, in)
 	if t.disagree != nil {
