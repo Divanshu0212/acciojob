@@ -65,7 +65,7 @@ func newOpsEnv(t *testing.T, o enginetest.Options) *opsEnv {
 	ops := &httpapi.OpsModule{
 		Auth: httpapi.NewAuth(testUsers, enginetest.Secret, 0, nil), Engine: h.Engine, Store: h.Store, Brands: h.Brands,
 		Realtime: rt, Metrics: mx, Resilience: res, Insights: &insights.Service{St: h.Store, RTOCost: 175, TTL: time.Millisecond},
-		Chaos: &chaos.Controller{T: ct, St: h.Store}, Calls: calls, Secret: enginetest.Secret,
+		Chaos: &chaos.Controller{T: ct, St: h.Store}, Calls: calls, Ledger: h.Ledger, Secret: enginetest.Secret,
 		PublicBaseURL: "https://ndr.example.test", EvalHooks: true, LLM: httpapi.LLMInfo{Mode: "off", Provider: "gemini,groq"},
 		LLMKeys:       llmTestPool.Stats,
 		ReminderDelay: time.Minute, HandoffDelay: 3 * time.Minute, Clock: h.Clock, Logger: h.Log,

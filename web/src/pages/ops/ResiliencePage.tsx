@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { Flame, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useChaos, useMe, useResilience } from "@/api/hooks";
+import { useChaos, useMe, useReconcile, useResilience } from "@/api/hooks";
 import type { BreakerState, Chaos, LLMKeyState, LLMResilience, ResilienceKey } from "@/api/types";
 import { AXIS, ChartFrame, GRID, SERIES, TOOLTIP } from "@/components/charts";
 import { Kpi } from "@/components/Kpi";
@@ -214,6 +214,35 @@ function ChaosPanel({ chaos }: { chaos: Chaos }) {
   );
 }
 
+/** Open writes and a button to settle them now (the job runs every 30 s anyway). */
+function OpenWrites({ pending }: { pending: number }) {
+  const run = useReconcile();
+  if (!pending && !run.data) return null;
+  const d = run.data;
+  return (
+    <section aria-label="Open writes" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
+      <p className="min-w-0 flex-1 text-sm">
+        {pending ? `${formatNumber(pending)} ${pending === 1 ? "write is" : "writes are"} still open.` : "No write is open."}{" "}
+        <span className="text-muted-foreground">
+          {d
+            ? d.settled
+              ? `Settled ${d.settled}: ${d.succeeded} booked, ${d.failed} handed to the desk.`
+              : "Nothing could be settled yet: the TMS did not answer, or another run is on it."
+            : "We read each shipment back first and send again only what is missing. This also runs by itself every 30 seconds."}
+        </span>
+      </p>
+      <Button size="sm" variant="outline" disabled={run.isPending || !pending} onClick={() => run.mutate()}>
+        {run.isPending ? "Checking the TMS…" : "Settle now"}
+      </Button>
+      {run.isError ? (
+        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {run.error.message}
+        </span>
+      ) : null}
+    </section>
+  );
+}
+
 export default function ResiliencePage() {
   const r = useResilience();
   const now = useNow(1000);
@@ -251,6 +280,8 @@ export default function ResiliencePage() {
           <Kpi label="Keys" value={d.keys.length} />
         </section>
       </div>
+
+      <OpenWrites pending={d.writes.pending} />
 
       <section aria-label="API keys" className="grid gap-3 md:grid-cols-2">
         {d.keys.map((k) => (

@@ -320,6 +320,12 @@ export async function handle(method: Method, fullPath: string, body: unknown): P
     db.resilience.chaos = db.settings.chaos;
     return structuredClone(db.settings);
   }
+  if (path === "/api/ops/reconcile" && method === "POST") {
+    const settled = db.resilience.writes.pending;
+    db.resilience.writes.pending = 0;
+    db.resilience.writes.succeeded += settled;
+    return { settled, succeeded: settled, failed: 0, open: 0 };
+  }
   if (path === "/api/ops/tick" && method === "POST") {
     let fired = 0;
     for (const c of db.convs.values()) {

@@ -33,6 +33,15 @@ func WriteStatusFinal(status string) bool {
 	return false
 }
 
+// CountOpenWrites counts the writes that have not reached a final status.
+func CountOpenWrites(ctx context.Context, q DBTX) (int64, error) {
+	var n int64
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM tms_writes WHERE status = ANY($1)`, WriteStatusOpen).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count open writes: %w", err)
+	}
+	return n, nil
+}
+
 // WriteStatusOpen lists the statuses the reconciler picks up.
 var WriteStatusOpen = []string{WriteStatusPending, WriteStatusSent, WriteStatusAmbiguous, WriteStatusPendingReconcile}
 

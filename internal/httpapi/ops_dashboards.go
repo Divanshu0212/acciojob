@@ -357,6 +357,61 @@ func (m *OpsModule) tick(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]int{"fired": n})
 }
 
+// A manual reconcile pass is bounded: at most reconcileBatch writes, and no
+// new one is started after reconcileBudget. The periodic job does the rest.
+const (
+	reconcileBatch  = 20
+	reconcileBudget = 20 * time.Second
+)
+
+// ReconcileResp is POST /api/ops/reconcile: what this pass settled, and how
+// many writes are still open.
+type ReconcileResp struct {
+	Settled   int   `json:"settled"`
+	Succeeded int   `json:"succeeded"`
+	Failed    int   `json:"failed"` // rejected or given up: handed to the desk
+	Open      int64 `json:"open"`
+}
+
+// reconcile runs one reconcile pass now. It takes the same path as the
+// periodic job: read back first, resend with the same idempotency key only if
+// the write is provably absent, then tell the customer.
+func (m *OpsModule) reconcile(w http.ResponseWriter, r *http.Request) {
+	if !decodeOptional(w, r, &struct{}{}) {
+		return
+	}
+	if m.Ledger == nil {
+		WriteError(w, http.StatusServiceUnavailable, "unavailable", "reconcile is not available on this server")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), reconcileBudget)
+	defer cancel()
+	done, err := m.Ledger.ReconcileNow(ctx, reconcileBatch)
+	if err != nil {
+		// Per-write failures: those writes stay open and are counted below.
+		m.Logger.Warn("manual reconcile", "settled", len(done), "err", safety.LogMasker()(err.Error()))
+	}
+	// Settled writes are final in the ledger: finish their conversations even
+	// if the browser has gone.
+	if herr := m.Engine.HandleReconciled(context.WithoutCancel(r.Context()), done); herr != nil {
+		m.Logger.Warn("manual reconcile: conversations", "err", safety.LogMasker()(herr.Error()))
+	}
+	out := ReconcileResp{Settled: len(done)}
+	for _, d := range done {
+		if d.Status.Succeeded() {
+			out.Succeeded++
+		} else {
+			out.Failed++
+		}
+	}
+	if out.Open, err = store.CountOpenWrites(r.Context(), m.Store.Pool); err != nil {
+		m.internal(w, err)
+		return
+	}
+	m.audit(r, user(r), "reconcile", "", map[string]any{"settled": out.Settled, "succeeded": out.Succeeded, "failed": out.Failed, "open": out.Open})
+	WriteJSON(w, http.StatusOK, out)
+}
+
 // ---- privacy lens -------------------------------------------------------------
 
 type privacyCall struct {

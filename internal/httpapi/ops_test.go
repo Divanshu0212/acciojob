@@ -19,6 +19,7 @@ import (
 	"github.com/Divanshu0212/acciojob/internal/llm"
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
+	"github.com/Divanshu0212/acciojob/internal/tms/tmsfake"
 )
 
 // ---- Go mirrors of web/src/api/types.ts (strict decoding) -------------------
@@ -1367,4 +1368,36 @@ func TestOpsPrivacyLeadOnly(t *testing.T) {
 		Purpose: "extract", At: time.Now()}))
 	lead.json("GET", "/api/ops/privacy/"+id, nil, &p)
 	assert.Equal(t, "fail", p.PIICanary)
+}
+
+// POST /api/ops/reconcile settles an open write once, tells the customer, and
+// a second press finds nothing to do.
+func TestOpsReconcileNow(t *testing.T) {
+	e := newOpsEnv(t, enginetest.Options{TurnDeadline: time.Second, Faults: tmsfake.Faults{P500: 1, WritesOnly: true}})
+	desk := e.desk()
+	n := e.h.NewNDR(tms.ReasonCustomerNotReachable, "en")
+	id, _ := e.h.Start(n.AWB)
+	e.h.Send(id, "tomorrow evening")
+	e.h.Send(id, "yes")
+	require.Equal(t, "PENDING_TMS", e.h.Get(id).State)
+
+	type resp struct{ Settled, Succeeded, Failed, Open int }
+	var r resp
+	desk.json("POST", "/api/ops/reconcile", map[string]any{}, &r)
+	assert.Equal(t, resp{Open: 1}, r, "the TMS still refuses: nothing settled, still open")
+
+	e.h.Fake.Chaos().Set(tmsfake.Faults{})
+	desk.json("POST", "/api/ops/reconcile", map[string]any{}, &r)
+	assert.Equal(t, resp{Settled: 1, Succeeded: 1}, r)
+	assert.Equal(t, "RESOLVED", e.h.Get(id).State)
+	assert.Equal(t, 1, e.h.Events(n.AWB, tms.EventReattemptScheduled))
+
+	desk.json("POST", "/api/ops/reconcile", nil, &r)
+	assert.Equal(t, resp{}, r)
+	assert.Equal(t, 1, e.h.Events(n.AWB, tms.EventReattemptScheduled), "never twice")
+
+	res, err := http.Post(e.srv.URL+"/api/ops/reconcile", "application/json", nil)
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
 }

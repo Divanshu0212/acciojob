@@ -297,6 +297,22 @@ export function useTick() {
   return useMutation<{ fired: number }, ApiError, void>({ mutationFn: () => api.post<{ fired: number }>("/api/ops/tick") });
 }
 
+export interface ReconcileResult {
+  settled: number;
+  succeeded: number;
+  failed: number;
+  open: number;
+}
+
+/** Settle open TMS writes now instead of waiting for the 30 s job. */
+export function useReconcile() {
+  const qc = useQueryClient();
+  return useMutation<ReconcileResult, ApiError, void>({
+    mutationFn: () => api.post<ReconcileResult>("/api/ops/reconcile"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.resilience }),
+  });
+}
+
 export function usePrivacy(id: string) {
   return useQuery<Privacy, ApiError>({
     queryKey: keys.privacy(id),

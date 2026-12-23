@@ -41,12 +41,20 @@ type OpsEngine interface {
 	HandoffSummary(ctx context.Context, convID string) (engine.Summary, error)
 	View(ctx context.Context, convID string) (engine.View, error)
 	DueSweep(ctx context.Context, now time.Time) (int, error)
+	HandleReconciled(ctx context.Context, results []writeback.Result) error
 }
 
 var _ OpsEngine = (*engine.Engine)(nil)
 
 // ShipmentReader reads a shipment from the TMS for a tenant (lane P2).
 type ShipmentReader func(ctx context.Context, tenantID, awb string) (tms.Shipment, error)
+
+// Reconciler settles open TMS writes on request (*writeback.Ledger).
+type Reconciler interface {
+	ReconcileNow(ctx context.Context, limit int) ([]writeback.Result, error)
+}
+
+var _ Reconciler = (*writeback.Ledger)(nil)
 
 // LLMInfo is shown on the Settings page.
 type LLMInfo struct {
@@ -73,6 +81,7 @@ type OpsModule struct {
 	Chaos      *chaos.Controller // nil: chaos settings are stored but not applied
 	Shipments  ShipmentReader    // nil: no live TMS timeline
 	Calls      *CallRegistry
+	Ledger     Reconciler // nil: no manual reconcile
 	// Queue is the NDR intake (ingest.Ingestor): the waiting rows of the
 	// queue and their start buttons. Nil = ingestion off, no waiting rows.
 	Queue QueueStarter
@@ -168,6 +177,7 @@ func (m *OpsModule) Mount(r chi.Router) {
 		r.Get("/api/ops/brands/{brand}", m.getBrand)
 		r.Get("/api/ops/settings", m.getSettings)
 		r.Post("/api/ops/tick", m.tick)
+		r.Post("/api/ops/reconcile", m.reconcile)
 		if m.Realtime != nil {
 			r.Get("/api/ops/stream", m.Realtime.ServeOps)
 		}

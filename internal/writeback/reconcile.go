@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Divanshu0212/acciojob/internal/store"
 	"github.com/Divanshu0212/acciojob/internal/tms"
@@ -20,11 +21,22 @@ var ErrNoKeyResolver = errors.New("writeback: no KeyResolver configured")
 // stay PENDING_RECONCILE for the next pass; rows older than ReconcileMaxAge
 // get one last read-back and are FAILED if absent (hand to ops).
 func (l *Ledger) ReconcilePending(ctx context.Context, limit int) ([]Result, error) {
+	return l.reconcile(ctx, l.cfg.ReconcileMinAge, limit)
+}
+
+// ReconcileNow is ReconcilePending without the ReconcileMinAge wait: a person
+// asked for it. Writes under a live lease are still left alone, so it is safe
+// next to the periodic job and running turns.
+func (l *Ledger) ReconcileNow(ctx context.Context, limit int) ([]Result, error) {
+	return l.reconcile(ctx, 0, limit)
+}
+
+func (l *Ledger) reconcile(ctx context.Context, minAge time.Duration, limit int) ([]Result, error) {
 	if l.cfg.KeyResolver == nil {
 		return nil, ErrNoKeyResolver
 	}
 	now := l.cfg.Clock.Now()
-	rows, err := store.ListPendingWrites(ctx, l.st.Pool, now.Add(-l.cfg.ReconcileMinAge), now, limit)
+	rows, err := store.ListPendingWrites(ctx, l.st.Pool, now.Add(-minAge), now, limit)
 	if err != nil {
 		return nil, err
 	}

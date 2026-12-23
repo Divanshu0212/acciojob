@@ -162,6 +162,7 @@ interface Peer { conversation_id: string; awb: string; brand: string; at: string
 | GET | `/api/ops/settings` | | `{agent_enabled, killed_brands: string[], chaos: Chaos, eval_hooks: boolean, llm: {mode, provider, model, prices: {provider, model, input_inr, cached_input_inr, output_inr}[]}, reminder_delay_s, handoff_delay_s, rto_cost_inr, msg_cost_inr}` |
 | POST | `/api/ops/settings/kill-switch` | `{brand?: string, enabled: boolean}` | settings (lead only) |
 | POST | `/api/ops/settings/chaos` | `Chaos` | settings (lead only) |
+| POST | `/api/ops/reconcile` | `{}` | `{settled, succeeded, failed, open: number}` (settle open TMS writes now: read back first, then the same key; `failed` ones went to the desk) |
 | POST | `/api/ops/tick` | `{}` | `{fired: number}` (run due reminders/handoffs now; demo helper) |
 | GET | `/api/ops/privacy/{conversation_id}` | | `{llm_calls: {at, masked_prompt, response_json}[], pii_canary: "pass" \| "fail"}` (lead only) |
 | GET | `/api/ops/stream` | | SSE, see below |
