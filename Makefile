@@ -3,7 +3,7 @@ GO    ?= go
 BIN   := bin/server
 
 .DEFAULT_GOAL := help
-.PHONY: help dev up down logs test test-short vet lint vuln build web eval probe tidy env prod tunnel smoke
+.PHONY: help dev up down logs test test-short vet lint vuln build web eval probe tidy env prod tunnel smoke e2e persona
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n", $$1, $$2}'
@@ -49,6 +49,12 @@ web: ## Build the SPA into web/dist (embedded on next go build)
 
 eval: ## Run the eval harness
 	$(GO) run ./cmd/eval
+
+persona: ## Reacting customers and attackers against a running server
+	$(GO) run ./cmd/persona
+
+e2e: ## Browser smoke test: server + fake TMS + Postgres + Playwright
+	scripts/e2e.sh
 
 probe: ## Re-run the TMS sandbox probes
 	$(GO) run ./cmd/probe
