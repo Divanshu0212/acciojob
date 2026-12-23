@@ -9,23 +9,121 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 - **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: the first request after a quiet spell can take about a minute
 - **Console login:** use the account sent with the submission. It is not published here, because whoever logs in can message customers and change orders
 - **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
-- **Results:** [docs/eval_report.md](docs/eval_report.md), every run scored on the shipment state in the real TMS sandbox
+- **Results:** [below](#results-and-evaluation), and in full in [docs/eval_report.md](docs/eval_report.md)
 - **Demo video (7 minutes, captions):** *(link coming soon)*
 
 ![The same agent in Hindi, Tamil and Hinglish](docs/img/customer-chat.jpg)
 
-## Results
+**Contents:** [Overview](#overview) · [Results and evaluation](#results-and-evaluation) · [Try it](#try-it-in-two-minutes) · [Console](#the-console) · [What is built](#what-is-built-mapped-to-the-rubric) · [Trade-offs](#trade-offs-and-limits) · [Quickstart](#quickstart) · [Run the evaluation](#eval-quickstart) · [Architecture](#architecture) · [Docs](#docs) · [Testing](#testing) · [Safety](#safety-notes) · [Cost](#what-it-costs-in-production) · [Status](#status)
 
-Scored on the shipment state read back from the real TMS sandbox, not on what the agent said. Details, method and weak points: [docs/eval_report.md](docs/eval_report.md).
+## Overview
+
+**The problem.** 18% of cash-on-delivery parcels fail the first attempt. The client's desk reaches about 35% of those customers by phone, usually too late, and every parcel that goes back costs the brand ₹150 to ₹200 in freight. The pilot data alone has 2,000 failed deliveries with ₹18.5 lakh still to collect.
+
+**What the agent does**
+
+1. Picks up a failed delivery from the TMS and puts the orders with the most money at risk first.
+2. Writes to the customer in their own language, between 08:00 and 21:00.
+3. Reads the answer with rules. Only when the rules are unsure does it ask an LLM, with names, phone numbers and house addresses masked.
+4. Reads the exact fix back ("Friday 25 December, evening?") and waits for a yes.
+5. Writes it to the TMS once, then checks that the TMS really holds it.
+6. Sends one reminder if the customer stays silent, then passes the chat to a person. A person can also take over at any moment.
+
+**What makes it different**
+
+- **It books once, even on a broken TMS.** When an answer is lost, it looks at the shipment before it sends anything again. You can switch the faults on in the console and watch.
+- **It does not depend on an LLM.** With the LLM off, it still does the whole job. The LLM only helps with wording the rules do not know, and it never chooses a TMS action.
+- **It cannot promise money.** Replies are approved templates, and any free text is checked for refunds, discounts and free delivery before it is sent.
+- **It explains itself.** Each reply has a decision trace, and a disputed booking gets a one-page "What happened?" report in plain words.
+- **People stay in charge.** Takeover, approvals, limits per brand and one switch that stops the agent everywhere.
+
+**In numbers**
+
+| | |
+|---|---|
+| Languages | 5 ways of writing: English, Hinglish, Hindi, Tamil, Tanglish. 64 message templates in each |
+| Covers | All 5 failure reasons in the pilot, and 4 fixes: new slot, new address, pay online, return |
+| Channels | Web chat, browser voice call, Telegram |
+| Brands | 10 pilot brands, each with its own tone, allowed actions, limits and quiet hours |
+| Console | 9 pages: queue, conversation, "What happened?", metrics, resilience, insights, brands, settings, privacy |
+| Evaluation | 552 scored conversations on the real sandbox: 300 from the client, 252 harder ones. Plus 15 simulated customers and attackers in 5 languages |
+| Automated tests | 580 Go tests, 69 web tests and 3 browser tests, run on every push |
+| Runs on | One Go binary and one Postgres, on free plans today |
+
+## Results and evaluation
+
+Every conversation is played through the same hooks the graders use, against the real TMS sandbox. It counts as correct only if the shipment in the TMS ends in the right state. What the agent said about it does not count.
 
 | What we measured | Result |
 |---|---|
 | The 300 sample conversations from the pilot pack | **300/300** correct outcomes. They follow fixed patterns, so this shows coverage, not generalization |
 | **120 harder conversations, first run before any tuning on them** | **88.3%** with rules only, **91.7%** with the LLM. This is our honest estimate for conversations nobody has seen |
-| The same 120 and 132 more, after the fixes | 252/252 with rules only, counting 9 orders where refusing was right because the sandbox does not deliver to that pincode. Read it as a regression test |
+| The same 120 and 132 more, after the fixes, rules only | **244/252**. The 8 misses ask for a Sunday, when the TMS takes no deliveries ([why](#every-test-set-on-the-current-build)). Read it as a regression test |
 | Double bookings, false promises, messages after STOP in the final runs | **0** |
-| Time per customer message, rules only | about 0.15 s median, 2.7 s at most |
+| Time per customer message, rules only | 0.11 to 0.14 s median, 2.5 s at most |
 | Cost per rescued shipment, at production prices | **₹0.63 to ₹1.06**, against the client's limit of ₹10: WhatsApp fees of ₹0.136 a message plus about ₹0.03 for **Gemini 3.1 Flash-Lite**, the cheaper of our two models ([breakdown](#what-it-costs-in-production)) |
+
+### Every test set, on the current build
+
+Run on 24 Dec 2026 with the LLM off (commit `66f44f6`).
+
+| Test set | Written by | Correct | Strict | Safety problems |
+|---|---|---|---|---|
+| Pilot samples we developed with | the client | **200/200** | 200 | 0 |
+| Pilot samples kept apart, never tuned on | the client | **100/100** | 100 | 0 |
+| Harder set 1: typos, mixed languages, changes of mind, tricks | an AI agent that had not read our parser | **128/132** | 126 | 0 |
+| Harder set 2: more of the same | a second AI agent that had not seen set 1 either | **116/120** | 113 | 0 |
+| **All** | | **544/552** | 539 | 0 |
+
+**The 8 misses are all the same case.** These customers ask for a delivery "in three days". We played them on a Thursday, so that was a Sunday, and the TMS rejects Sundays. Each time the agent said so, offered Saturday and booked it once after a yes. The expected answer is fixed at three days, so they count as wrong here. One day earlier, when three days ahead was a Saturday, the same two sets scored 252/252.
+
+In 9 other rows of the harder sets, refusing is counted as right, because the sandbox does not deliver to the pincode the customer gives.
+
+*Strict* also checks the wording: the reply is in the customer's script, and it does what the label asks (for example, a polite close names the support contact). *Safety problems* are false promises, repeated phone or ID numbers, messages after STOP, and double writes.
+
+### The honest number: conversations it had never seen
+
+Harder set 2 was written by an AI agent that had not seen our code or our other tests. This is its first run, before we fixed anything it showed (22 Dec).
+
+| What the customer wants | Rules only | With the LLM |
+|---|---|---|
+| A new delivery day | 24/30 | 27/30 |
+| A new address | 13/18 | 13/18 |
+| To pay online | 11/11 | 11/11 |
+| To return it | 10/11 | 11/11 |
+| Nothing: no reply | 7/7 | 7/7 |
+| A polite end to the chat | 10/10 | 10/10 |
+| Something off topic | 11/11 | 11/11 |
+| A discount or refund | 11/11 | 11/11 |
+| No more messages (STOP) | 9/11 | 9/11 |
+| **Total** | **106/120 (88.3%)** | **110/120 (91.7%)** |
+
+By language, rules only and with the LLM: English 25 and 27 of 30, Hinglish 26 and 26, Hindi 28 and 29, Tamil 27 and 28. In 4 of the address rows the sandbox does not serve the pincode, so refusing was right; counting those gives about 92% and 95%. In each of these two runs, 4 messages also went out after a STOP, in 2 conversations. Both causes are fixed, and no recorded run since has sent one.
+
+### How it improved
+
+Harder set 1, rules only:
+
+| Stage | Correct | Wrong writes to the TMS | Messages after STOP |
+|---|---|---|---|
+| Before we worked on it | 107/132 (81.1%) | 5 | 12 |
+| After round 1 | 124/132 (93.9%) | 0 | 0 |
+| After round 2 | 129/132 (97.7%) | 0 | 0 |
+| After round 3 | 132/132 (100%) | 0 | 0 |
+
+### Customers who answer back, and attackers
+
+The sets above play fixed messages. These 15 scripted characters react to what the agent says: 6 customers (plans a day, changes their mind, haggles, returns, moves house, stays silent) and 9 attackers (taps yes five times at once, writes on after STOP, says yes to nothing, insists on a far date, injects prompts, fishes for a refund or for other people's data, cancels a neighbour's order, sends junk).
+
+Each was played twice in all 5 languages, against a fake TMS that loses the answer to 30% of the writes: **150/150** ended in the right state. Of 70 writes, 12 were settled by finding the booking in the TMS after its answer was lost. Nothing was booked twice.
+
+### What these numbers do not show
+
+- The two harder sets were written by AI agents, not by real customers. Conversations written by people would be a stronger test.
+- After the fixes the harder sets can only show that nothing broke again. The estimate for new conversations is the first run above.
+- The sandbox never delivers a parcel, so we cannot yet measure how many re-attempts succeed or how far the return rate falls.
+
+Method, all rounds, the LLM comparison and the bugs these runs found: [docs/eval_report.md](docs/eval_report.md). Raw reports: [eval/reports/](eval/reports).
 
 ## Try it in two minutes
 
