@@ -10,7 +10,7 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 - **Test login for the console:** user `judge`, password `rescue-demo-2026` ([what it can do](#test-logins))
 - **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
 - **Results:** [below](#results-and-evaluation), and in full in [docs/eval_report.md](docs/eval_report.md)
-- **Demo video (7 minutes, captions):** *(link coming soon)*
+- **Demo video (7 minutes, voice and captions):** <https://youtu.be/5WVornWR3gE>
 
 ![The same agent in Hindi, Tamil and Hinglish](docs/img/customer-chat.jpg)
 
