@@ -26,7 +26,13 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test (race; testcontainers uses the runner's docker)
-        run: go test -race -count=1 ./...
+        run: |
+          set -o pipefail
+          go test -race -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log"
+      - name: name the failed tests
+        # Logs need a GitHub login; annotations are public.
+        if: failure()
+        run: scripts/failed_tests.sh "$RUNNER_TEMP/go-test.log"
 
   lint:
     runs-on: ubuntu-latest
