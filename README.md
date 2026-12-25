@@ -47,7 +47,7 @@ One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 | Brands | 10 pilot brands, each with its own tone, allowed actions, limits and quiet hours |
 | Console | 9 pages: queue, conversation, "What happened?", metrics, resilience, insights, brands, settings, privacy |
 | Evaluation | 552 scored conversations on the real sandbox: 300 from the client, 252 harder ones. Plus 15 simulated customers and attackers in 5 languages |
-| Automated tests | 579 Go tests, 69 web tests and 3 browser tests, run on every push |
+| Automated tests | 581 Go tests, 69 web tests and 3 browser tests, run on every push |
 | Runs on | One Go binary and one Postgres, on free plans today |
 
 ## Results and evaluation
