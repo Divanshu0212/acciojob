@@ -7,14 +7,14 @@ The desk gets one console to watch every conversation, see why the agent did wha
 One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 
 - **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: the first request after a quiet spell can take about a minute
-- **Console login:** use the account sent with the submission. It is not published here, because whoever logs in can message customers and change orders
+- **Test login for the console:** user `judge`, password `rescue-demo-2026` ([what it can do](#test-logins))
 - **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
 - **Results:** [below](#results-and-evaluation), and in full in [docs/eval_report.md](docs/eval_report.md)
 - **Demo video (7 minutes, captions):** *(link coming soon)*
 
 ![The same agent in Hindi, Tamil and Hinglish](docs/img/customer-chat.jpg)
 
-**Contents:** [Overview](#overview) · [Results and evaluation](#results-and-evaluation) · [Try it](#try-it-in-two-minutes) · [Console](#the-console) · [What is built](#what-is-built-mapped-to-the-rubric) · [Trade-offs](#trade-offs-and-limits) · [Quickstart](#quickstart) · [Run the evaluation](#eval-quickstart) · [Architecture](#architecture) · [Docs](#docs) · [Testing](#testing) · [Safety](#safety-notes) · [Cost](#what-it-costs-in-production) · [Status](#status)
+**Contents:** [Overview](#overview) · [Results and evaluation](#results-and-evaluation) · [Try it](#try-it-in-two-minutes) · [Console](#the-console) · [What is built](#what-is-built-mapped-to-the-rubric) · [Trade-offs](#trade-offs-and-limits) · [Test logins](#test-logins) · [Setup](#setup) · [Run the evaluation](#eval-quickstart) · [Architecture](#architecture) · [Docs](#docs) · [Testing](#testing) · [Safety](#safety-notes) · [Cost](#what-it-costs-in-production) · [Feature status](#feature-status) · [AI usage log](#ai-usage-log)
 
 ## Overview
 
@@ -187,7 +187,17 @@ Or run seven conversations in all languages, each one checked in the TMS: `make 
 
 Not built: real payments and courier app changes. The sandbox never reports a delivery, so re-attempt success and the RTO rate only get real numbers with the real TMS. What we would measure in week 1, and the rollout from shadow mode to 10%: [docs/discovery.md §8](docs/discovery.md#8-rollout-and-week-1).
 
-## Quickstart
+## Test logins
+
+| Where | User | Password | Role |
+|---|---|---|---|
+| [Live console](https://ndr-rescue-fcdp.onrender.com/ops) | `judge` | `rescue-demo-2026` | `ops`, a desk agent |
+| Your own copy, after `make dev` | `ritu` | `change-me-lead` | `lead` |
+| Your own copy, after `make dev` | `fatima` | `change-me-ops` | `ops` |
+
+The customer chat and the test hooks need no login. The `ops` role can open the queue, start chats, take over, reply, book, call and read every dashboard. Five things are for a `lead` only: the kill switch, the chaos switch, changing brand settings, the Privacy lens and starting many chats at once. We do not publish a live `lead` login, because the kill switch also stops the test hooks. To try those five, run your own copy. The live orders come from the TMS sandbox, which gives the same ones to anybody who creates a key.
+
+## Setup
 
 Requirements: Go 1.27+, Docker with Compose v2, GNU make (Node 22 only to rebuild the SPA).
 
@@ -197,7 +207,7 @@ curl localhost:8080/readyz
 open http://localhost:8080/ops   # log in with a user from OPS_USERS in .env
 ```
 
-Without an LLM key the agent runs rules-only. With keys, it can rotate several free Groq and Gemini keys (the live demo does), or use Claude; `go run ./cmd/llmcheck` tests them. Full stack in Docker: `make up`. Deploy for free with a public HTTPS URL (Render + Neon, or a VM): [docs/deploy.md](docs/deploy.md); check it with `make smoke URL=https://<host>`. Env vars and operations: [docs/runbook.md](docs/runbook.md).
+Every setting is explained in [.env.example](.env.example), and the defaults are enough to start. Without an LLM key the agent runs rules-only. With keys, it can rotate several free Groq and Gemini keys (the live demo does), or use Claude; `go run ./cmd/llmcheck` tests them. Full stack in Docker: `make up`. Deploy for free with a public HTTPS URL (Render + Neon, or a VM): [docs/deploy.md](docs/deploy.md); check it with `make smoke URL=https://<host>`. Env vars and operations: [docs/runbook.md](docs/runbook.md).
 
 ## Eval quickstart
 
@@ -330,7 +340,9 @@ We replayed the same 80 hard conversations through each model. Both needed 17 ca
 
 So 1,000 rescues cost roughly ₹630 to ₹1,060 and avoid about ₹1,75,000 of return freight at ₹175 each. Hosting and staff time are not included. The paid Gemini tier also does not use our prompts to improve Google's products; the free tier does. Sources and method: [docs/eval_report.md](docs/eval_report.md#latency-and-cost).
 
-## Status
+## Feature status
+
+Everything the brief asks for is built and works in the live demo: M1 to M6, G1 and G2, and the three bonus items (voice call, pincode check, Hindi and Tamil script). What is not built is listed under [Trade-offs and limits](#trade-offs-and-limits).
 
 - [x] Foundation: config, clock, masked logging, migrations, store, router, Docker, CI
 - [x] TMS client (lanes, limiter, retries, breaker, paginator) + fake TMS + sandbox fixtures
@@ -353,6 +365,22 @@ So 1,000 rescues cost roughly ₹630 to ₹1,060 and avoid about ₹1,75,000 of 
 - [x] Hindi, Hinglish, Tamil and Tanglish templates compared line by line with the English by an AI, mistakes fixed ([sheet](internal/agent/templates/REVIEW.md))
 
 **Before a real launch:** a native speaker of each language should read that sheet, which nobody has done yet. WhatsApp needs a business account and approved templates, and real phone calls need telecom registration; both are outside this pilot.
+
+## AI usage log
+
+**Most of the code, tests and documents in this repository were written by an AI coding assistant, [Claude Code](https://claude.com/claude-code)** (Claude Opus 5.5 and 5.6; Sonnet 5.6 to check the deployment). The author chose the direction, made the decisions below, set up the accounts and the deployment, tried the result and sent it back when something was wrong. The commits carry only the author's name, so this section is the record of the AI's part.
+
+| Day | What the AI did | What the author decided or found |
+|---|---|---|
+| 21 Dec | Read the brief and the pilot pack, tested how the TMS sandbox behaves, wrote the [plan](docs/PLANNING.md) | Free services first. Go for the backend, where the first plan had Python |
+| 22 Dec | Wrote the backend, the web app, the tests and the evaluation, with several AI agents working on separate parts. Separate agents wrote the two harder test sets | Nothing hardcoded, and a check that the tests are not. Several Gemini and Groq keys used in turn. Asked where the test chats came from, and for a second look at the brief for gaps and new ideas |
+| 23 Dec | Fixed what testing the live site showed, wrote the "What happened?" page and the demo video's scenes and captions | Deployed on Render and Neon. Found that a chat still offered actions after its return was booked. Asked for a human decision in the demo |
+| 24 Dec | Production prices, simulated customers and attackers, Telegram, browser test, the full evaluation | Quote real prices in rupees, for the cheaper model. Created the Telegram bot |
+| 25 Dec | This log, the trade-offs in [ARCHITECTURE.md](ARCHITECTURE.md), a check against the submission list | What to submit |
+
+**How the AI's work was checked.** By the tests in this repository, by reading what the real TMS sandbox held after each test chat, and by test sets whose authors had not seen the code. The weak results are in the [evaluation report](docs/eval_report.md) too. The Hindi and Tamil texts were compared by an AI only; no native speaker has read them yet.
+
+**AI inside the product.** Gemini 3.1 Flash-Lite and Groq `gpt-oss-120b`, called only when the rules cannot read a message, for off-topic replies and for the summary a desk agent sees. They get masked text, never choose an action in the TMS, and can be switched off. An adapter for Claude exists but was not used or measured.
 
 ## Licence
 
