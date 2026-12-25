@@ -34,7 +34,7 @@ export default function SettingsPage() {
           <div className={cn("grid size-14 place-items-center rounded-full", on ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-red-500/20 text-red-700 dark:text-red-300")}>
             <Power className="size-7" aria-hidden />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-48 flex-1">
             <h2 className="text-lg font-semibold">Agent is {on ? "ON" : "OFF"} globally</h2>
             <p className="text-sm text-muted-foreground">
               {on
