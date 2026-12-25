@@ -31,6 +31,7 @@ type fakeBot struct {
 	pending []map[string]any
 	sent    []sentMsg
 	blocked bool
+	onSend  func() // runs once a message has arrived, before it is confirmed
 }
 
 type sentMsg struct {
@@ -97,6 +98,9 @@ func (f *fakeBot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.Buttons = append(m.Buttons, row[0].Text)
 		}
 		f.sent = append(f.sent, m)
+		if f.onSend != nil {
+			f.onSend()
+		}
 		answer(map[string]any{})
 	default:
 		refuse(http.StatusNotFound, "Not Found")
@@ -211,6 +215,52 @@ func TestConversationOverTelegram(t *testing.T) {
 	f.write(chat, startCmd(t, b, id))
 	f.quiet(chat, 6)
 	assert.NotContains(t, h.Logs.String(), testToken)
+}
+
+// A deploy stops the server at any moment, also right after Telegram took a
+// message and before it said so. The next start must not send it again.
+func TestShutdownWhileSendingRepeatsNothing(t *testing.T) {
+	h := enginetest.New(t, enginetest.Options{})
+	f := newFakeBot(t)
+	b, stop := run(t, h, f)
+	id, _ := h.Start(h.NewNDR(tms.ReasonCustomerNotReachable, "en").AWB)
+	f.mu.Lock()
+	f.onSend = func() {
+		go stop()
+		time.Sleep(50 * time.Millisecond) // the shutdown comes before the answer
+	}
+	f.mu.Unlock()
+	f.write(5, startCmd(t, b, id))
+	f.wait(5, 1)
+	stop()
+
+	f.mu.Lock()
+	f.onSend = nil
+	f.mu.Unlock()
+	run(t, h, f)
+	f.quiet(5, 1)
+	h.Send(id, "tomorrow evening")
+	f.wait(5, 2) // and nothing is skipped
+}
+
+// After a restart Telegram delivers a /start again that was not confirmed
+// yet. That repeats nothing; opening the link again asks again.
+func TestStartDeliveredTwice(t *testing.T) {
+	h := enginetest.New(t, enginetest.Options{})
+	f := newFakeBot(t)
+	b, _ := run(t, h, f)
+	id, _ := h.Start(h.NewNDR(tms.ReasonCustomerNotReachable, "en").AWB)
+	up := f.write(6, startCmd(t, b, id))
+	first := f.wait(6, 1)
+	f.mu.Lock()
+	f.nextID++
+	f.pending = append(f.pending, map[string]any{"update_id": f.nextID, "message": up["message"]})
+	f.mu.Unlock()
+	f.quiet(6, 1)
+
+	f.write(6, startCmd(t, b, id))
+	assert.Equal(t, first, f.wait(6, 2), "the open question, for a customer who lost the chat")
+	f.quiet(6, 2)
 }
 
 func TestLinksAreChecked(t *testing.T) {

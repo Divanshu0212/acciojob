@@ -103,7 +103,16 @@ func run() error {
 	defer app.close()
 	go app.realtime.Run(shutdownCtx)
 	if app.telegram != nil {
-		go app.telegram.Run(shutdownCtx)
+		done := make(chan struct{})
+		go func() { app.telegram.Run(shutdownCtx); close(done) }()
+		defer func() { // before the database closes
+			beginShutdown()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				log.Warn("stop telegram: still sending")
+			}
+		}()
 	}
 
 	// Background jobs (River): reminders/handoffs, reconciliation, NDR

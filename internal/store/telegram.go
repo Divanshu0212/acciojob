@@ -17,14 +17,23 @@ type TelegramLink struct {
 
 // LinkTelegram makes chatID follow convID, replacing older links of either.
 // Delivery starts with what the customer has not answered yet: the messages
-// after their last one (for a new conversation, the opener).
-func LinkTelegram(ctx context.Context, tx pgx.Tx, chatID int64, convID string, now time.Time) error {
+// after their last one (for a new conversation, the opener). startMsg is the
+// message id of the customer's /start; one that was handled before changes
+// nothing.
+func LinkTelegram(ctx context.Context, tx pgx.Tx, chatID, startMsg int64, convID string, now time.Time) error {
+	var seen bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_links WHERE chat_id = $1 AND start_msg >= $2)`, chatID, startMsg).Scan(&seen); err != nil {
+		return fmt.Errorf("store: telegram link: %w", err)
+	}
+	if seen {
+		return nil
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM telegram_links WHERE chat_id = $1 OR conversation_id = $2::uuid`, chatID, convID); err != nil {
 		return fmt.Errorf("store: telegram link: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO telegram_links (chat_id, conversation_id, last_seq, linked_at)
-		SELECT $1, $2::uuid, coalesce(max(seq) FILTER (WHERE direction = 'in'), 0), $3 FROM messages WHERE conversation_id = $2::uuid`,
-		chatID, convID, now); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO telegram_links (chat_id, conversation_id, last_seq, linked_at, start_msg)
+		SELECT $1, $2::uuid, coalesce(max(seq) FILTER (WHERE direction = 'in'), 0), $3, $4 FROM messages WHERE conversation_id = $2::uuid`,
+		chatID, convID, now, startMsg); err != nil {
 		return fmt.Errorf("store: telegram link: %w", err)
 	}
 	// Eval conversations keep their channel: it decides how far a STOP reaches.

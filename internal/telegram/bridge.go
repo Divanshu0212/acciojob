@@ -131,7 +131,8 @@ func (b *Bridge) LinkURL(convID string) string {
 
 // ---- running ----
 
-// Run polls and delivers until ctx ends.
+// Run polls and delivers until ctx ends. It returns once a message that was
+// on its way is noted: wait for it before closing the database.
 func (b *Bridge) Run(ctx context.Context) {
 	var name string
 	for wait := time.Second; ; wait = min(wait*2, time.Minute) {
@@ -171,8 +172,9 @@ func sleep(ctx context.Context, d time.Duration) bool {
 // ---- inbound ----
 
 // pollLoop reads updates. A batch is acknowledged (by the next offset) only
-// after every message in it was handled; a crash repeats it, and the engine
-// drops what it already has (client message id).
+// after every message in it was handled; a restart may repeat it, and what
+// was handled before is dropped by its message id (the engine for a text,
+// the link for a /start).
 func (b *Bridge) pollLoop(ctx context.Context) {
 	var offset int64
 	for ctx.Err() == nil {
@@ -221,7 +223,7 @@ func (b *Bridge) inbound(ctx context.Context, u update) {
 		text = strings.TrimSpace(u.Message.Caption)
 	}
 	if cmd, arg, _ := strings.Cut(text, " "); cmd == "/start" {
-		b.start(ctx, chat, strings.TrimSpace(arg))
+		b.start(ctx, chat, u.Message.ID, strings.TrimSpace(arg))
 		return
 	}
 	switch {
@@ -246,7 +248,7 @@ func (b *Bridge) inbound(ctx context.Context, u update) {
 	b.wake(conv)
 }
 
-func (b *Bridge) start(ctx context.Context, chat int64, payload string) {
+func (b *Bridge) start(ctx context.Context, chat, msg int64, payload string) {
 	conv, token, ok := parsePayload(payload)
 	if !ok || !b.cfg.ValidToken(conv, token) {
 		b.plain(ctx, chat, noLink)
@@ -261,7 +263,7 @@ func (b *Bridge) start(ctx context.Context, chat int64, payload string) {
 		return // they said STOP: not a word, also not here
 	}
 	err = b.cfg.Store.WithTx(ctx, func(tx pgx.Tx) error {
-		return store.LinkTelegram(ctx, tx, chat, conv, b.cfg.Clock.Now())
+		return store.LinkTelegram(ctx, tx, chat, msg, conv, b.cfg.Clock.Now())
 	})
 	if err != nil {
 		b.log.Error("linking a chat", "conversation_id", conv, "err", err)
@@ -299,6 +301,16 @@ func (b *Bridge) plain(ctx context.Context, chat int64, text string) {
 }
 
 // ---- outbound ----
+
+// finishWithin bounds one send, and one note of it in the database.
+const finishWithin = 10 * time.Second
+
+// finish is ctx without its cancellation. A message that is on its way must
+// be sent and noted as delivered also when the server is stopping, or the
+// next start sends it again.
+func finish(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), finishWithin)
+}
 
 func (b *Bridge) wake(conv string) {
 	select {
@@ -366,16 +378,24 @@ func (b *Bridge) deliverTo(ctx context.Context, l store.TelegramLink) error {
 			if err := b.send(ctx, l.ChatID, m); err != nil {
 				var ae *APIError
 				if errors.As(err, &ae) && ae.Code == http.StatusForbidden { // blocked by the customer
-					return store.TelegramDead(ctx, b.cfg.Store.Pool, l.ChatID)
+					return b.note(ctx, func(ctx context.Context) error { return store.TelegramDead(ctx, b.cfg.Store.Pool, l.ChatID) })
 				}
 				return err // last_seq stays: the sweep tries again
 			}
 		}
-		if err := store.TelegramDelivered(ctx, b.cfg.Store.Pool, l.ChatID, m.Seq); err != nil {
+		if err := b.note(ctx, func(ctx context.Context) error {
+			return store.TelegramDelivered(ctx, b.cfg.Store.Pool, l.ChatID, m.Seq)
+		}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (b *Bridge) note(ctx context.Context, write func(context.Context) error) error {
+	ctx, cancel := finish(ctx)
+	defer cancel()
+	return write(ctx)
 }
 
 func (b *Bridge) send(ctx context.Context, chat int64, m store.Message) error {
@@ -390,10 +410,15 @@ func (b *Bridge) send(ctx context.Context, chat int64, m store.Message) error {
 	for _, c := range m.Chips {
 		buttons = append(buttons, c.Label)
 	}
-	err := b.api.send(ctx, chat, text, buttons)
+	send := func() error {
+		ctx, cancel := finish(ctx)
+		defer cancel()
+		return b.api.send(ctx, chat, text, buttons)
+	}
+	err := send()
 	var ae *APIError
 	if errors.As(err, &ae) && ae.RetryAfter > 0 && ae.RetryAfter <= time.Minute && sleep(ctx, ae.RetryAfter) {
-		err = b.api.send(ctx, chat, text, buttons)
+		err = send()
 	}
 	return err
 }
