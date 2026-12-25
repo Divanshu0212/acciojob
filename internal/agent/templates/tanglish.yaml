@@ -123,7 +123,7 @@ CITY_CHANGE_CHECK: "Pincode {{.Pincode}} {{.NewCity}} la irukku, aana order {{.C
 
 ADDRESS_CONFIRM: "Pudhu delivery address confirm pannunga: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Correct ah? Correct na 'aama' nu reply pannunga, illana correct aana address anuppunga."
 
-ADDRESS_DONE: "Nandri, unga address update panniyachu: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Adutha delivery round la courier thirumba varuvaanga."
+ADDRESS_DONE: "Nandri, unga address update panniyachu: {{.Line1}}{{if .Landmark}}, {{.Landmark}} pakkathula{{end}}, {{.City}} - {{.Pincode}}. Adutha delivery round la courier thirumba varuvaanga.{{if .Options}} Kurippitta naal la delivery venum na, endha naal nu sollunga.{{end}}"
 
 PREPAID_OFFER: "{{.CODAmount}} online la pay pannalaam (UPI, card or net banking), naanga secure payment link anuppurom. Unga {{.Brand}} order ah online payment ku maathalaama?"
 

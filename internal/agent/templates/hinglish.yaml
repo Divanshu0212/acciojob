@@ -113,7 +113,7 @@ CITY_CHANGE_CHECK: "Pincode {{.Pincode}} {{.NewCity}} ka hai, lekin order {{.Cit
 
 ADDRESS_CONFIRM: "Naya address confirm kar dein: {{.Line1}}{{if .Landmark}}, {{.Landmark}} ke paas{{end}}, {{.City}} - {{.Pincode}}. Sahi hai? Haan likhein, ya sahi address bhejein."
 
-ADDRESS_DONE: "Shukriya, aapka address update ho gaya: {{.Line1}}{{if .Landmark}}, {{.Landmark}} ke paas{{end}}, {{.City}} - {{.Pincode}}. Courier agle delivery round mein dobara aayega."
+ADDRESS_DONE: "Shukriya, aapka address update ho gaya: {{.Line1}}{{if .Landmark}}, {{.Landmark}} ke paas{{end}}, {{.City}} - {{.Pincode}}. Courier agle delivery round mein dobara aayega.{{if .Options}} Kisi khaas din delivery chahiye to din bata dein.{{end}}"
 
 PREPAID_OFFER: "Aap {{.CODAmount}} online pay kar sakte hain (UPI, card ya net banking), hum secure payment link bhej denge. Kya aapke {{.Brand}} order ko online payment par switch kar dein?"
 

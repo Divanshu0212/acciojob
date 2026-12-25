@@ -52,7 +52,9 @@ func TestAddressIsAskedForBeforeADayIsBooked(t *testing.T) {
 		st := h.Get(id)
 		ts := templatesOf(st)
 		assert.Equal(t, []string{"ADDRESS_DONE", "REATTEMPT_CONFIRM"}, ts[len(ts)-2:], c.yes)
-		assert.Empty(t, st.Messages[len(st.Messages)-2].Chips, "one day is offered, not all of them")
+		done := st.Messages[len(st.Messages)-2]
+		assert.Empty(t, done.Chips, "one day is offered, not all of them")
+		assert.NotContains(t, done.Text, addressDayQuestion[c.lang], "the next message asks about the day they gave")
 		assert.Equal(t, "RESOLVED", st.State, "the saved address stands, whatever they answer now")
 		require.NotNil(t, st.Outcome)
 		assert.Equal(t, "address_update", st.Outcome.Action)
@@ -284,4 +286,28 @@ func TestAddressQuestionOnlyWhereItBelongs(t *testing.T) {
 	h.Send(id, "STOP")
 	assert.Equal(t, "OPTED_OUT", h.Get(id).State)
 	assert.Zero(t, h.Events(n.AWB, tms.EventReattemptScheduled))
+}
+
+// addressDayQuestion is a piece of the sentence that says what the days under
+// an updated address are for.
+var addressDayQuestion = map[string]string{"en": "particular day", "hinglish": "khaas din", "hi": "खास दिन", "ta": "எந்த நாள்"}
+
+// The days under an updated address come with the question they answer.
+func TestUpdatedAddressSaysWhatTheDaysAreFor(t *testing.T) {
+	h := onFriday(t)
+	for lang, c := range map[string]struct{ address, yes string }{
+		"en":       {"Flat 7C, Nandini Heights, Baner Road, near the post office, ", "yes"},
+		"hinglish": {"Makan 22, Shivaji Colony, hanuman mandir ke paas, ", "haan sahi hai"},
+		"hi":       {"मकान 22, शिवाजी कॉलोनी, हनुमान मंदिर के पास, ", "हाँ"},
+		"ta":       {"15, காமராஜர் தெரு, பள்ளி அருகில், ", "ஆமாம்"},
+	} {
+		n, id := startAddress(h, lang)
+		h.Send(id, c.address+n.Address.Pincode)
+		h.Send(id, c.yes)
+		st := h.Get(id)
+		require.Equal(t, "ADDRESS_DONE", lastTemplate(st), lang)
+		last := st.Messages[len(st.Messages)-1]
+		assert.NotEmpty(t, last.Chips, lang)
+		assert.Contains(t, last.Text, addressDayQuestion[lang], lang)
+	}
 }

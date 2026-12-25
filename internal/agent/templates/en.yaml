@@ -118,7 +118,7 @@ ADDRESS_CONFIRM:
   default: "Please confirm the new delivery address: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Is this correct? Reply YES, or send the correction."
   formal: "Kindly confirm the new delivery address: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Is this correct? Please reply YES, or send the correction."
 
-ADDRESS_DONE: "Thanks, your address is updated: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Our courier will try again on the next delivery run."
+ADDRESS_DONE: "Thanks, your address is updated: {{.Line1}}{{if .Landmark}}, near {{.Landmark}}{{end}}, {{.City}} - {{.Pincode}}. Our courier will try again on the next delivery run.{{if .Options}} If a particular day suits you better, tell us which one.{{end}}"
 
 PREPAID_OFFER: "You can pay {{.CODAmount}} online (UPI, card or net banking), and we'll send you a secure payment link. Shall we switch your {{.Brand}} order to online payment?"
 
