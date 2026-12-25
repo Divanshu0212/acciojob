@@ -27,12 +27,19 @@ Then, for any path, run the [check](#check-any-deployment) and put the URL in th
    | `TMS_API_KEY` | the key from step 2 |
 
    Confirm. `render.yaml` does the rest. The first build takes several minutes.
-4. **Keep it awake.** A free service sleeps after 15 idle minutes and then needs about a minute to answer, which could fail a grader's first call. In GitHub → *Settings → Secrets and variables → Actions → Variables*, add `KEEPALIVE_URL` = `https://<service>.onrender.com`. The `keepalive` workflow then pings it every 5 minutes. Run it once by hand from the *Actions* tab to test it. GitHub gives no guarantee that scheduled runs start: if *Actions → keepalive* shows no run after an hour, let a free uptime monitor (UptimeRobot, cron-job.org) request `https://<service>.onrender.com/healthz` every 5 minutes instead.
+4. **Keep it awake.** A free service sleeps after 15 quiet minutes. While it starts again, Render can answer 502 for up to a minute, which could fail a grader's first call. Let a free cron service such as [cron-job.org](https://cron-job.org) request `https://<service>.onrender.com/healthz` (time zone Asia/Kolkata). The database limit below allows one of these per calendar month, not both:
+
+   | For | Schedule | Result |
+   |---|---|---|
+   | Up to 16 days in the month | `*/10 * * * *`, day and night | Always ready on those days |
+   | The whole month | `*/10 9-19 * * *`, 09:00 to 20:00 | 88 of Neon's 100 compute-hours in a month of 31 days. At night the first visitor waits for the start |
+
+   The `keepalive` workflow in GitHub (variable `KEEPALIVE_URL`) is only a backup: it asks for a run every 5 minutes, but in our repository GitHub started one every 4 to 7 hours.
 
 **Free-tier limits**
-- **Neon: 100 compute-hours a month**, about 16 days of an always-awake server. Beyond that the database stops until the next month. Set `KEEPALIVE_URL` when grading starts and delete it afterwards.
+- **Neon: 100 compute-hours a month**, which is 400 hours at the smallest size (0.25 CU), or about 16 days without a break. Our job queue keeps the database awake whenever the server is awake. Set the largest compute size to 0.25 in Neon too, so that it never uses more, and watch *Usage* in its console.
 - **Render: 750 instance-hours a month** for the whole workspace, enough for this one service.
-- GitHub can start scheduled runs late, so a nap is still possible. Open the URL shortly before a live demo.
+- Open the URL shortly before a live demo, in case it is asleep.
 
 ## 2. Cloud VM
 

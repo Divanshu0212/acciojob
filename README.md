@@ -6,7 +6,7 @@ The desk gets one console to watch every conversation, see why the agent did wha
 
 One Go binary (API + embedded React SPA + River jobs) and one Postgres.
 
-- **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: the first request after a quiet spell can take about a minute
+- **Live demo:** <https://ndr-rescue-fcdp.onrender.com>, console at [`/ops`](https://ndr-rescue-fcdp.onrender.com/ops). It runs on a free plan that sleeps when idle: after a quiet spell it can answer 502 or need up to a minute, so please try again
 - **Test login for the console:** user `judge`, password `rescue-demo-2026` ([what it can do](#test-logins))
 - **Eval hooks:** `https://ndr-rescue-fcdp.onrender.com/api/eval/conversations`
 - **Results:** [below](#results-and-evaluation), and in full in [docs/eval_report.md](docs/eval_report.md)
