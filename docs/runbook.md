@@ -1,6 +1,6 @@
 # Runbook
 
-For engineers running, deploying and operating ndr-rescue. Architecture: [architecture.md](architecture.md).
+For engineers running, deploying and operating ndr-rescue. Architecture: [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## 1. Local development
 

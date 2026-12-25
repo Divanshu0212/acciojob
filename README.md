@@ -227,7 +227,7 @@ flowchart LR
     ENG --- DB[(Postgres)]
 ```
 
-Component and sequence diagrams, data model, exactly-once and safety details: [docs/architecture.md](docs/architecture.md).
+Component and sequence diagrams, data model, trade-offs, exactly-once and safety details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Docs
 
@@ -235,7 +235,7 @@ Component and sequence diagrams, data model, exactly-once and safety details: [d
 |---|---|
 | [docs/discovery.md](docs/discovery.md) | Problem, metrics, scope, findings, rollout (Ritu, graders) |
 | [docs/eval_report.md](docs/eval_report.md) | Test sets, results, weak points, bugs found; raw reports in [eval/reports/](eval/reports) |
-| [docs/architecture.md](docs/architecture.md) | How it works |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How it works: diagram, data model, trade-offs |
 | [docs/deploy.md](docs/deploy.md) | Deploy for free, and check the deployment |
 | [docs/runbook.md](docs/runbook.md) | Run, operate, troubleshoot |
 | [docs/demo-script.md](docs/demo-script.md) | 7-minute demo, wrong-reschedule role-play, trade-offs, week-1 metrics |
@@ -272,7 +272,8 @@ internal/
 web/                 React + Vite + TS SPA (customer chat + ops console), embedded via web/embed.go
 eval/                split.json (ids only), hard/ and hard2/ conversations, reports/
 scripts/ deploy/     smoke test, demo chats, tunnel; VM setup and env template
-docs/                discovery, eval report, architecture, runbook, demo script, ADRs, API contract, plan
+ARCHITECTURE.md      diagram, data model, trade-offs
+docs/                discovery, eval report, runbook, demo script, ADRs, API contract, plan
 ```
 
 ## Testing

@@ -1,6 +1,8 @@
 # Architecture
 
-One Go binary (`cmd/server`) serves the HTTP API, the embedded React SPA and the River job workers, backed by one Postgres. Design rationale: [docs/adr/](adr/). Full design notes: [PLANNING.md](PLANNING.md). HTTP contract: [api-contract.md](api-contract.md).
+One Go binary (`cmd/server`) serves the HTTP API, the embedded React SPA and the River job workers, backed by one Postgres. Design rationale: [docs/adr/](docs/adr/). Full design notes: [PLANNING.md](docs/PLANNING.md). HTTP contract: [api-contract.md](docs/api-contract.md).
+
+**Contents:** [Diagram](#components) · [One customer turn](#one-customer-turn) · [Data model](#data-model) · [Trade-offs](#trade-offs) · [Exactly-once writes](#how-exactly-once-works) · [Safety](#how-safety-works) · [LLM rules and cost](#llm-fallback-rules-and-cost) · [Reply language](#reply-language) · [Packages](#package-map) · [Live updates](#sse-events) · [Limits](#limits-stated-not-hidden)
 
 ## Components
 
@@ -165,7 +167,7 @@ Migrations: `internal/db/migrations/*.sql` (goose, embedded).
 | `tms_writes` | The ledger: unique idempotency key, payload, revision, status, attempts, send lease, response |
 | `tms_calls` | Every TMS HTTP call: lane, status, latency, attempt, key, tenant |
 | `timeline_events` | Append-only, masked payloads; includes `turn.trace` (Decision Trace) |
-| `suppression_list` | Opt-outs by HMAC phone hash and/or AWB, always per tenant ([ADR 0008](adr/0008-optout-scope.md)) |
+| `suppression_list` | Opt-outs by HMAC phone hash and/or AWB, always per tenant ([ADR 0008](docs/adr/0008-optout-scope.md)) |
 | `brand_configs`, `app_settings` | Brand policy; kill switches, chaos settings, console overrides |
 | `llm_calls` | Provider, model, tokens, cost in rupees at paid prices, latency, masked prompt |
 | `audit_log` | Every human action in the console |
@@ -173,6 +175,21 @@ Migrations: `internal/db/migrations/*.sql` (goose, embedded).
 | `river_job` etc. | River's own tables |
 
 Write statuses: `PENDING → SENT → SUCCEEDED | SUCCEEDED_RECONCILED | AMBIGUOUS → PENDING_RECONCILE | REJECTED | FAILED`, plus `AWAITING_APPROVAL` shown to the console for `approve_writes` brands.
+
+## Trade-offs
+
+| We chose | Instead of | What we gain | What it costs us | When we would change it |
+|---|---|---|---|---|
+| One Go binary and one Postgres ([0001](docs/adr/0001-modular-monolith-go-postgres.md)) | Several services with Redis or Kafka | One thing to deploy and debug, and it runs on free plans | One replica: the rate limiter, the live-update buffer and the call registry are in memory | More than one server is needed. Then the limiter moves to a shared store |
+| Rules and approved templates first, the LLM only when the rules are unsure ([0002](docs/adr/0002-rules-first-nlu-templates.md)) | An LLM that reads and writes every message | Same input, same result. Works with the LLM off, cannot promise money, costs almost nothing | New phrasings need a lexicon entry or the LLM. On unseen hard chats the rules alone got 88.3%, with the LLM 91.7% | Real chats show many messages the rules cannot read |
+| Look at the shipment before sending a write again ([0003](docs/adr/0003-write-ledger-read-back.md)) | Trusting the TMS's idempotency key | No double booking, even when the TMS ignores the key or loses its answer | One more request after a lost answer, from a budget of 30 a minute | The TMS guarantees that a repeated key with the same body is safe |
+| The customer confirms the exact day, slot or address before we write | Booking at the first message | Fewer wrong bookings, and proof of what the customer agreed to | One more message, about ₹0.14, and some customers never answer it | Not planned: a wrong booking costs a courier trip |
+| Answer the test hook only after the write is settled, 25 s at most | Answering at once and writing later | The reply is true when the customer reads it | A slow TMS makes a slow reply. After 25 s we say "confirming with the courier system" and settle it in the background | Not planned |
+| Job queue inside Postgres ([0006](docs/adr/0006-river-on-postgres.md)) | Redis or a message broker | Jobs and data are saved together, and there is no second system to run | It needs a direct database connection, and it keeps a free database awake while the server runs | Job volume grows far beyond the TMS limit |
+| Web chat, browser voice and an optional Telegram bot ([0004](docs/adr/0004-web-chat-browser-voice.md)) | WhatsApp and a phone line | Works today, free, through the same engine and safety checks | Customers do not get a message on WhatsApp yet. Browser voice needs Chrome and an open chat page | WhatsApp approval is through. It is one more channel adapter |
+| First message only between 08:00 and 21:00 ([0007](docs/adr/0007-quiet-hours-vs-sla.md)) | The 30-minute promise at any hour | Nobody is woken at 2 a.m. | 45% of the attempts are logged outside these hours, and those customers wait until 08:00 | The client decides otherwise. It is one setting |
+| STOP covers every order of that phone within one client account ([0008](docs/adr/0008-optout-scope.md)) | Only the order being discussed | Closest to what the customer meant | They also miss messages about orders they may care about | The client wants it per order. It is one setting |
+| Free hosting for the pilot | A paid server | ₹0 | The server sleeps after 15 quiet minutes, and the free database has 100 compute-hours a month ([deploy guide](docs/deploy.md)) | Before real customers use it |
 
 ## How exactly-once works
 
@@ -224,5 +241,5 @@ Proof: `internal/writeback/property_test.go` (rapid, random fault schedules), `l
 
 - Single replica: in-memory SSE ring, call registry and per-key limiter.
 - The TMS budget is 24 req/min per key (80% of 30); a turn costs 1–3 calls.
-- Channels are web chat, browser voice and an optional Telegram bot. No WhatsApp adapter and no real telephony (see [discovery.md](discovery.md) scope).
+- Channels are web chat, browser voice and an optional Telegram bot. No WhatsApp adapter and no real telephony (see [discovery.md](docs/discovery.md) scope).
 - Re-attempt success is read from the TMS after the booked day, but the sandbox never delivers anything, so it shows "no result yet" there. The event name `DELIVERED` is our assumption about the real TMS (`tms.EventDelivered`).
